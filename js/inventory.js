@@ -189,17 +189,19 @@ window.DF = window.DF || {};
     };
   }
 
-  function createInitial(classId) {
+  function createInitial(classId, loadout) {
     var cls = DF.CLASSES[classId] || DF.CLASSES.soturi;
     var sg = cls.startingGear;
+    var rHandId = (loadout && loadout.rightHand) ? loadout.rightHand : sg.rightHand;
+    var lHandId = (loadout && loadout.leftHand) ? loadout.leftHand : sg.leftHand;
 
     var coat = sg.coat ? createItem(sg.coat) : null;
     var belt = sg.belt ? createItem(sg.belt) : null;
     var backpack = sg.backpack ? createItem(sg.backpack) : null;
 
     var inv = {
-      rightHand: sg.rightHand ? createItem(sg.rightHand) : null,
-      leftHand: sg.leftHand ? createItem(sg.leftHand) : null,
+      rightHand: rHandId ? createItem(rHandId) : null,
+      leftHand: lHandId ? createItem(lHandId) : null,
       worn: {
         coat: coat,
         belt: belt,

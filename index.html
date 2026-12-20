@@ -3,27 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Syvyyden Holvi — Daggerfall-henkinen Roguelike (v1 Prototyyppi)</title>
-  <link rel="stylesheet" href="css/style.css?v=10" />
+  <title>Kryptblight</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=MedievalSharp&family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=34" />
 </head>
 <body>
 
+  <!-- ===================== TITLE SCREEN ===================== -->
+  <div id="screen-title" class="screen active">
+    <canvas id="title-bg-canvas" class="title-bg-canvas" width="192" height="108"></canvas>
+
+    <div class="title-top-bar">
+      <div class="audio-control-wrap">
+        <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
+        <div class="audio-popover hidden">
+          <div class="audio-pop-title">Ääniasetukset</div>
+          <label class="audio-slider-row">
+            <span>Musiikki</span>
+            <input type="range" min="0" max="100" value="45" class="js-audio-music-vol" />
+            <span class="audio-val js-audio-music-lbl">45%</span>
+          </label>
+          <label class="audio-slider-row">
+            <span>Tehosteet</span>
+            <input type="range" min="0" max="100" value="72" class="js-audio-sfx-vol" />
+            <span class="audio-val js-audio-sfx-lbl">72%</span>
+          </label>
+          <button type="button" class="btn-secondary js-audio-toggle-btn">[M] Ääni: PÄÄLLÄ</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="title-stage">
+      <div class="title-hero-frame">
+        <canvas id="title-jester-canvas" class="title-jester-canvas" width="240" height="120"></canvas>
+        <div class="title-brand">
+          <canvas id="title-brand-stone" class="cobble-slab-canvas" width="168" height="62"></canvas>
+          <h1 class="title-main-logo">Kryptblight</h1>
+          <div class="title-ornament" aria-hidden="true">❖ ══════ ✠ ══════ ❖</div>
+          <p class="title-tagline">Kuolema ei tuonut rauhaa.</p>
+        </div>
+      </div>
+
+      <div class="title-stone-box">
+        <canvas id="title-menu-stone" class="cobble-slab-canvas" width="144" height="84"></canvas>
+        <div class="title-stone-inner">
+          <button id="btn-title-saves" type="button" class="title-stone-btn">
+            <span class="title-stone-lbl">❖ Tallennukset ❖</span>
+          </button>
+          <button id="btn-title-continue" type="button" class="title-stone-btn">
+            <span class="title-stone-lbl">❖ Jatka ❖</span>
+            <span id="title-continue-meta" class="title-stone-sub">Ei tallennusta</span>
+          </button>
+          <button id="btn-title-play" type="button" class="title-stone-btn is-primary">
+            <span class="title-stone-lbl">✠ Pelaa ✠</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== CHARACTER CREATION SCREEN ===================== -->
-  <div id="screen-create" class="screen active">
+  <div id="screen-create" class="screen">
     <div class="create-panel">
       <header class="title-header">
-        <h1>SYVYYDEN HOLVI</h1>
+        <button id="btn-back-title" type="button" class="btn-hud create-back-btn">← Otsikko</button>
+        <div class="audio-control-wrap title-audio-wrap">
+          <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
+          <div class="audio-popover hidden">
+            <div class="audio-pop-title">Ääniasetukset</div>
+            <label class="audio-slider-row">
+              <span>Musiikki</span>
+              <input type="range" min="0" max="100" value="45" class="js-audio-music-vol" />
+              <span class="audio-val js-audio-music-lbl">45%</span>
+            </label>
+            <label class="audio-slider-row">
+              <span>Tehosteet</span>
+              <input type="range" min="0" max="100" value="72" class="js-audio-sfx-vol" />
+              <span class="audio-val js-audio-sfx-lbl">72%</span>
+            </label>
+            <button type="button" class="btn-secondary js-audio-toggle-btn">[M] Ääni: PÄÄLLÄ</button>
+          </div>
+        </div>
+        <h1>KRYPTBLIGHT</h1>
         <p class="title-lore">Kuolema ei tuonut rauhaa.</p>
       </header>
 
       <div class="create-grid">
         <section class="create-box">
-          <h2>1. Valitse rotu</h2>
+          <h2>1. Valitse rotu (+5 korttia)</h2>
           <div id="race-list" class="choice-list"></div>
         </section>
 
         <section class="create-box">
-          <h2>2. Valitse hahmoluokka</h2>
+          <h2>2. Valitse 2 asetta (+5/ase)</h2>
           <div id="class-list" class="choice-list"></div>
         </section>
 
@@ -41,6 +115,8 @@
         <span><strong>F</strong> Tutki</span>
         <span><strong>I</strong> Reppu</span>
         <span><strong>K</strong> Pakka</span>
+        <span><strong>M</strong> Ääni</span>
+        <span><strong>F9</strong> Dev</span>
       </footer>
     </div>
   </div>
@@ -62,6 +138,25 @@
         <button id="btn-open-inv" class="btn-hud">[I] Reppu <span id="hud-relic-badge" class="relic-pill">★ 0</span></button>
         <button id="btn-open-talents" class="btn-hud">[K] Pakka <span id="hud-tp-badge" class="tp-pill hidden">0</span></button>
         <button id="btn-racial" class="btn-hud">[G] Kyky</button>
+        <button id="btn-open-saves" class="btn-hud" title="Tallennukset &amp; Päävalikko">Tall.</button>
+        <div class="audio-control-wrap">
+          <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
+          <div class="audio-popover hidden">
+            <div class="audio-pop-title">Ääniasetukset</div>
+            <label class="audio-slider-row">
+              <span>Musiikki</span>
+              <input type="range" min="0" max="100" value="45" class="js-audio-music-vol" />
+              <span class="audio-val js-audio-music-lbl">45%</span>
+            </label>
+            <label class="audio-slider-row">
+              <span>Tehosteet</span>
+              <input type="range" min="0" max="100" value="72" class="js-audio-sfx-vol" />
+              <span class="audio-val js-audio-sfx-lbl">72%</span>
+            </label>
+            <button type="button" class="btn-secondary js-audio-toggle-btn">[M] Ääni: PÄÄLLÄ</button>
+          </div>
+        </div>
+        <button id="btn-dev-toggle" type="button" class="btn-hud btn-dev" title="Avaa Dev Mode [F9 / §]">[F9] DEV</button>
       </div>
     </header>
 
@@ -195,16 +290,17 @@
     </div>
   </div>
 
-  <!-- ===================== MODAL: DECK VIEWER ===================== -->
+  <!-- ===================== MODAL: DECK VIEWER & EDITOR ===================== -->
   <div id="modal-talents" class="modal hidden">
     <div class="modal-card talents-modal">
       <div class="modal-header">
         <div>
-          <h2>Pakka (<span id="talents-points" class="gold-text">0</span>)</h2>
+          <h2>Pakka (<span id="talents-points" class="gold-text">10</span>)</h2>
+          <div class="meta-sub">Muokkaa pakkaa vapaasti • vähintään <strong>10</strong> korttia aktiivisessa pakassa</div>
         </div>
         <button id="btn-talents-close" class="btn-close">✕ [K]</button>
       </div>
-      <div id="talents-body" class="deck-viewer-grid"></div>
+      <div id="talents-body" class="deck-editor-wrap"></div>
     </div>
   </div>
 
@@ -219,28 +315,66 @@
     </div>
   </div>
 
-  <!-- ===================== MODAL: PERMADEATH ===================== -->
-  <div id="modal-death" class="modal hidden">
-    <div class="modal-card death-modal">
-      <div class="skull-icon">☠</div>
-      <h1>OLET KUOLLUT</h1>
-      <p id="death-reason" class="death-reason"></p>
-      <div id="death-stats" class="death-stats"></div>
-      <button id="btn-restart" class="btn-primary btn-large">ALOITA ALUSTA (UUSI HAHMO)</button>
+  <!-- ===================== MODAL: SAVES ===================== -->
+  <div id="modal-saves" class="modal hidden">
+    <div class="modal-card saves-modal">
+      <div class="modal-header">
+        <div>
+          <h2>Tallennukset</h2>
+          <div id="saves-subtitle" class="meta-sub">Valitse tallennus tai palaa otsikkoruutuun</div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-saves-to-title" type="button" class="btn-secondary hidden">Päävalikkoon</button>
+          <button id="btn-saves-close" type="button" class="btn-close">✕ [Esc]</button>
+        </div>
+      </div>
+      <div id="saves-list" class="saves-list"></div>
     </div>
   </div>
+
+  <!-- ===================== MODAL: PERMADEATH ===================== -->
+  <div id="modal-death" class="modal death-overlay hidden">
+    <canvas id="death-blood-canvas" class="death-blood-canvas" width="320" height="180"></canvas>
+    <div id="death-content" class="death-content">
+      <h1 class="death-title">KUOLIT</h1>
+      <div class="death-skull-wrap">
+        <canvas id="death-skull-canvas" class="death-skull-canvas" width="96" height="108"></canvas>
+      </div>
+      <p id="death-reason" class="death-reason"></p>
+      <div id="death-stats" class="death-stats"></div>
+      <button id="btn-restart" class="btn-primary btn-large">ALOITA ALUSTA</button>
+    </div>
+  </div>
+
+  <!-- FLOATING DEV MODE DRAWER (non-blocking so 3D view & cards remain playable!) -->
+  <aside id="dev-panel" class="dev-panel hidden">
+    <div class="dev-header">
+      <div class="dev-title">⚙ DEV MODE <span class="muted">[F9]</span></div>
+      <button id="btn-dev-close" type="button" class="btn-close">✕</button>
+    </div>
+    <div class="dev-tabs">
+      <button type="button" class="dev-tab active" data-tab="player">Pelaaja</button>
+      <button type="button" class="dev-tab" data-tab="items">Esineet</button>
+      <button type="button" class="dev-tab" data-tab="cards">Kortit</button>
+      <button type="button" class="dev-tab" data-tab="enemies">Viholliset</button>
+      <button type="button" class="dev-tab" data-tab="audio">Ääni</button>
+    </div>
+    <div id="dev-panel-body" class="dev-panel-body"></div>
+  </aside>
 
   <!-- FLOATING DRAG & DROP GHOST -->
   <div id="drag-ghost" class="drag-ghost hidden"></div>
 
   <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
-  <script src="js/data.js?v=10"></script>
-  <script src="js/textures.js?v=10"></script>
-  <script src="js/inventory.js?v=10"></script>
-  <script src="js/dungeon.js?v=10"></script>
-  <script src="js/deck.js?v=10"></script>
-  <script src="js/combat.js?v=10"></script>
-  <script src="js/raycaster.js?v=10"></script>
-  <script src="js/main.js?v=10"></script>
+  <script src="js/data.js?v=34"></script>
+  <script src="js/textures.js?v=34"></script>
+  <script src="js/inventory.js?v=29"></script>
+  <script src="js/dungeon.js?v=19"></script>
+  <script src="js/deck.js?v=34"></script>
+  <script src="js/combat.js?v=34"></script>
+  <script src="js/raycaster.js?v=25"></script>
+  <script src="js/audio.js?v=35"></script>
+  <script src="js/main.js?v=34"></script>
+  <script src="js/devmode.js?v=27"></script>
 </body>
 </html>

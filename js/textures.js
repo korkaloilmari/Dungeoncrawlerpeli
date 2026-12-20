@@ -1904,6 +1904,451 @@ window.DF = window.DF || {};
   // =========================================================================
   // ANIMATED WALL SCONCE TORCH SPRITE (32x64, 3 frames)
   // =========================================================================
+  function generateSpiderSprite(pose, isMini) {
+    var obj = createCanvas(80, 100);
+    var ctx = obj.ctx;
+    var isHurt = pose === 'hurt';
+    var isAtk = pose === 'attack';
+
+    var sx = isHurt ? 2 : 0;
+    var sy = isAtk ? -5 : (isHurt ? 2 : 0);
+
+    // 4-tone glistening damp cave chitin palette + bristly hairs + toxic venom
+    var chitBlack = isHurt ? '#3b1010' : (isMini ? '#0c140c' : '#08070a');
+    var chitDeep  = isHurt ? '#5c1919' : (isMini ? '#182616' : '#16131c');
+    var chitDark  = isHurt ? '#872a2a' : (isMini ? '#2a4026' : '#282333');
+    var chitMid   = isHurt ? '#b54646' : (isMini ? '#42633b' : '#403952');
+    var chitHi    = isHurt ? '#e68c8c' : (isMini ? '#6d9960' : '#6f6587');
+    var chitSpec  = isHurt ? '#ffd4d4' : (isMini ? '#a3cc94' : '#a198bd');
+
+    var markDeep  = isMini ? '#1c6b21' : '#5e0a0f';
+    var markMid   = isMini ? '#39c742' : '#ad171f';
+    var markHi    = isMini ? '#7dff85' : '#e64037';
+
+    var venomDeep = '#125418';
+    var venomMid  = '#32cc3d';
+    var venomGlow = '#54ff5e';
+    var venomCore = '#e0ffd9';
+
+    // Deep multi-layered ground shadow
+    ellipse(ctx, 40, 90, isMini ? 24 : 34, 6, 'rgba(0,0,0,0.68)');
+    ellipse(ctx, 40, 89, isMini ? 16 : 24, 4, 'rgba(0,0,0,0.45)');
+
+    // 3-segment jointed chitinous leg with knee spine, bristles & claw tip
+    function drawArachnidLeg(x0, y0, x1, y1, x2, y2, x3, y3, thick, flipSpine) {
+      // Dark outline / under-shadow
+      line(ctx, x0, y0, x1, y1, chitBlack, thick + 2);
+      line(ctx, x1, y1, x2, y2, chitBlack, thick + 1);
+      line(ctx, x2, y2, x3, y3, chitBlack, Math.max(2, thick));
+
+      // Main chitin segments
+      line(ctx, x0, y0, x1, y1, chitDark, thick);
+      line(ctx, x1, y1, x2, y2, chitDark, Math.max(1, thick - 1));
+      line(ctx, x2, y2, x3, y3, chitDeep, Math.max(1, thick - 2));
+
+      // Specular ridge highlights along upper edge of segments
+      line(ctx, x0, y0 - 1, x1, y1 - 1, chitHi, 1);
+      line(ctx, x1, y1 - 1, x2, y2 - 1, chitMid, 1);
+
+      // Joint armor bulbs + sharp chitin knee spines
+      ellipse(ctx, x1, y1, thick, thick - 0.5, chitDeep);
+      ellipse(ctx, x1, y1 - 0.5, Math.max(1.5, thick - 1), Math.max(1, thick - 1.5), chitHi);
+      ellipse(ctx, x2, y2, Math.max(1.5, thick - 1), Math.max(1.5, thick - 1), chitMid);
+      px(ctx, x1, y1 - 1, chitSpec);
+
+      // Spiny hairs / bristles jutting off leg joints
+      var spDir = flipSpine ? 1 : -1;
+      line(ctx, x1, y1 - 1, x1 + spDir * 3, y1 - 4, chitMid, 1);
+      px(ctx, x1 + spDir * 3, y1 - 4, chitHi);
+      line(ctx, Math.round((x1 + x2) * 0.5), Math.round((y1 + y2) * 0.5),
+           Math.round((x1 + x2) * 0.5) + spDir * 3, Math.round((y1 + y2) * 0.5) - 2, chitDark, 1);
+      // Sharp curved claw tip digging into floor
+      px(ctx, x3, y3, chitHi);
+    }
+
+    var legT = isMini ? 2.5 : 3.5;
+
+    // --- REAR ARCHING LEGS (pairs 3 & 4 — towering behind abdomen!) ---
+    drawArachnidLeg(30 + sx, 56 + sy, 14 + sx, 22 + sy, 5 + sx, 46 + sy, 2 + sx, 78, legT, false);
+    drawArachnidLeg(50 + sx, 56 + sy, 66 + sx, 22 + sy, 75 + sx, 46 + sy, 78 + sx, 78, legT, true);
+
+    drawArachnidLeg(31 + sx, 60 + sy, 12 + sx, 35 + sy, 6 + sx, 60 + sy, 5 + sx, 86, legT, false);
+    drawArachnidLeg(49 + sx, 60 + sy, 68 + sx, 35 + sy, 74 + sx, 60 + sy, 75 + sx, 86, legT, true);
+
+    // Faint sticky web silk strands stretched between rear legs
+    line(ctx, 13 + sx, 27 + sy, 25 + sx, 36 + sy, 'rgba(180,190,200,0.28)', 1);
+    line(ctx, 67 + sx, 27 + sy, 55 + sx, 36 + sy, 'rgba(180,190,200,0.28)', 1);
+    line(ctx, 8 + sx, 52 + sy, 19 + sx, 56 + sy, 'rgba(180,190,200,0.22)', 1);
+
+    // --- MASSIVE GROTESQUE BULBOUS ABDOMEN ---
+    ellipse(ctx, 40 + sx, 41 + sy, 21, 19, chitBlack);
+    ellipse(ctx, 40 + sx, 40 + sy, 19, 17, chitDeep);
+    ellipse(ctx, 39 + sx, 38 + sy, 16, 14, chitDark);
+    ellipse(ctx, 37 + sx, 35 + sy, 11, 9, chitMid);
+    ellipse(ctx, 35 + sx, 31 + sy, 6, 4, chitHi);
+    ellipse(ctx, 34 + sx, 30 + sy, 3, 2, chitSpec);
+
+    // Segmented abdominal armor creases
+    line(ctx, 25 + sx, 33 + sy, 55 + sx, 33 + sy, chitBlack, 1);
+    line(ctx, 23 + sx, 41 + sy, 57 + sx, 41 + sy, chitBlack, 1);
+    line(ctx, 26 + sx, 49 + sy, 54 + sx, 49 + sy, chitBlack, 1);
+
+    // Bristly chitin hairs stippled around abdomen silhouette
+    var hairPts = [
+      [21, 35], [20, 42], [22, 48], [26, 28], [32, 23],
+      [48, 23], [54, 28], [59, 35], [60, 42], [58, 48]
+    ];
+    for (var hi = 0; hi < hairPts.length; hi++) {
+      var hpx = hairPts[hi][0] + sx;
+      var hpy = hairPts[hi][1] + sy;
+      px(ctx, hpx, hpy, chitHi);
+      px(ctx, hpx + (hairPts[hi][0] < 40 ? -1 : 1), hpy - 1, chitMid);
+    }
+
+    // Sinister crimson widow hourglass & toxic egg/venom pustules on abdomen
+    poly(ctx, [[34 + sx, 28 + sy], [46 + sx, 28 + sy], [40 + sx, 37 + sy]], markDeep);
+    poly(ctx, [[35 + sx, 29 + sy], [45 + sx, 29 + sy], [40 + sx, 36 + sy]], markMid);
+    poly(ctx, [[34 + sx, 46 + sy], [46 + sx, 46 + sy], [40 + sx, 37 + sy]], markDeep);
+    poly(ctx, [[36 + sx, 45 + sy], [44 + sx, 45 + sy], [40 + sx, 38 + sy]], markMid);
+    px(ctx, 39 + sx, 30 + sy, markHi);
+    px(ctx, 40 + sx, 43 + sy, markHi);
+
+    // Pulsing toxic venom sacs / egg blisters on abdomen flanks
+    ellipse(ctx, 29 + sx, 43 + sy, 3.5, 3, venomDeep);
+    ellipse(ctx, 29 + sx, 42 + sy, 2, 2, venomMid);
+    px(ctx, 28 + sx, 41 + sy, venomGlow);
+    ellipse(ctx, 51 + sx, 43 + sy, 3.5, 3, venomDeep);
+    ellipse(ctx, 51 + sx, 42 + sy, 2, 2, venomMid);
+    px(ctx, 50 + sx, 41 + sy, venomGlow);
+
+    // --- FRONT PREDATORY LEGS (pairs 1 & 2 — rear high during attack!) ---
+    if (isAtk) {
+      drawArachnidLeg(32 + sx, 61 + sy, 15 + sx, 29 + sy, 9 + sx, 16 + sy, 13 + sx, 7 + sy, legT, false);
+      drawArachnidLeg(48 + sx, 61 + sy, 65 + sx, 29 + sy, 71 + sx, 16 + sy, 67 + sx, 7 + sy, legT, true);
+      drawArachnidLeg(33 + sx, 65 + sy, 16 + sx, 48 + sy, 11 + sx, 70 + sy, 12 + sx, 89, legT, false);
+      drawArachnidLeg(47 + sx, 65 + sy, 64 + sx, 48 + sy, 69 + sx, 70 + sy, 68 + sx, 89, legT, true);
+    } else {
+      drawArachnidLeg(32 + sx, 62 + sy, 16 + sx, 46 + sy, 11 + sx, 68 + sy, 11 + sx, 89, legT, false);
+      drawArachnidLeg(48 + sx, 62 + sy, 64 + sx, 46 + sy, 69 + sx, 68 + sy, 69 + sx, 89, legT, true);
+      drawArachnidLeg(34 + sx, 66 + sy, 22 + sx, 57 + sy, 19 + sx, 75 + sy, 21 + sx, 92, legT - 0.5, false);
+      drawArachnidLeg(46 + sx, 66 + sy, 58 + sx, 57 + sy, 61 + sx, 75 + sy, 59 + sx, 92, legT - 0.5, true);
+    }
+
+    // --- ARMORED CEPHALOTHORAX (SCULPTED HEAD CARAPACE) ---
+    ellipse(ctx, 40 + sx, 60 + sy, 15, 12, chitBlack);
+    ellipse(ctx, 40 + sx, 59 + sy, 13.5, 10.5, chitDeep);
+    ellipse(ctx, 40 + sx, 58 + sy, 11.5, 8.5, chitDark);
+    ellipse(ctx, 38 + sx, 55 + sy, 7.5, 5, chitMid);
+    ellipse(ctx, 37 + sx, 53 + sy, 4, 2.5, chitHi);
+    // Ridged brow crest above eyes
+    line(ctx, 30 + sx, 55 + sy, 50 + sx, 55 + sy, chitBlack, 2);
+    line(ctx, 31 + sx, 54 + sy, 49 + sx, 54 + sy, chitHi, 1);
+
+    // Jointed hairy pedipalps (mouth feelers)
+    line(ctx, 29 + sx, 64 + sy, 24 + sx, 73 + sy, chitBlack, 4);
+    line(ctx, 29 + sx, 64 + sy, 24 + sx, 73 + sy, chitMid, 2);
+    line(ctx, 24 + sx, 73 + sy, 28 + sx, 79 + sy, chitDark, 2);
+    px(ctx, 27 + sx, 78 + sy, chitHi);
+
+    line(ctx, 51 + sx, 64 + sy, 56 + sx, 73 + sy, chitBlack, 4);
+    line(ctx, 51 + sx, 64 + sy, 56 + sx, 73 + sy, chitMid, 2);
+    line(ctx, 56 + sx, 73 + sy, 52 + sx, 79 + sy, chitDark, 2);
+    px(ctx, 53 + sx, 78 + sy, chitHi);
+
+    // --- 8 ASYMMETRIC PREDATORY GLOWING EYES ---
+    // Black eye sockets for high contrast
+    rect(ctx, 29 + sx, 55 + sy, 22, 8, chitBlack);
+    // 2 HUGE primary central eyes
+    ellipse(ctx, 36 + sx, 59 + sy, 3, 3, venomDeep);
+    rect(ctx, 34 + sx, 57 + sy, 4, 4, venomGlow);
+    px(ctx, 35 + sx, 58 + sy, venomCore);
+    ellipse(ctx, 44 + sx, 59 + sy, 3, 3, venomDeep);
+    rect(ctx, 42 + sx, 57 + sy, 4, 4, venomGlow);
+    px(ctx, 43 + sx, 58 + sy, venomCore);
+    // Upper outer pair
+    rect(ctx, 30 + sx, 56 + sy, 3, 2, venomGlow);
+    px(ctx, 31 + sx, 56 + sy, venomCore);
+    rect(ctx, 47 + sx, 56 + sy, 3, 2, venomGlow);
+    px(ctx, 48 + sx, 56 + sy, venomCore);
+    // Lower side pair
+    rect(ctx, 31 + sx, 60 + sy, 2, 2, venomMid);
+    rect(ctx, 47 + sx, 60 + sy, 2, 2, venomMid);
+    // Tiny forehead ocelli pair
+    px(ctx, 38 + sx, 55 + sy, venomGlow);
+    px(ctx, 42 + sx, 55 + sy, venomGlow);
+
+    // --- HORRIFYING JAWS, CHELICERAE & DRIPPING VENOM FANGS ---
+    var fangY = isAtk ? 4 : 0;
+    var jawSpread = isAtk ? 2 : 0;
+    // Gaping wet dark maw behind fangs
+    ellipse(ctx, 40 + sx, 69 + sy, 7 + jawSpread, 4 + (isAtk ? 2 : 0), '#1f0508');
+    ellipse(ctx, 40 + sx, 70 + sy, 4 + jawSpread, 2, '#590d16');
+
+    // Heavy segmented chelicerae bases
+    poly(ctx, [
+      [32 - jawSpread + sx, 65 + sy], [39 - jawSpread + sx, 65 + sy],
+      [37 - jawSpread + sx, 74 + sy], [31 - jawSpread + sx, 72 + sy]
+    ], chitBlack);
+    poly(ctx, [
+      [33 - jawSpread + sx, 66 + sy], [38 - jawSpread + sx, 66 + sy],
+      [36 - jawSpread + sx, 72 + sy], [32 - jawSpread + sx, 71 + sy]
+    ], chitDark);
+
+    poly(ctx, [
+      [48 + jawSpread + sx, 65 + sy], [41 + jawSpread + sx, 65 + sy],
+      [43 + jawSpread + sx, 74 + sy], [49 + jawSpread + sx, 72 + sy]
+    ], chitBlack);
+    poly(ctx, [
+      [47 + jawSpread + sx, 66 + sy], [42 + jawSpread + sx, 66 + sy],
+      [44 + jawSpread + sx, 72 + sy], [48 + jawSpread + sx, 71 + sy]
+    ], chitDark);
+
+    // Razor-sharp curved glistening fangs
+    poly(ctx, [
+      [33 - jawSpread + sx, 72 + sy], [37 - jawSpread + sx, 72 + sy],
+      [35 - jawSpread + sx, 81 + sy + fangY], [33 - jawSpread + sx, 77 + sy + fangY]
+    ], '#9aa6b5');
+    line(ctx, 35 - jawSpread + sx, 72 + sy, 35 - jawSpread + sx, 80 + sy + fangY, '#edf5ff', 1);
+
+    poly(ctx, [
+      [47 + jawSpread + sx, 72 + sy], [43 + jawSpread + sx, 72 + sy],
+      [45 + jawSpread + sx, 81 + sy + fangY], [47 + jawSpread + sx, 77 + sy + fangY]
+    ], '#9aa6b5');
+    line(ctx, 45 + jawSpread + sx, 72 + sy, 45 + jawSpread + sx, 80 + sy + fangY, '#edf5ff', 1);
+
+    // Dripping glowing acid-green venom strands from fang tips!
+    rect(ctx, 34 - jawSpread + sx, 79 + sy + fangY, 2, 4, venomGlow);
+    px(ctx, 35 - jawSpread + sx, 80 + sy + fangY, venomCore);
+    px(ctx, 35 - jawSpread + sx, 85 + sy + fangY, venomMid);
+    px(ctx, 35 - jawSpread + sx, 88, venomGlow);
+
+    rect(ctx, 44 + jawSpread + sx, 79 + sy + fangY, 2, 4, venomGlow);
+    px(ctx, 45 + jawSpread + sx, 80 + sy + fangY, venomCore);
+    px(ctx, 45 + jawSpread + sx, 84 + sy + fangY, venomMid);
+
+    return obj.canvas;
+  }
+
+  function generateGhostSprite(pose) {
+    var obj = createCanvas(80, 100);
+    var ctx = obj.ctx;
+    var isHurt = pose === 'hurt';
+    var isAtk = pose === 'attack';
+
+    var sx = isHurt ? 2 : 0;
+    var sy = isAtk ? -3 : (isHurt ? 2 : 0);
+
+    // Terrifying drowned / tortured dead human corpse-spirit palette (Daggerfall horror!)
+    var auraCol   = isHurt ? 'rgba(180, 75, 165, 0.22)' : 'rgba(95, 195, 220, 0.20)';
+    var shroudDeep = isHurt ? 'rgba(42, 16, 36, 0.78)' : 'rgba(14, 24, 34, 0.80)';
+    var shroudMid  = isHurt ? 'rgba(84, 38, 74, 0.80)' : 'rgba(34, 56, 72, 0.82)';
+    var shroudHi   = isHurt ? 'rgba(140, 75, 128, 0.84)' : 'rgba(72, 112, 134, 0.84)';
+    var ragEdge    = isHurt ? 'rgba(185, 120, 175, 0.70)' : 'rgba(128, 178, 198, 0.72)';
+
+    // Pale cadaverous dead-human flesh (4 tones)
+    var fleshDeep = isHurt ? 'rgba(95, 42, 68, 0.90)' : 'rgba(46, 68, 82, 0.90)';
+    var fleshDark = isHurt ? 'rgba(145, 76, 108, 0.92)' : 'rgba(86, 118, 135, 0.92)';
+    var fleshMid  = isHurt ? 'rgba(198, 126, 158, 0.94)' : 'rgba(144, 182, 198, 0.94)';
+    var fleshHi   = isHurt ? 'rgba(242, 194, 218, 0.96)' : 'rgba(204, 234, 244, 0.96)';
+
+    // Matted wet dead hair, dark necrotic wounds & rusted grave chains
+    var hairDeep  = 'rgba(10, 14, 20, 0.94)';
+    var hairMid   = 'rgba(26, 36, 46, 0.90)';
+    var woundDark = 'rgba(46, 12, 22, 0.90)';
+    var woundMid  = 'rgba(92, 24, 40, 0.82)';
+    var chainCol  = 'rgba(82, 96, 110, 0.85)';
+    var eyeGlow   = isHurt ? '#ffc2ff' : '#9effff';
+    var eyeCore   = '#ffffff';
+
+    // Cold spectral ectoplasm aura behind dead human silhouette
+    ellipse(ctx, 40 + sx, 44 + sy, 26, 36, auraCol);
+
+    // --- RAGGED GRAVE SHROUD & TORN BURIAL ROBES (drifting off the ground) ---
+    poly(ctx, [
+      [21 + sx, 26 + sy], [59 + sx, 26 + sy],
+      [65 + sx, 64 + sy], [59 + sx, 84 + sy], [52 + sx, 74 + sy],
+      [47 + sx, 92 + sy], [41 + sx, 79 + sy], [36 + sx, 93 + sy],
+      [30 + sx, 77 + sy], [23 + sx, 88 + sy], [17 + sx, 68 + sy]
+    ], shroudDeep);
+
+    poly(ctx, [
+      [24 + sx, 28 + sy], [56 + sx, 28 + sy],
+      [60 + sx, 60 + sy], [53 + sx, 78 + sy], [46 + sx, 70 + sy],
+      [40 + sx, 84 + sy], [34 + sx, 70 + sy], [27 + sx, 79 + sy],
+      [21 + sx, 61 + sy]
+    ], shroudMid);
+
+    // Tattered cloth folds & ghostly frayed hemline
+    line(ctx, 25 + sx, 33 + sy, 22 + sx, 76 + sy, shroudHi, 2);
+    line(ctx, 55 + sx, 33 + sy, 58 + sx, 74 + sy, shroudHi, 2);
+    line(ctx, 31 + sx, 54 + sy, 28 + sx, 82 + sy, ragEdge, 1);
+    line(ctx, 49 + sx, 54 + sy, 51 + sx, 80 + sy, ragEdge, 1);
+    line(ctx, 40 + sx, 58 + sy, 39 + sx, 86 + sy, ragEdge, 1);
+
+    // --- GAUNT DEAD HUMAN TORSO, EXPOSED COLLARBONES & NECROTIC WOUND ---
+    poly(ctx, [
+      [28 + sx, 29 + sy], [52 + sx, 29 + sy],
+      [48 + sx, 58 + sy], [32 + sx, 58 + sy]
+    ], fleshDeep);
+    poly(ctx, [
+      [30 + sx, 30 + sy], [50 + sx, 30 + sy],
+      [46 + sx, 56 + sy], [34 + sx, 56 + sy]
+    ], fleshDark);
+
+    // Prominent gaunt human collarbones & hollow throat
+    line(ctx, 29 + sx, 31 + sy, 38 + sx, 33 + sy, fleshHi, 2);
+    line(ctx, 51 + sx, 31 + sy, 42 + sx, 33 + sy, fleshHi, 2);
+    ellipse(ctx, 40 + sx, 32 + sy, 3, 2.5, 'rgba(12, 20, 28, 0.85)');
+
+    // Sunken emaciated human ribs visible through stretched pale corpse skin
+    var ribYs = [37, 41, 45, 49];
+    for (var ri = 0; ri < ribYs.length; ri++) {
+      var ry = ribYs[ri] + sy;
+      line(ctx, 32 + sx, ry, 38 + sx, ry + 1, fleshMid, 2);
+      line(ctx, 33 + sx, ry, 37 + sx, ry, fleshHi, 1);
+      line(ctx, 48 + sx, ry, 42 + sx, ry + 1, fleshMid, 2);
+      line(ctx, 47 + sx, ry, 43 + sx, ry, fleshHi, 1);
+      line(ctx, 32 + sx, ry + 2, 38 + sx, ry + 2, shroudDeep, 1);
+      line(ctx, 48 + sx, ry + 2, 42 + sx, ry + 2, shroudDeep, 1);
+    }
+
+    // Gaping fatal stab/heart wound in chest bleeding dark necrotic stain + glowing soul mist
+    poly(ctx, [[37 + sx, 38 + sy], [45 + sx, 37 + sy], [44 + sx, 46 + sy], [38 + sx, 48 + sy]], woundDark);
+    ellipse(ctx, 41 + sx, 42 + sy, 3, 4, woundMid);
+    px(ctx, 41 + sx, 41 + sy, eyeGlow);
+    line(ctx, 40 + sx, 46 + sy, 39 + sx, 56 + sy, woundDark, 2);
+    line(ctx, 42 + sx, 47 + sy, 43 + sx, 54 + sy, woundMid, 1);
+
+    // Torn shroud shawl draped across one shoulder
+    poly(ctx, [[22 + sx, 28 + sy], [34 + sx, 28 + sy], [28 + sx, 56 + sy], [20 + sx, 52 + sy]], shroudMid);
+    line(ctx, 33 + sx, 29 + sy, 28 + sx, 55 + sy, ragEdge, 1);
+    poly(ctx, [[47 + sx, 28 + sy], [58 + sx, 28 + sy], [59 + sx, 50 + sy], [51 + sx, 46 + sy]], shroudMid);
+    line(ctx, 48 + sx, 29 + sy, 52 + sx, 46 + sy, ragEdge, 1);
+
+    // --- GAUNT CORPSE ARMS, BROKEN SHACKLES & REACHING DEAD FINGERS ---
+    function drawDeadHand(hx, hy, dirX, reachUp) {
+      ellipse(ctx, hx, hy, 3.5, 3, fleshMid);
+      px(ctx, hx, hy - 1, fleshHi);
+      // 4 long spindly grasping dead fingers!
+      var fy = reachUp ? -6 : 5;
+      line(ctx, hx, hy, hx + dirX * 5, hy + fy - 2, fleshHi, 1);
+      line(ctx, hx, hy, hx + dirX * 6, hy + fy + 1, fleshMid, 1);
+      line(ctx, hx, hy, hx + dirX * 4, hy + fy + 4, fleshHi, 1);
+      line(ctx, hx, hy, hx + dirX * 2, hy + fy + 5, fleshDark, 1);
+    }
+
+    if (isAtk) {
+      // Lunging corpse hands straight out to choke/drain the player!
+      line(ctx, 25 + sx, 34 + sy, 14 + sx, 29 + sy, fleshDeep, 6);
+      line(ctx, 25 + sx, 34 + sy, 14 + sx, 29 + sy, fleshMid, 3);
+      line(ctx, 14 + sx, 29 + sy, 8 + sx, 22 + sy, fleshHi, 3);
+      drawDeadHand(8 + sx, 21 + sy, -1, true);
+
+      line(ctx, 55 + sx, 34 + sy, 66 + sx, 29 + sy, fleshDeep, 6);
+      line(ctx, 55 + sx, 34 + sy, 66 + sx, 29 + sy, fleshMid, 3);
+      line(ctx, 66 + sx, 29 + sy, 72 + sx, 22 + sy, fleshHi, 3);
+      drawDeadHand(72 + sx, 21 + sy, 1, true);
+    } else {
+      // Hunched, trembling dead human arms reaching weakly forward
+      line(ctx, 24 + sx, 34 + sy, 15 + sx, 46 + sy, fleshDeep, 5);
+      line(ctx, 24 + sx, 34 + sy, 15 + sx, 46 + sy, fleshMid, 3);
+      line(ctx, 15 + sx, 46 + sy, 11 + sx, 56 + sy, fleshHi, 3);
+      drawDeadHand(11 + sx, 56 + sy, -1, false);
+
+      // Broken iron prisoner shackle & dangling chain on left wrist!
+      rect(ctx, 9 + sx, 52 + sy, 5, 3, chainCol);
+      line(ctx, 10 + sx, 55 + sy, 9 + sx, 68 + sy, chainCol, 1);
+      px(ctx, 9 + sx, 60 + sy, fleshHi);
+      px(ctx, 9 + sx, 65 + sy, fleshHi);
+
+      line(ctx, 56 + sx, 34 + sy, 65 + sx, 45 + sy, fleshDeep, 5);
+      line(ctx, 56 + sx, 34 + sy, 65 + sx, 45 + sy, fleshMid, 3);
+      line(ctx, 65 + sx, 45 + sy, 68 + sx, 55 + sy, fleshHi, 3);
+      drawDeadHand(68 + sx, 55 + sy, 1, false);
+    }
+
+    // --- TERRIFYING GAUNT DEAD HUMAN HEAD & SCREAMING FACE ---
+    var hx = 40 + sx;
+    var hy = (isAtk ? 16 : 17) + sy;
+
+    // Sinewy dead human neck with bruised hang/strangle mark
+    rect(ctx, hx - 4, hy + 9, 8, 7, fleshDeep);
+    line(ctx, hx - 2, hy + 10, hx - 2, hy + 15, fleshMid, 1);
+    line(ctx, hx + 2, hy + 10, hx + 2, hy + 15, fleshMid, 1);
+    line(ctx, hx - 4, hy + 12, hx + 4, hy + 12, woundDark, 2);
+
+    // Back layer of long tangled wet dead hair framing head & shoulders
+    poly(ctx, [
+      [hx - 13, hy - 3], [hx - 9, hy - 11], [hx, hy - 13], [hx + 9, hy - 11], [hx + 13, hy - 3],
+      [hx + 15, hy + 16], [hx + 11, hy + 14], [hx + 10, hy + 21],
+      [hx - 10, hy + 21], [hx - 11, hy + 14], [hx - 15, hy + 16]
+    ], hairDeep);
+
+    // Sculpted emaciated dead human face (forehead, gaunt cheeks, bony jaw)
+    ellipse(ctx, hx, hy - 1, 9.5, 11, fleshDeep);
+    ellipse(ctx, hx, hy - 1.5, 8.5, 10, fleshDark);
+    ellipse(ctx, hx, hy - 2, 7.5, 8.5, fleshMid);
+    // Pale brow & gaunt bridge of nose
+    ellipse(ctx, hx, hy - 5.5, 6, 3, fleshHi);
+    rect(ctx, hx - 1, hy - 3, 2, 6, fleshHi);
+
+    // Hollow sunken cheeks (cadaverous gaunt look!)
+    ellipse(ctx, hx - 5.5, hy + 4, 2.5, 3.5, fleshDeep);
+    ellipse(ctx, hx + 5.5, hy + 4, 2.5, 3.5, fleshDeep);
+    // Sharp protruding pale cheekbones above sunken hollows
+    line(ctx, hx - 7, hy + 1, hx - 4, hy + 2, fleshHi, 2);
+    line(ctx, hx + 7, hy + 1, hx + 4, hy + 2, fleshHi, 2);
+    // Pointed gaunt chin
+    poly(ctx, [[hx - 4, hy + 7], [hx + 4, hy + 7], [hx + 2, hy + 11], [hx - 2, hy + 11]], fleshMid);
+
+    // Deep blackened necrotic eye sockets
+    ellipse(ctx, hx - 4, hy - 1, 3.2, 2.8, '#060a10');
+    ellipse(ctx, hx + 4, hy - 1, 3.2, 2.8, '#060a10');
+    // Piercing unblinking ghostly pinprick eyes staring straight at player!
+    rect(ctx, hx - 5, hy - 2, 2, 2, eyeGlow);
+    px(ctx, hx - 4, hy - 2, eyeCore);
+    rect(ctx, hx + 3, hy - 2, 2, 2, eyeGlow);
+    px(ctx, hx + 4, hy - 2, eyeCore);
+
+    // Dark tear / dried-blood streaks weeping from sunken eyes down cheeks
+    line(ctx, hx - 4, hy + 1, hx - 5, hy + 6, woundDark, 1);
+    line(ctx, hx + 4, hy + 1, hx + 5, hy + 6, woundDark, 1);
+
+    // Hollow nasal nostrils
+    px(ctx, hx - 1, hy + 2, '#0b1017');
+    px(ctx, hx + 1, hy + 2, '#0b1017');
+
+    // UNNATURALLY WIDE SCREAMING DEAD HUMAN MOUTH WITH CROOKED TEETH!
+    var mH = isAtk ? 5 : 3.5;
+    ellipse(ctx, hx, hy + 6.5, 4, mH, '#05080d');
+    ellipse(ctx, hx, hy + 6.5, 3, mH - 1, '#12060c');
+    // Crooked pale upper & lower dead teeth
+    px(ctx, hx - 2, hy + 4, fleshHi);
+    px(ctx, hx, hy + 4, fleshMid);
+    px(ctx, hx + 2, hy + 4, fleshHi);
+    if (isAtk) {
+      px(ctx, hx - 2, hy + 9, fleshMid);
+      px(ctx, hx + 1, hy + 9, fleshHi);
+    }
+
+    // Stringy matted dead hair strands hanging across forehead & eyes!
+    line(ctx, hx - 9, hy - 6, hx - 11, hy + 12, hairDeep, 2);
+    line(ctx, hx + 9, hy - 6, hx + 11, hy + 12, hairDeep, 2);
+    line(ctx, hx - 6, hy - 10, hx - 7, hy - 2, hairDeep, 2);
+    line(ctx, hx - 2, hy - 11, hx - 3, hy - 4, hairMid, 1);
+    line(ctx, hx + 4, hy - 10, hx + 6, hy - 1, hairDeep, 2);
+    line(ctx, hx - 8, hy - 2, hx - 9, hy + 15, hairMid, 1);
+    line(ctx, hx + 8, hy - 2, hx + 10, hy + 15, hairMid, 1);
+
+    // Drifting ghostly ectoplasm wisps rising off corpse
+    px(ctx, 16 + sx, 22 + sy, eyeGlow);
+    px(ctx, 64 + sx, 28 + sy, eyeGlow);
+    px(ctx, 21 + sx, 74 + sy, ragEdge);
+    px(ctx, 59 + sx, 72 + sy, ragEdge);
+
+    return obj.canvas;
+  }
+
   function generateWallTorchSprite(frameIdx) {
     var obj = createCanvas(32, 64);
     var ctx = obj.ctx;
@@ -2014,6 +2459,15 @@ window.DF = window.DF || {};
       skeleton: applyGrimDarkPass(generateSkeletonSprite('idle'), 0.98, 1.15, 8, 918),
       skeleton_hurt: applyGrimDarkPass(generateSkeletonSprite('hurt'), 1.04, 1.15, 8, 919),
       skeleton_attack: applyGrimDarkPass(generateSkeletonSprite('attack'), 0.98, 1.15, 8, 920),
+      spider: applyGrimDarkPass(generateSpiderSprite('idle', false), 0.90, 1.20, 10, 921),
+      spider_hurt: applyGrimDarkPass(generateSpiderSprite('hurt', false), 0.96, 1.18, 10, 922),
+      spider_attack: applyGrimDarkPass(generateSpiderSprite('attack', false), 0.92, 1.20, 10, 923),
+      mini_spider: applyGrimDarkPass(generateSpiderSprite('idle', true), 0.94, 1.16, 8, 924),
+      mini_spider_hurt: applyGrimDarkPass(generateSpiderSprite('hurt', true), 1.00, 1.16, 8, 925),
+      mini_spider_attack: applyGrimDarkPass(generateSpiderSprite('attack', true), 0.94, 1.16, 8, 926),
+      ghost: generateGhostSprite('idle'),
+      ghost_hurt: generateGhostSprite('hurt'),
+      ghost_attack: generateGhostSprite('attack'),
       chest_closed: applyGrimDarkPass(generateChestSprite(false), 0.78, 1.18, 12, 914),
       chest_open: applyGrimDarkPass(generateChestSprite(true), 0.78, 1.18, 12, 915),
       stairs: applyGrimDarkPass(generateStairsSprite(), 0.74, 1.24, 14, 916),
@@ -2076,12 +2530,13 @@ window.DF = window.DF || {};
     // Mood background per card category/theme
     var bgTop = '#140f0c', bgBot = '#080605';
     if (cardId === 'tulipallo' || cardId === 'fireball' || cardId === 'torch_sweep') { bgTop = '#290d07'; bgBot = '#0e0503'; }
-    else if (cardId === 'frost_shard') { bgTop = '#0c1f2e'; bgBot = '#050b12'; }
-    else if (cardId === 'arcane_shield' || cardId === 'focus' || cardId === 'staff_surge') { bgTop = '#121830'; bgBot = '#060812'; }
-    else if (cardId === 'arcane_mend') { bgTop = '#2b220e'; bgBot = '#0c0905'; }
-    else if (cardId === 'viilto' || cardId === 'blood_pact' || cardId === 'execute_cut' || cardId === 'blade_slash') { bgTop = '#260909'; bgBot = '#0a0404'; }
-    else if (cardId === 'tyonto') { bgTop = '#1f1c14'; bgBot = '#0a0907'; }
-    else if (cardId === 'torjuminen' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') { bgTop = '#161b21'; bgBot = '#08090b'; }
+    else if (cardId === 'jaapiikki' || cardId === 'frost_shard') { bgTop = '#0c1f2e'; bgBot = '#050b12'; }
+    else if (cardId === 'sielun_virta' || cardId === 'taikakilpi' || cardId === 'taikavasama' || cardId === 'keskittyminen' || cardId === 'arcane_shield' || cardId === 'focus' || cardId === 'staff_surge') { bgTop = '#121830'; bgBot = '#060812'; }
+    else if (cardId === 'valon_kosketus' || cardId === 'arcane_mend') { bgTop = '#2b220e'; bgBot = '#0c0905'; }
+    else if (cardId === 'viilto' || cardId === 'pisto' || cardId === 'kaksoisviilto' || cardId === 'teloitus' || cardId === 'armoton_isku' || cardId === 'epaatoivoinen_isku' || cardId === 'veriuhri' || cardId === 'blood_pact' || cardId === 'execute_cut' || cardId === 'blade_slash') { bgTop = '#260909'; bgBot = '#0a0404'; }
+    else if (cardId === 'tyonto' || cardId === 'syoksy' || cardId === 'hiekan_heitto' || cardId === 'taisteluhuuto' || cardId === 'kenttapaikkaus' || cardId === 'sinnikkyys' || cardId === 'taktinen_veto') { bgTop = '#241c0f'; bgBot = '#0a0805'; }
+    else if (cardId === 'nuoli' || cardId === 'tarkkalaukaus' || cardId === 'polvilaukaus' || cardId === 'pikasarja' || cardId === 'vetaytymislaukaus') { bgTop = '#122114'; bgBot = '#060b07'; }
+    else if (cardId === 'torjuminen' || cardId === 'kilpi_isku' || cardId === 'rautamuuri' || cardId === 'kilpipuskuri' || cardId === 'kilpisyoksy' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') { bgTop = '#161b21'; bgBot = '#08090b'; }
 
     // Dithered retro gradient sky/backdrop
     for (var y = 0; y < H; y++) {
@@ -2108,56 +2563,226 @@ window.DF = window.DF || {};
       line(ctx, 10, 26, 30, 22, '#cf4510', 3);
       line(ctx, 14, 17, 30, 19, '#ff8e1c', 2);
       line(ctx, 16, 30, 32, 26, '#9e260b', 2);
-    } else if (cardId === 'frost_shard') {
+    } else if (cardId === 'jaapiikki' || cardId === 'frost_shard') {
       poly(ctx, [[12, 30], [58, 12], [62, 16], [24, 34]], '#2d8ac4');
       poly(ctx, [[16, 28], [58, 13], [56, 16], [24, 30]], '#8ce2ff');
       line(ctx, 20, 28, 59, 13, '#e8fbff', 1);
       for (var fi = 0; fi < 10; fi++) {
         px(ctx, 16 + rng() * 44, 10 + rng() * 24, '#aef0ff');
       }
-    } else if (cardId === 'arcane_mend') {
+    } else if (cardId === 'valon_kosketus' || cardId === 'arcane_mend') {
       ellipse(ctx, 36, 22, 18, 16, '#4d3a12');
       ellipse(ctx, 36, 22, 11, 11, '#a8832c');
       rect(ctx, 34, 6, 4, 32, '#ffe896');
       rect(ctx, 20, 20, 32, 4, '#ffe896');
       ellipse(ctx, 36, 22, 5, 5, '#fffbe0');
-    } else if (cardId === 'arcane_shield') {
+    } else if (cardId === 'taikakilpi' || cardId === 'arcane_shield') {
       ellipse(ctx, 36, 22, 16, 16, '#1c427a');
       ellipse(ctx, 36, 22, 13, 13, '#3375cc');
       ellipse(ctx, 36, 22, 9, 9, '#112242');
       poly(ctx, [[36, 9], [48, 22], [36, 35], [24, 22]], '#6cb6ff');
       ellipse(ctx, 36, 22, 5, 5, '#182b4d');
       px(ctx, 36, 22, '#d6f2ff');
-    } else if (cardId === 'staff_surge') {
+    } else if (cardId === 'taikavasama') {
+      // Crackling violet-cyan arcane missile bolt
+      line(ctx, 10, 30, 26, 24, '#3c5ec9', 4);
+      line(ctx, 26, 24, 38, 17, '#6ba8ff', 4);
+      line(ctx, 38, 17, 58, 12, '#b8e8ff', 3);
+      line(ctx, 12, 30, 58, 12, '#ffffff', 1);
+      ellipse(ctx, 56, 13, 6, 5, '#4b82e8');
+      ellipse(ctx, 57, 13, 3, 3, '#e8f8ff');
+      for (var ai2 = 0; ai2 < 10; ai2++) {
+        px(ctx, 14 + rng() * 48, 7 + rng() * 26, ai2 % 2 === 0 ? '#a8d8ff' : '#c69cff');
+      }
+    } else if (cardId === 'nuoli') {
+      // Clean single feathered iron-tipped arrow streaking right
+      line(ctx, 12, 23, 56, 23, '#a68255', 2);
+      line(ctx, 14, 22, 54, 22, '#d4b383', 1);
+      poly(ctx, [[54, 19], [65, 23], [54, 27]], '#cfd9e6');
+      line(ctx, 55, 22, 64, 23, '#ffffff', 1);
+      // Crimson fletching
+      line(ctx, 9, 19, 17, 22, '#bd332a', 2);
+      line(ctx, 9, 27, 17, 24, '#bd332a', 2);
+      line(ctx, 13, 19, 20, 22, '#e35d52', 1);
+      line(ctx, 13, 27, 20, 24, '#e35d52', 1);
+    } else if (cardId === 'sielun_virta' || cardId === 'staff_surge') {
       line(ctx, 18, 40, 48, 10, '#5e3c20', 4);
       line(ctx, 19, 39, 47, 11, '#855832', 2);
-      ellipse(ctx, 49, 11, 7, 7, '#3474d4');
+      ellipse(ctx, 49, 11, 8, 8, '#285eb8');
       ellipse(ctx, 49, 11, 4, 4, '#b8e8ff');
       line(ctx, 49, 11, 64, 6, '#ffe57a', 1);
       line(ctx, 49, 11, 62, 24, '#8ce0ff', 1);
       line(ctx, 49, 11, 34, 4, '#8ce0ff', 1);
+      for (var mi = 0; mi < 8; mi++) px(ctx, 28 + rng() * 34, 5 + rng() * 22, '#7ac6ff');
     } else if (cardId === 'torch_sweep') {
       line(ctx, 14, 39, 34, 22, '#59361a', 4);
       line(ctx, 34, 22, 58, 10, '#d94814', 6);
       line(ctx, 36, 21, 56, 12, '#ffa424', 3);
       line(ctx, 38, 20, 50, 14, '#fff2a6', 1);
       for (var ti = 0; ti < 12; ti++) px(ctx, 32 + rng() * 34, 6 + rng() * 24, '#ffae34');
-    } else if (cardId === 'torjuminen' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') {
+    } else if (cardId === 'sinnikkyys') {
+      // Resilient human heart glowing inside golden-rimmed iron shield
+      poly(ctx, [[22, 7], [50, 7], [50, 25], [36, 39], [22, 25]], '#5e4b2b');
+      poly(ctx, [[25, 10], [47, 10], [47, 24], [36, 35], [25, 24]], '#2b1b12');
+      ellipse(ctx, 32, 19, 5, 5, '#b82525');
+      ellipse(ctx, 40, 19, 5, 5, '#b82525');
+      poly(ctx, [[27, 20], [45, 20], [36, 31]], '#d93636');
+      ellipse(ctx, 33, 18, 2, 2, '#ff9482');
+      rect(ctx, 35, 14, 2, 12, '#ffe896');
+      rect(ctx, 30, 19, 12, 2, '#ffe896');
+    } else if (cardId === 'taktinen_veto') {
+      // Glowing blue mana crystal + golden tactical card fan
+      rect(ctx, 14, 14, 14, 20, '#3a5d94');
+      rect(ctx, 16, 16, 10, 16, '#8ec8ff');
+      rect(ctx, 26, 10, 16, 22, '#7d6230');
+      rect(ctx, 28, 12, 12, 18, '#e8cf90');
+      poly(ctx, [[52, 8], [62, 22], [52, 36], [42, 22]], '#2c6bd1');
+      poly(ctx, [[52, 13], [58, 22], [52, 31], [46, 22]], '#9ed8ff');
+      px(ctx, 52, 22, '#ffffff');
+    } else if (cardId === 'taisteluhuuto') {
+      // Brass warhorn blasting blazing golden battle shockwaves
+      line(ctx, 10, 29, 32, 20, '#8c6626', 4);
+      poly(ctx, [[28, 16], [42, 9], [42, 31], [28, 24]], '#c99738');
+      ellipse(ctx, 42, 20, 4, 11, '#5e3d12');
+      ellipse(ctx, 42, 20, 2, 8, '#ffe082');
+      line(ctx, 49, 12, 56, 20, '#ffae2b', 2);
+      line(ctx, 56, 20, 49, 28, '#ffae2b', 2);
+      line(ctx, 56, 7, 65, 20, '#ffe885', 2);
+      line(ctx, 65, 20, 56, 33, '#ffe885', 2);
+    } else if (cardId === 'epaatoivoinen_isku') {
+      // Cracked crimson-glowing blade unleashing desperate fiery cleave
+      ellipse(ctx, 36, 22, 16, 13, '#4f0909');
+      line(ctx, 12, 36, 56, 8, '#cfd8e3', 5);
+      line(ctx, 14, 35, 55, 9, '#ffffff', 1);
+      line(ctx, 20, 10, 58, 34, '#ff401f', 3);
+      line(ctx, 26, 8, 60, 28, '#ffb838', 1);
+      for (var di = 0; di < 10; di++) px(ctx, 18 + rng() * 42, 6 + rng() * 30, '#ff6830');
+    } else if (cardId === 'kenttapaikkaus') {
+      // Whetstone & hammer sparks repairing a steel blade on anvil
+      rect(ctx, 18, 28, 36, 8, '#3f454f');
+      rect(ctx, 22, 26, 28, 3, '#6d7787');
+      line(ctx, 14, 24, 56, 16, '#aeb8c4', 4);
+      line(ctx, 16, 23, 55, 16, '#eef5ff', 1);
+      rect(ctx, 30, 10, 12, 7, '#7d6338');
+      rect(ctx, 32, 11, 8, 5, '#b89456');
+      for (var ki = 0; ki < 12; ki++) px(ctx, 24 + rng() * 28, 8 + rng() * 18, ki % 2 === 0 ? '#ffe878' : '#ff9924');
+    } else if (cardId === 'kilpisyoksy') {
+      // Heavy iron shield slamming forward with blazing gold kinetic shockwaves!
+      line(ctx, 4, 13, 20, 13, '#ffe38f', 2);
+      line(ctx, 2, 22, 22, 22, '#fff5cc', 3);
+      line(ctx, 5, 31, 20, 31, '#ffe38f', 2);
+      poly(ctx, [[24, 7], [52, 7], [52, 25], [38, 39], [24, 25]], '#4a515c');
+      poly(ctx, [[27, 10], [49, 10], [49, 24], [38, 35], [27, 24]], '#2d323b');
+      rect(ctx, 36, 10, 4, 24, '#9ea8b8');
+      rect(ctx, 27, 18, 22, 4, '#9ea8b8');
+      ellipse(ctx, 38, 20, 4, 4, '#e6eef7');
+      // Blazing impact burst right
+      line(ctx, 54, 9, 66, 5, '#ffd24d', 2);
+      line(ctx, 56, 19, 69, 19, '#fff2ad', 3);
+      line(ctx, 54, 29, 66, 35, '#ffd24d', 2);
+    } else if (cardId === 'armoton_isku') {
+      // Ruthless downward cleave splitting a glowing crimson wound + card glint!
+      ellipse(ctx, 42, 24, 13, 12, '#5e0b0b');
+      ellipse(ctx, 42, 24, 8, 8, '#a61414');
+      line(ctx, 16, 8, 58, 36, '#d6e0eb', 4);
+      line(ctx, 18, 9, 57, 35, '#ffffff', 1);
+      line(ctx, 24, 34, 56, 10, '#ff4d2e', 2);
+      // Floating draw glint
+      rect(ctx, 56, 6, 7, 10, '#4f7fc4');
+      rect(ctx, 57, 7, 5, 8, '#b8e0ff');
+      px(ctx, 44, 29, '#ff6644');
+      px(ctx, 38, 17, '#ff6644');
+    } else if (cardId === 'torjuminen' || cardId === 'kilpi_isku' || cardId === 'rautamuuri' || cardId === 'kilpipuskuri' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') {
       // Heavy riveted shield
+      var isFort = (cardId === 'rautamuuri' || cardId === 'iron_fortress');
+      var isBash = (cardId === 'kilpi_isku' || cardId === 'shield_bash');
+      var isBuf = (cardId === 'kilpipuskuri');
       poly(ctx, [[22, 8], [50, 8], [50, 26], [36, 40], [22, 26]], '#4f555e');
-      poly(ctx, [[25, 11], [47, 11], [47, 25], [36, 36], [25, 25]], cardId === 'iron_fortress' ? '#333840' : '#5e3c22');
+      poly(ctx, [[25, 11], [47, 11], [47, 25], [36, 36], [25, 25]], isFort ? '#333840' : (isBuf ? '#473626' : '#5e3c22'));
       rect(ctx, 34, 11, 4, 24, '#858d99');
       rect(ctx, 25, 19, 22, 4, '#858d99');
       ellipse(ctx, 36, 21, 4, 4, '#c4ccd6');
-      if (cardId === 'shield_bash') {
+      if (isBash) {
         line(ctx, 54, 12, 65, 8, '#ffe078', 2);
         line(ctx, 56, 21, 68, 21, '#ffe078', 2);
         line(ctx, 54, 30, 65, 34, '#ffe078', 2);
-      } else if (cardId === 'iron_fortress') {
+      } else if (isFort) {
         rect(ctx, 12, 18, 6, 20, '#3a3f47');
         rect(ctx, 54, 18, 6, 20, '#3a3f47');
-        rect(ctx, 12, 14, 3, 4, '#5e6673');
-        rect(ctx, 57, 14, 3, 4, '#5e6673');
+        rect(ctx, 12, 14, 3, 4, '#7d8899');
+        rect(ctx, 57, 14, 3, 4, '#7d8899');
+        // Iron thorns spikes
+        line(ctx, 20, 14, 13, 11, '#d8e0eb', 1);
+        line(ctx, 52, 14, 59, 11, '#d8e0eb', 1);
+        line(ctx, 52, 24, 60, 24, '#d8e0eb', 1);
+      } else if (isBuf) {
+        line(ctx, 53, 11, 61, 21, '#85b8ff', 2);
+        line(ctx, 61, 21, 53, 31, '#85b8ff', 2);
+        line(ctx, 10, 18, 20, 18, '#a3adb8', 1);
+        line(ctx, 12, 24, 20, 24, '#a3adb8', 1);
+      }
+    } else if (cardId === 'tarkkalaukaus') {
+      // Drawn wooden bow + glowing piercing arrow
+      line(ctx, 24, 7, 16, 22, '#7d5029', 3);
+      line(ctx, 16, 22, 24, 37, '#7d5029', 3);
+      line(ctx, 24, 8, 24, 36, '#b8ab93', 1);
+      line(ctx, 14, 22, 58, 22, '#c4a678', 2);
+      poly(ctx, [[56, 18], [67, 22], [56, 26]], '#dce8f5');
+      line(ctx, 42, 22, 66, 22, '#fff7c2', 1);
+    } else if (cardId === 'polvilaukaus') {
+      // Downward-angled crippling arrow + red snap lines
+      line(ctx, 12, 10, 54, 32, '#b08b5c', 2);
+      poly(ctx, [[50, 27], [60, 35], [47, 34]], '#d2dce8');
+      line(ctx, 10, 7, 16, 13, '#d64538', 2);
+      line(ctx, 52, 23, 62, 26, '#d62b2b', 2);
+      line(ctx, 44, 36, 56, 38, '#d62b2b', 2);
+      px(ctx, 58, 30, '#ff6655');
+    } else if (cardId === 'pikasarja') {
+      // Three rapid arrows streaking across the frame
+      var ys = [12, 22, 32];
+      var xs = [10, 16, 8];
+      for (var ai = 0; ai < 3; ai++) {
+        line(ctx, xs[ai], ys[ai], xs[ai] + 44, ys[ai], '#ba996c', 2);
+        poly(ctx, [[xs[ai] + 42, ys[ai] - 3], [xs[ai] + 50, ys[ai]], [xs[ai] + 42, ys[ai] + 3]], '#e2ecf7');
+        line(ctx, xs[ai] - 2, ys[ai] - 2, xs[ai] + 4, ys[ai], '#c93c2e', 1);
+        line(ctx, xs[ai] - 2, ys[ai] + 2, xs[ai] + 4, ys[ai], '#c93c2e', 1);
+      }
+    } else if (cardId === 'vetaytymislaukaus') {
+      // Retreat motion streaks left + bow shot right
+      line(ctx, 8, 14, 24, 14, '#79c287', 2);
+      line(ctx, 4, 22, 22, 22, '#a4e6b0', 2);
+      line(ctx, 10, 30, 24, 30, '#79c287', 2);
+      line(ctx, 34, 9, 28, 22, '#85562d', 3);
+      line(ctx, 28, 22, 34, 35, '#85562d', 3);
+      line(ctx, 30, 22, 62, 22, '#ccb085', 2);
+      poly(ctx, [[60, 18], [68, 22], [60, 26]], '#eef6ff');
+    } else if (cardId === 'pisto') {
+      // Fast piercing rapier thrust + blood drops
+      line(ctx, 8, 26, 22, 24, '#6e4926', 3);
+      rect(ctx, 20, 19, 3, 11, '#c99b44');
+      poly(ctx, [[23, 22], [65, 19], [23, 27]], '#cdd7e3');
+      line(ctx, 24, 23, 64, 19, '#ffffff', 1);
+      ellipse(ctx, 56, 20, 4, 4, '#a61414');
+      px(ctx, 54, 28, '#d92121');
+      px(ctx, 59, 31, '#d92121');
+      px(ctx, 51, 33, '#9e1313');
+    } else if (cardId === 'syoksy') {
+      // Forward armored charge + speed lines bursting right
+      line(ctx, 6, 12, 30, 12, '#d4b472', 2);
+      line(ctx, 4, 22, 36, 22, '#ffe7a8', 3);
+      line(ctx, 8, 32, 28, 32, '#d4b472', 2);
+      poly(ctx, [[34, 10], [64, 22], [34, 34], [42, 22]], '#cfd8e3');
+      line(ctx, 42, 22, 64, 22, '#ffffff', 2);
+    } else if (cardId === 'hiekan_heitto') {
+      // Blinding cloud of ochre dungeon grit & dust
+      line(ctx, 8, 32, 36, 22, '#8a6d3b', 4);
+      line(ctx, 12, 26, 48, 16, '#b89452', 3);
+      line(ctx, 16, 30, 52, 28, '#9e7d43', 3);
+      for (var si2 = 0; si2 < 42; si2++) {
+        var sx = 16 + rng() * 50;
+        var sy = 8 + rng() * 28;
+        var colS = si2 % 3 === 0 ? '#f0d592' : (si2 % 3 === 1 ? '#c79f56' : '#7a5d2e');
+        px(ctx, sx, sy, colS);
       }
     } else if (cardId === 'spear_thrust' || cardId === 'impale_hold') {
       line(ctx, 6, 34, 52, 14, '#593b21', 3);
@@ -2198,33 +2823,42 @@ window.DF = window.DF || {};
       line(ctx, 51, 23, 45, 37, '#c9b482', 2);
       line(ctx, 56, 7, 63, 23, '#8c7a52', 1);
       line(ctx, 63, 23, 56, 39, '#8c7a52', 1);
-    } else if (cardId === 'blood_pact' || cardId === 'soul_drain') {
-      ellipse(ctx, 36, 22, 11, 13, cardId === 'blood_pact' ? '#9e1414' : '#6c38ad');
-      ellipse(ctx, 36, 24, 7, 9, cardId === 'blood_pact' ? '#d42222' : '#a86bf5');
-      ellipse(ctx, 36, 17, 5, 5, '#120a0a');
-      for (var bi = 0; bi < 8; bi++) {
-        px(ctx, 22 + rng() * 28, 8 + rng() * 28, cardId === 'blood_pact' ? '#ff4444' : '#c69eff');
+    } else if (cardId === 'veriuhri' || cardId === 'blood_pact' || cardId === 'soul_drain') {
+      var isBlood = (cardId === 'veriuhri' || cardId === 'blood_pact');
+      ellipse(ctx, 36, 22, 12, 14, isBlood ? '#8f1111' : '#6c38ad');
+      ellipse(ctx, 36, 24, 7, 9, isBlood ? '#d92222' : '#a86bf5');
+      ellipse(ctx, 36, 17, 4, 4, '#120a0a');
+      for (var bi = 0; bi < 12; bi++) {
+        px(ctx, 18 + rng() * 36, 6 + rng() * 30, isBlood ? (bi % 2 === 0 ? '#5cb8ff' : '#ff4444') : '#c69eff');
       }
-    } else if (cardId === 'focus' || cardId === 'guard') {
-      ellipse(ctx, 36, 22, 16, 10, cardId === 'focus' ? '#244e8a' : '#3d3326');
-      ellipse(ctx, 36, 22, 9, 8, cardId === 'focus' ? '#6cb8ff' : '#73624b');
+    } else if (cardId === 'keskittyminen' || cardId === 'focus' || cardId === 'guard') {
+      var isFocus = (cardId === 'keskittyminen' || cardId === 'focus');
+      ellipse(ctx, 36, 22, 16, 10, isFocus ? '#244e8a' : '#3d3326');
+      ellipse(ctx, 36, 22, 9, 8, isFocus ? '#6cb8ff' : '#73624b');
       ellipse(ctx, 36, 22, 4, 6, '#0a0806');
       px(ctx, 35, 20, '#ffffff');
-    } else if (cardId === 'twin_cut') {
+      if (cardId === 'keskittyminen') {
+        // Two subtle floating card silhouettes flanking the focused eye
+        rect(ctx, 8, 12, 8, 12, '#3a5d94');
+        rect(ctx, 9, 13, 6, 10, '#8ec8ff');
+        rect(ctx, 56, 12, 8, 12, '#3a5d94');
+        rect(ctx, 57, 13, 6, 10, '#8ec8ff');
+      }
+    } else if (cardId === 'kaksoisviilto' || cardId === 'twin_cut') {
       line(ctx, 14, 34, 56, 10, '#c7d1de', 3);
       line(ctx, 14, 10, 56, 34, '#c7d1de', 3);
       line(ctx, 16, 33, 55, 11, '#ffffff', 1);
       line(ctx, 16, 11, 55, 33, '#ffffff', 1);
     } else {
-      // strike, blade_slash, execute_cut
-      if (cardId === 'execute_cut') {
+      // viilto, teloitus, strike, blade_slash, execute_cut
+      if (cardId === 'teloitus' || cardId === 'execute_cut') {
         ellipse(ctx, 50, 14, 11, 11, '#851616');
       }
       line(ctx, 14, 36, 26, 26, '#5e3d21', 3);
       rect(ctx, 21, 22, 10, 3, '#b88f46');
       line(ctx, 26, 24, 56, 8, '#aeb8c4', 4);
       line(ctx, 27, 23, 56, 8, '#eef4fc', 1);
-      if (cardId === 'viilto' || cardId === 'blade_slash' || cardId === 'execute_cut') {
+      if (cardId === 'viilto' || cardId === 'teloitus' || cardId === 'blade_slash' || cardId === 'execute_cut') {
         line(ctx, 22, 12, 58, 30, '#c41818', 2);
         px(ctx, 44, 28, '#e02424');
         px(ctx, 48, 33, '#e02424');

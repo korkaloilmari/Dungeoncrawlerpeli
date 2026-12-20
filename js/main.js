@@ -11,9 +11,14 @@ window.DF = window.DF || {};
     raycaster: null,
     selectedRace: 'ihminen',
     selectedClass: 'soturi',
+    selectedRightWeapon: 'iron_sword',
+    selectedLeftWeapon: 'wood_shield',
     activeModal: null, // 'inventory' | 'talents' | 'death' | null
     rafId: null,
     lastTs: 0,
+    titleAnim: null,
+    deathAnim: null,
+    deathSkullBase: null,
 
     // Inline dual-hand & body-part combat plan (no blocking modal!)
     combatPlan: {
@@ -59,6 +64,12 @@ window.DF = window.DF || {};
       screens[i].classList.remove('active');
     }
     $(screenId).classList.add('active');
+    if (screenId === 'screen-title') {
+      refreshTitleContinueButton();
+      startTitleScreenAnimation();
+    } else {
+      stopTitleScreenAnimation();
+    }
   }
 
   function openModal(name) {
@@ -69,14 +80,21 @@ window.DF = window.DF || {};
   }
 
   function closeAllModals(silent) {
+    var prevModal = app.activeModal;
     // If dragging an item in DayZ inventory when closing, return it cleanly!
     if (app.drag) {
       cancelDrag(true);
+    }
+    if (prevModal === 'death' || app.deathAnim) {
+      stopDeathAnimation();
     }
     app.activeModal = null;
     var modals = document.querySelectorAll('.modal');
     for (var i = 0; i < modals.length; i++) {
       modals[i].classList.add('hidden');
+    }
+    if (!silent && prevModal && (prevModal === 'inventory' || prevModal === 'talents') && DF.Audio) {
+      DF.Audio.play('invClose');
     }
     if (!silent && app.state) {
       refreshHud();
@@ -105,33 +123,98 @@ window.DF = window.DF || {};
     }).join(', ');
   }
 
+  function findStarterWeaponEntry(itemId) {
+    var list = DF.STARTER_WEAPONS || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].itemId === itemId) return list[i];
+    }
+    return list[0] || { itemId: 'iron_sword', cardId: 'viilto', cardCount: 5, role: 'Miekka' };
+  }
+
+  function getSelectedStarterDeck() {
+    var w1 = findStarterWeaponEntry(app.selectedRightWeapon);
+    var w2 = findStarterWeaponEntry(app.selectedLeftWeapon);
+    var race = DF.RACES[app.selectedRace] || DF.RACES.ihminen;
+    var deckIds = [];
+    for (var i = 0; i < (w1.cardCount || 5); i++) deckIds.push(w1.cardId);
+    for (var j = 0; j < (w2.cardCount || 5); j++) deckIds.push(w2.cardId);
+    if (race && race.starterCards && race.starterCards.length > 0) {
+      for (var r = 0; r < race.starterCards.length; r++) {
+        deckIds.push(race.starterCards[r]);
+      }
+    }
+    return deckIds;
+  }
+
+  function renderWeaponPickerGrid(parentEl, labelText, selectedId, onPick) {
+    var lbl = document.createElement('div');
+    lbl.className = 'weapon-hand-label';
+    lbl.textContent = labelText;
+    parentEl.appendChild(lbl);
+
+    var grid = document.createElement('div');
+    grid.className = 'weapon-mini-grid';
+
+    var list = DF.STARTER_WEAPONS || [];
+    for (var i = 0; i < list.length; i++) {
+      (function (w) {
+        var tpl = DF.ITEMS[w.itemId];
+        var cardTpl = DF.CARDS[w.cardId];
+        if (!tpl) return;
+        var iconUrl = DF.Textures ? DF.Textures.getIconDataUrl(tpl.icon || 'sword') : '';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'choice-card weapon-mini-card' + (selectedId === w.itemId ? ' selected' : '');
+        btn.innerHTML =
+          '<div class="weapon-choice-row">' +
+            '<img class="weapon-choice-icon mini" src="' + iconUrl + '" alt="" />' +
+            '<div class="weapon-choice-info">' +
+              '<div class="choice-name mini">' + escapeHtml(tpl.name) + '</div>' +
+              '<div class="choice-meta">+' + (w.cardCount || 5) + '× ' + escapeHtml(cardTpl ? cardTpl.name : w.cardId) + '</div>' +
+            '</div>' +
+          '</div>';
+        btn.onclick = function () {
+          if (DF.Audio) DF.Audio.play('uiClick');
+          onPick(w.itemId);
+          renderCharacterCreation();
+        };
+        grid.appendChild(btn);
+      })(list[i]);
+    }
+    parentEl.appendChild(grid);
+  }
+
   function renderCharacterCreation() {
     if (!UNLOCKED_RACES[app.selectedRace]) app.selectedRace = 'ihminen';
     if (!UNLOCKED_CLASSES[app.selectedClass]) app.selectedClass = 'soturi';
 
+    // Column 1: Race selector (with 5 signature racial cards!)
     var raceList = $('race-list');
-    var classList = $('class-list');
     raceList.innerHTML = '';
-    classList.innerHTML = '';
-
     var raceIds = Object.keys(DF.RACES);
     for (var i = 0; i < raceIds.length; i++) {
       (function (r) {
         var locked = !UNLOCKED_RACES[r.id];
         var btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'choice-card' +
           (app.selectedRace === r.id ? ' selected' : '') +
           (locked ? ' locked-choice' : '');
         btn.disabled = locked;
+        var rCardsText = (r.starterCards && r.starterCards.length > 0)
+          ? r.starterCards.map(function (cid) { return DF.CARDS[cid] ? DF.CARDS[cid].name : cid; }).join(', ')
+          : '';
         btn.innerHTML =
           '<div class="choice-head">' +
             '<div class="choice-name">' + escapeHtml(r.name) + '</div>' +
-            (locked ? '<span class="lock-tag">LUKITTU</span>' : '') +
+            (locked ? '<span class="lock-tag">LUKITTU</span>' : '<span class="race-tag">+5 KORTTIA</span>') +
           '</div>' +
           (locked ? '' : ('<div class="choice-desc">' + escapeHtml(r.desc) + '</div>')) +
-          (locked ? '' : ('<div class="choice-meta">HP ' + r.stats.maxHp + ' • Mana ' + r.stats.maxMana + ' • ' + escapeHtml(r.racialSkill.name) + '</div>'));
+          (locked ? '' : ('<div class="choice-meta">HP ' + r.stats.maxHp + ' • Mana ' + r.stats.maxMana + ' • ' + escapeHtml(r.racialSkill.name) + '</div>')) +
+          (!locked && rCardsText ? ('<div class="choice-meta" style="color:#dec07c;">Kortit: ' + escapeHtml(rCardsText) + '</div>') : '');
         if (!locked) {
           btn.onclick = function () {
+            if (DF.Audio) DF.Audio.play('uiClick');
             app.selectedRace = r.id;
             renderCharacterCreation();
           };
@@ -140,31 +223,15 @@ window.DF = window.DF || {};
       })(DF.RACES[raceIds[i]]);
     }
 
-    var classIds = Object.keys(DF.CLASSES);
-    for (var j = 0; j < classIds.length; j++) {
-      (function (c) {
-        var locked = !UNLOCKED_CLASSES[c.id];
-        var btn = document.createElement('button');
-        btn.className = 'choice-card' +
-          (app.selectedClass === c.id ? ' selected' : '') +
-          (locked ? ' locked-choice' : '');
-        btn.disabled = locked;
-        btn.innerHTML =
-          '<div class="choice-head">' +
-            '<div class="choice-name">' + escapeHtml(c.name) + '</div>' +
-            (locked ? '<span class="lock-tag">LUKITTU</span>' : '') +
-          '</div>' +
-          (locked ? '' : ('<div class="choice-desc">' + escapeHtml(c.desc) + '</div>')) +
-          (locked ? '' : ('<div class="choice-meta">Pakka: ' + escapeHtml(formatDeckSummary(c.starterDeck)) + '</div>'));
-        if (!locked) {
-          btn.onclick = function () {
-            app.selectedClass = c.id;
-            renderCharacterCreation();
-          };
-        }
-        classList.appendChild(btn);
-      })(DF.CLASSES[classIds[j]]);
-    }
+    // Column 2: Two-weapon selector (Right hand + Left hand, 5 basic cards each)
+    var weaponsCol = $('class-list');
+    weaponsCol.innerHTML = '';
+    renderWeaponPickerGrid(weaponsCol, 'Oikea käsi (+5 peruskorttia)', app.selectedRightWeapon, function (id) {
+      app.selectedRightWeapon = id;
+    });
+    renderWeaponPickerGrid(weaponsCol, 'Vasen käsi (+5 peruskorttia)', app.selectedLeftWeapon, function (id) {
+      app.selectedLeftWeapon = id;
+    });
 
     var race = DF.RACES[app.selectedRace];
     var cls = DF.CLASSES[app.selectedClass];
@@ -178,15 +245,19 @@ window.DF = window.DF || {};
     var dex = race.stats.dex + (mods.dex || 0);
     var intel = race.stats.int + (mods.int || 0);
 
+    var rItem = DF.ITEMS[app.selectedRightWeapon];
+    var lItem = DF.ITEMS[app.selectedLeftWeapon];
+    var starterDeck = getSelectedStarterDeck();
+
     var gearNames = [];
-    if (cls.startingGear.rightHand) gearNames.push(DF.ITEMS[cls.startingGear.rightHand].name);
-    if (cls.startingGear.leftHand) gearNames.push(DF.ITEMS[cls.startingGear.leftHand].name);
+    if (rItem) gearNames.push(rItem.name);
+    if (lItem) gearNames.push(lItem.name);
     if (cls.startingGear.coat) gearNames.push(DF.ITEMS[cls.startingGear.coat].name);
     if (cls.startingGear.backpack) gearNames.push(DF.ITEMS[cls.startingGear.backpack].name);
 
     $('create-summary').innerHTML =
-      '<div class="gold-text" style="font-family:Georgia,serif;font-size:17px;">' +
-        escapeHtml(race.name + ' ' + cls.name) +
+      '<div class="gold-text" style="font-family:var(--font-pixel-ui);font-size:13px;">' +
+        escapeHtml(race.name + ' • ' + (rItem ? rItem.name : '') + ' & ' + (lItem ? lItem.name : '')) +
       '</div>' +
       '<div class="summary-stats">' +
         '<div>HP: <strong>' + maxHp + '</strong></div>' +
@@ -196,9 +267,9 @@ window.DF = window.DF || {};
         '<div>KET: <strong>' + dex + '</strong></div>' +
         '<div>ÄLY: <strong>' + intel + '</strong></div>' +
       '</div>' +
-      '<div><strong>Kyky:</strong> ' + escapeHtml(race.racialSkill.name) + '</div>' +
-      '<div><strong>Varusteet:</strong> ' + escapeHtml(gearNames.join(', ')) + '</div>' +
-      '<div><strong>Pakka:</strong> ' + escapeHtml(formatDeckSummary(cls.starterDeck)) + '</div>';
+      '<div><strong>Rotukyky:</strong> ' + escapeHtml(race.racialSkill.name) + '</div>' +
+      '<div><strong>Kädet:</strong> ' + escapeHtml((rItem ? rItem.name : '—') + ' + ' + (lItem ? lItem.name : '—')) + '</div>' +
+      '<div><strong>Aloituspakka (' + starterDeck.length + '):</strong> ' + escapeHtml(formatDeckSummary(starterDeck)) + '</div>';
   }
 
   function fitCanvas() {
@@ -213,7 +284,12 @@ window.DF = window.DF || {};
 
   function startNewRun() {
     DF.Textures.init();
-    app.state = DF.Combat.createGameState(app.selectedRace, app.selectedClass);
+    var loadout = {
+      rightHand: app.selectedRightWeapon,
+      leftHand: app.selectedLeftWeapon,
+      starterDeck: getSelectedStarterDeck()
+    };
+    app.state = DF.Combat.createGameState(app.selectedRace, app.selectedClass, loadout);
     app.invUi.selectedUid = null;
     app.invUi.activeLootSource = null;
     app.drag = null;
@@ -248,6 +324,11 @@ window.DF = window.DF || {};
 
     closeAllModals(true);
     showScreen('screen-game');
+    if (DF.Audio) {
+      DF.Audio.unlock();
+      DF.Audio.play('stairs');
+      DF.Audio.syncGameState(app.state);
+    }
     refreshHud();
     fitCanvas();
 
@@ -316,9 +397,11 @@ window.DF = window.DF || {};
     // Buffs & survival warnings
     var buffsEl = $('active-buffs');
     var bHtml = '';
+    if (p.buffs.poisonTurns > 0) bHtml += '<span class="buff-tag poison">☠ MYRKYTETTY (' + p.buffs.poisonTurns + 'v)</span>';
     if (p.hunger <= 20) bHtml += '<span class="buff-tag warn">NÄLKÄ!</span>';
     if (p.thirst <= 20) bHtml += '<span class="buff-tag warn">JANO!</span>';
     if (p.buffs.powerStrikeReady) bHtml += '<span class="buff-tag">Murskaava Isku valmis</span>';
+    if (p.buffs.battleCry) bHtml += '<span class="buff-tag">Taisteluhuuto (+50%)</span>';
     if (p.buffs.shieldWallTurns > 0) bHtml += '<span class="buff-tag">Kilpimuuri (' + p.buffs.shieldWallTurns + ')</span>';
     if (p.buffs.focusTurns > 0) bHtml += '<span class="buff-tag">Ikiaikainen Näky (' + p.buffs.focusTurns + ')</span>';
     if (p.buffs.stoneTurns > 0) bHtml += '<span class="buff-tag">Kivennahka (' + p.buffs.stoneTurns + ')</span>';
@@ -356,6 +439,18 @@ window.DF = window.DF || {};
     renderCardHand();
     updateRacialButton();
 
+    // Lock movement buttons visually after playing cards in combat
+    var moveLocked = !!(p.playedCardThisTurn && DF.Combat.isInCombat && DF.Combat.isInCombat(st));
+    var moveActs = { forward: true, backward: true, strafeL: true, strafeR: true };
+    var navBtnsHud = document.querySelectorAll('.nav-btn');
+    for (var nb = 0; nb < navBtnsHud.length; nb++) {
+      var act = navBtnsHud[nb].getAttribute('data-act');
+      if (moveActs[act]) {
+        navBtnsHud[nb].disabled = moveLocked;
+        navBtnsHud[nb].title = moveLocked ? 'Pelasit jo kortin taistelussa — paina [Space] lopettaaksesi vuoron!' : '';
+      }
+    }
+
     // Contextual prompt (stairs / chest / loot in front or under feet)
     updateContextualPrompt();
 
@@ -372,6 +467,13 @@ window.DF = window.DF || {};
       logHtml += '<div class="log-entry log-' + escapeHtml(entry.type) + '">' + escapeHtml(entry.text) + '</div>';
     }
     logEl.innerHTML = logHtml;
+
+    // Auto-save active living run, or clear auto-save on permadeath
+    if (p.dead) {
+      clearAutoSave();
+    } else {
+      autoSaveCurrentRun();
+    }
 
     // Check permadeath
     if (p.dead && app.activeModal !== 'death') {
@@ -504,6 +606,8 @@ window.DF = window.DF || {};
       reqHtml = reqOk
         ? '<div class="sc-req ok">✓ ' + escapeHtml(cs.reqStatus.label) + '</div>'
         : '<div class="sc-req missing">✕ ' + escapeHtml(cs.reqStatus.label) + (cs.reqStatus.broken ? ' (RIKKI)' : '') + '</div>';
+    } else if (cs.raceOnly && DF.RACES[cs.raceOnly]) {
+      reqHtml = '<div class="sc-req racial">★ ' + escapeHtml(DF.RACES[cs.raceOnly].name.toUpperCase()) + '</div>';
     } else {
       reqHtml = '<div class="sc-req any">YLEINEN</div>';
     }
@@ -580,6 +684,7 @@ window.DF = window.DF || {};
   function tryPlayCard(cardUid, explicitEnemy) {
     if (!app.state || app.state.player.dead || app.activeModal) return;
     var res = DF.Combat.playCard(app.state, cardUid, explicitEnemy);
+    if (DF.Audio) DF.Audio.handleCardResult(app.state, res);
     if (!res.ok) {
       refreshHud();
       return;
@@ -587,11 +692,15 @@ window.DF = window.DF || {};
 
     if (app.raycaster) {
       if (res.card.dmg > 0) {
-        app.raycaster.triggerSwing('right');
-        if (res.card.damageType === 'fire') {
+        app.raycaster.triggerSwing(res.card.dmgFromBlock ? 'left' : (res.card.block > 0 ? 'both' : 'right'));
+        if (res.card.dmgFromBlock) {
+          app.raycaster.triggerFlash('rgba(245, 210, 120, 0.9)', 0.22);
+        } else if (res.card.damageType === 'fire') {
           app.raycaster.triggerFlash('rgba(255, 110, 20, 1)', 0.28);
         } else if (res.card.damageType === 'frost') {
           app.raycaster.triggerFlash('rgba(80, 170, 255, 1)', 0.24);
+        } else if (res.card.damageType === 'arcane') {
+          app.raycaster.triggerFlash('rgba(120, 165, 255, 0.95)', 0.22);
         }
         for (var i = 0; i < res.events.length; i++) {
           if (res.events[i].type === 'ember_burst') {
@@ -601,6 +710,15 @@ window.DF = window.DF || {};
       } else if (res.card.pushToDist > 0) {
         app.raycaster.triggerSwing('both');
         app.raycaster.triggerFlash('rgba(230, 215, 170, 1)', 0.16);
+      } else if (res.card.selfDmg > 0) {
+        app.raycaster.triggerFlash('rgba(165, 22, 48, 1)', 0.28);
+      } else if (res.card.gainMana > 0 || res.card.spellBoost || res.card.draw > 0) {
+        app.raycaster.triggerFlash('rgba(75, 150, 255, 1)', 0.22);
+      } else if (res.card.nextDmgBoost) {
+        app.raycaster.triggerFlash('rgba(245, 175, 55, 0.95)', 0.24);
+      } else if (res.card.inflict && res.card.range > 0) {
+        app.raycaster.triggerSwing('right');
+        app.raycaster.triggerFlash('rgba(215, 185, 120, 1)', 0.18);
       } else if (res.card.block > 0) {
         app.raycaster.triggerSwing('left');
       } else if (res.card.heal > 0) {
@@ -625,6 +743,7 @@ window.DF = window.DF || {};
         return;
       }
     }
+    if (DF.Audio) DF.Audio.play('uiError');
     DF.Combat.addLog(st, 'Ei pelattavaa hyökkäys-/loitsukorttia kädessä tälle etäisyydelle (' + dist + ' ruutua). Pelaa toinen kortti tai paina [Space]!', 'info');
     refreshHud();
   }
@@ -657,9 +776,27 @@ window.DF = window.DF || {};
   }
 
   function applyTurnVisualFeedback(turnResult) {
+    if (DF.Audio && app.state) {
+      DF.Audio.handleTurnResult(app.state, turnResult);
+    }
     if (!turnResult || !app.raycaster) return;
-    if (turnResult.playerDamaged > 0) {
-      app.raycaster.triggerFlash('rgba(190, 20, 20, 1)', 0.45);
+    var hadPoison = false;
+    var hadManaDrain = false;
+    var evs = turnResult.events || [];
+    for (var i = 0; i < evs.length; i++) {
+      if (evs[i].type === 'poison_dmg' || evs[i].type === 'player_poisoned') {
+        hadPoison = true;
+      }
+      if (evs[i].type === 'mana_drain') {
+        hadManaDrain = true;
+      }
+    }
+    if (hadPoison && !turnResult.enemyAttacked) {
+      app.raycaster.triggerFlash('rgba(48, 195, 58, 0.92)', 0.36);
+    } else if (hadManaDrain) {
+      app.raycaster.triggerFlash('rgba(70, 210, 245, 0.92)', 0.42);
+    } else if (turnResult.playerDamaged > 0) {
+      app.raycaster.triggerFlash(hadPoison ? 'rgba(130, 175, 40, 1)' : 'rgba(190, 20, 20, 1)', 0.45);
     }
   }
 
@@ -671,11 +808,13 @@ window.DF = window.DF || {};
 
     if (mode === 'turnL') {
       p.dir = (p.dir + 3) % 4;
+      if (DF.Audio) DF.Audio.play('turn');
       refreshHud();
       return;
     }
     if (mode === 'turnR') {
       p.dir = (p.dir + 1) % 4;
+      if (DF.Audio) DF.Audio.play('turn');
       refreshHud();
       return;
     }
@@ -692,9 +831,14 @@ window.DF = window.DF || {};
     }
 
     var res = DF.Combat.tryMove(app.state, dx, dy);
-    if (res.blockedBy === 'enemy' && res.enemy) {
+    if (!res.moved) {
+      if (DF.Audio) DF.Audio.play(res.blockedBy === 'played_card' ? 'uiError' : 'bump');
+      if (res.blockedBy === 'played_card') {
+        refreshHud();
+      }
       return;
     }
+    if (DF.Audio) DF.Audio.play('footstep');
     if (res.moved && res.onStairs && !app.state.player.dead) {
       tryDescendStairs();
       return;
@@ -707,6 +851,7 @@ window.DF = window.DF || {};
 
   function doEndTurn() {
     if (!app.state || app.state.player.dead || app.activeModal) return;
+    if (DF.Audio) DF.Audio.play('turnEnd');
     DF.Combat.addLog(app.state, '--- Uusi vuoro ---', 'system');
     var tr = DF.Combat.advanceTurn(app.state);
     applyTurnVisualFeedback(tr);
@@ -719,8 +864,10 @@ window.DF = window.DF || {};
     if (!race) return;
     var res = DF.Combat.useTalentOrRacial(app.state, race.racialSkill.id);
     if (!res.ok) {
+      if (DF.Audio) DF.Audio.play('uiError');
       DF.Combat.addLog(app.state, res.msg, 'info');
     } else {
+      if (DF.Audio) DF.Audio.play(race.racialSkill.id === 'racial_grit' ? 'heal' : 'magicChime');
       applyTurnVisualFeedback(res.turnResult);
     }
     refreshHud();
@@ -767,14 +914,21 @@ window.DF = window.DF || {};
     var d = st.dungeon;
     var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, d.stairs.x, d.stairs.y);
     if (dist > 1) {
+      if (DF.Audio) DF.Audio.play('uiError');
       DF.Combat.addLog(st, 'Mene lähemmäs portaita laskeutuaksesi!', 'info');
       refreshHud();
       return;
     }
     var res = DF.Combat.descendStairs(st);
-    if (res.ok && app.raycaster) {
-      app.raycaster.snapCamera(st.player);
-      app.raycaster.triggerFlash('rgba(0, 0, 0, 1)', 0.72);
+    if (res.ok) {
+      if (DF.Audio) {
+        DF.Audio.play('stairs');
+        DF.Audio.syncGameState(st);
+      }
+      if (app.raycaster) {
+        app.raycaster.snapCamera(st.player);
+        app.raycaster.triggerFlash('rgba(0, 0, 0, 1)', 0.72);
+      }
     }
     refreshHud();
   }
@@ -783,15 +937,17 @@ window.DF = window.DF || {};
     var st = app.state;
     var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, chest.x, chest.y);
     if (dist > 2) {
+      if (DF.Audio) DF.Audio.play('uiError');
       DF.Combat.addLog(st, 'Arkku on liian kaukana. Kävele lähemmäs!', 'info');
       refreshHud();
       return;
     }
+    var firstOpen = !chest.opened;
     if (!chest.opened) {
       chest.opened = true;
       DF.Combat.addLog(st, 'Avaat raskaan arkun (' + chest.items.length + ' esinettä sisällä).', 'loot');
     }
-    openInventoryModal({ type: 'chest', ref: chest });
+    openInventoryModal({ type: 'chest', ref: chest }, firstOpen ? 'chestOpen' : null);
   }
 
   // ===================== VIEWPORT MOUSE INTERACTION =====================
@@ -834,8 +990,9 @@ window.DF = window.DF || {};
   }
 
   // ===================== DAYZ GRID INVENTORY & DRAG-AND-DROP =====================
-  function openInventoryModal(lootSource) {
+  function openInventoryModal(lootSource, openSfx) {
     if (!app.state || app.state.player.dead) return;
+    if (DF.Audio) DF.Audio.play(openSfx || 'invOpen');
     if (lootSource) {
       app.invUi.activeLootSource = lootSource;
     } else {
@@ -924,6 +1081,7 @@ window.DF = window.DF || {};
     if (!d || d.active || !app.state) return;
     d.active = true;
     app.invUi.selectedUid = d.item.uid;
+    if (DF.Audio) DF.Audio.play('itemPickup');
 
     // Detach item from source cleanly (worn stays visually dimmed until dropped so grids don't collapse mid-drag)
     if (d.fromType === 'grid') {
@@ -988,6 +1146,7 @@ window.DF = window.DF || {};
   function rotateDraggedItem() {
     if (!app.drag || !app.drag.active) return;
     app.drag.item.rotated = !app.drag.item.rotated;
+    if (DF.Audio) DF.Audio.play('itemRotate');
     updateDragGhostVisual();
     evaluateDragHover();
   }
@@ -1118,6 +1277,7 @@ window.DF = window.DF || {};
         }
         var cont = inv.containers[target.containerKey];
         DF.Inventory.placeItem(cont, it, target.x, target.y, it.rotated);
+        if (DF.Audio) DF.Audio.playItemDrop(it);
         if (oldWornContents) {
           refitOrDropItems(oldWornContents);
           DF.Combat.addLog(st, 'Riisuit ja pakkasit: ' + it.name + '.', 'info');
@@ -1148,6 +1308,10 @@ window.DF = window.DF || {};
             }
             DF.Combat.addLog(st, resH.msg, 'info');
           }
+          if (DF.Audio) {
+            DF.Audio.play('itemEquip');
+            DF.Audio.syncGameState(st);
+          }
         } else if (sk === 'coat' || sk === 'belt' || sk === 'backpack') {
           if (d.fromType === 'worn' && d.fromKey === sk) {
             // Dropped back onto its own slot
@@ -1158,6 +1322,7 @@ window.DF = window.DF || {};
               if (pileG) app.invUi.activeLootSource = { type: 'loot', ref: pileG };
             }
             DF.Combat.addLog(st, resG.msg, 'loot');
+            if (DF.Audio) DF.Audio.play('itemEquip');
           }
         }
       } else if (target.type === 'drop_floor') {
@@ -1173,9 +1338,14 @@ window.DF = window.DF || {};
           var pileD = DF.Combat.dropItemsAtPlayer(st, droppedItems);
           if (pileD) app.invUi.activeLootSource = { type: 'loot', ref: pileD };
           DF.Combat.addLog(st, 'Pudotit esineen maahan: ' + it.name + '.', 'info');
+          if (DF.Audio) {
+            DF.Audio.playItemDrop(it);
+            DF.Audio.syncGameState(st);
+          }
         }
       }
     } else {
+      if (DF.Audio) DF.Audio.play('uiError');
       restoreDraggedItem();
     }
 
@@ -1337,7 +1507,8 @@ window.DF = window.DF || {};
               ev.stopPropagation();
               var tplDbl = DF.Inventory.getTemplate(it);
               if (tplDbl && tplDbl.category === 'consumable') {
-                DF.Inventory.useConsumable(app.state, it.uid);
+                var rDbl = DF.Inventory.useConsumable(app.state, it.uid);
+                if (rDbl.ok && DF.Audio) DF.Audio.playConsumable(it);
                 app.invUi.selectedUid = null;
                 refreshHud();
                 renderInventoryModal();
@@ -1404,6 +1575,7 @@ window.DF = window.DF || {};
       addBtn(actEl, 'Käytä / Syö / Juo', function () {
         var r = DF.Inventory.useConsumable(app.state, it.uid);
         if (r.ok) {
+          if (DF.Audio) DF.Audio.playConsumable(it);
           app.invUi.selectedUid = null;
           refreshHud();
           renderInventoryModal();
@@ -1422,6 +1594,10 @@ window.DF = window.DF || {};
           if (res.displaced && res.displaced.length > 0) {
             DF.Combat.dropItemsAtPlayer(app.state, res.displaced);
           }
+          if (DF.Audio) {
+            DF.Audio.play('itemEquip');
+            DF.Audio.syncGameState(app.state);
+          }
           DF.Combat.addLog(app.state, res.msg, 'info');
           DF.Combat.syncDerivedStats(app.state);
           refreshHud();
@@ -1433,6 +1609,10 @@ window.DF = window.DF || {};
           var res = DF.Inventory.equipHand(app.state.inventory, 'leftHand', it);
           if (res.displaced && res.displaced.length > 0) {
             DF.Combat.dropItemsAtPlayer(app.state, res.displaced);
+          }
+          if (DF.Audio) {
+            DF.Audio.play('itemEquip');
+            DF.Audio.syncGameState(app.state);
           }
           DF.Combat.addLog(app.state, res.msg, 'info');
           DF.Combat.syncDerivedStats(app.state);
@@ -1446,7 +1626,11 @@ window.DF = window.DF || {};
           var placed = DF.Inventory.autoPlace(app.state.inventory, it);
           if (!placed.success) {
             app.state.inventory[found.containerKey] = it;
+            if (DF.Audio) DF.Audio.play('uiError');
             DF.Combat.addLog(app.state, 'Repussa ei ole tilaa esineelle ' + it.name + '!', 'danger');
+          } else if (DF.Audio) {
+            DF.Audio.playItemDrop(it);
+            DF.Audio.syncGameState(app.state);
           }
           DF.Combat.syncDerivedStats(app.state);
           refreshHud();
@@ -1463,6 +1647,7 @@ window.DF = window.DF || {};
           var pile = DF.Combat.dropItemsAtPlayer(app.state, res.overflow);
           if (pile) app.invUi.activeLootSource = { type: 'loot', ref: pile };
         }
+        if (DF.Audio) DF.Audio.play('itemEquip');
         DF.Combat.addLog(app.state, res.msg, 'loot');
         DF.Combat.syncDerivedStats(app.state);
         refreshHud();
@@ -1477,6 +1662,10 @@ window.DF = window.DF || {};
         var pile = DF.Combat.dropItemsAtPlayer(app.state, [it]);
         if (pile) app.invUi.activeLootSource = { type: 'loot', ref: pile };
         app.invUi.selectedUid = null;
+        if (DF.Audio) {
+          DF.Audio.playItemDrop(it);
+          DF.Audio.syncGameState(app.state);
+        }
         DF.Combat.addLog(app.state, 'Pudotit esineen maahan: ' + it.name + '.', 'info');
         DF.Combat.syncDerivedStats(app.state);
         refreshHud();
@@ -1532,10 +1721,12 @@ window.DF = window.DF || {};
           if (placed.success) {
             src.ref.items.splice(idx, 1);
             cleanupEmptyLootPiles();
+            if (DF.Audio) DF.Audio.playItemDrop(it);
             DF.Combat.addLog(app.state, 'Poimit mukaan: ' + it.name + '.', 'loot');
             refreshHud();
             renderInventoryModal();
           } else {
+            if (DF.Audio) DF.Audio.play('uiError');
             DF.Combat.addLog(app.state, 'Ei mahdu! Järjestä DayZ-reppuasi tai pudota jotain (' + it.w + '×' + it.h + ').', 'danger');
             refreshHud();
           }
@@ -1549,6 +1740,7 @@ window.DF = window.DF || {};
   // ===================== DECK VIEWER MODAL =====================
   function openTalentsModal() {
     if (!app.state || app.state.player.dead) return;
+    if (DF.Audio) DF.Audio.play('cardPlay');
     renderTalentsModal();
     openModal('talents');
   }
@@ -1556,12 +1748,34 @@ window.DF = window.DF || {};
   function renderTalentsModal() {
     var st = app.state;
     var deck = st.deck;
+    var minSize = (DF.Deck && DF.Deck.MIN_DECK_SIZE) ? DF.Deck.MIN_DECK_SIZE : 10;
 
     $('talents-points').textContent = (deck && deck.master) ? deck.master.length : 0;
     var body = $('talents-body');
     body.innerHTML = '';
 
     if (!deck || !deck.master) return;
+    if (!deck.reserve) deck.reserve = [];
+
+    var canRemove = deck.master.length > minSize;
+
+    // --- SECTION 1: ACTIVE DECK ---
+    var activeSec = document.createElement('div');
+    activeSec.className = 'deck-section';
+
+    var activeHead = document.createElement('div');
+    activeHead.className = 'deck-section-header';
+    activeHead.innerHTML =
+      '<span><strong>Aktiivinen pakka</strong> (' + deck.master.length + ' korttia • vähintään ' + minSize + ')</span>' +
+      '<span class="muted">' +
+        (canRemove
+          ? 'Voit siirtää ylimääräisiä kortteja vapaasti sivupakkaan.'
+          : 'Lisää kortti sivupakasta tai draftista voidaksesi siirtää kortteja sivuun.') +
+      '</span>';
+    activeSec.appendChild(activeHead);
+
+    var activeGrid = document.createElement('div');
+    activeGrid.className = 'deck-viewer-grid';
 
     for (var i = 0; i < deck.master.length; i++) {
       (function (cardInst, idx) {
@@ -1571,13 +1785,111 @@ window.DF = window.DF || {};
         box.className = 'deck-card-box';
 
         var cardEl = document.createElement('div');
-        cardEl.className = 'spell-card viewer-card type-' + cs.type;
+        cardEl.className = 'spell-card viewer-card type-' + cs.type + (cs.upgraded ? ' upgraded' : '');
         cardEl.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
         box.appendChild(cardEl);
 
-        body.appendChild(box);
+        var btns = document.createElement('div');
+        btns.className = 'deck-card-btns';
+        var btnBench = document.createElement('button');
+        btnBench.type = 'button';
+        btnBench.className = 'btn-secondary';
+        btnBench.textContent = '↓ Sivuun';
+        btnBench.disabled = !canRemove;
+        btnBench.title = canRemove
+          ? 'Siirrä kortti pois aktiivisesta pakasta sivupakkaan'
+          : ('Aktiivisessa pakassa täytyy olla vähintään ' + minSize + ' korttia!');
+        btnBench.onclick = function () {
+          if (DF.Deck.moveToReserve(deck, cardInst.uid)) {
+            if (DF.Audio) DF.Audio.play('cardPlay');
+            refreshHud();
+            renderTalentsModal();
+          } else if (DF.Audio) {
+            DF.Audio.play('uiError');
+          }
+        };
+        btns.appendChild(btnBench);
+        box.appendChild(btns);
+
+        activeGrid.appendChild(box);
       })(deck.master[i], i);
     }
+
+    activeSec.appendChild(activeGrid);
+    body.appendChild(activeSec);
+
+    // --- SECTION 2: RESERVE / SIDEBOARD ---
+    var resSec = document.createElement('div');
+    resSec.className = 'deck-section deck-reserve-section';
+
+    var resHead = document.createElement('div');
+    resHead.className = 'deck-section-header';
+    resHead.innerHTML =
+      '<span><strong>Sivupakka / Varasto</strong> (' + deck.reserve.length + ' korttia)</span>' +
+      '<span class="muted">Kortit varastossa eivät tule käteen — voit palauttaa ne pakkaan milloin vain!</span>';
+    resSec.appendChild(resHead);
+
+    if (deck.reserve.length === 0) {
+      var emptyMsg = document.createElement('div');
+      emptyMsg.className = 'muted deck-reserve-empty';
+      emptyMsg.textContent = 'Sivupakassa ei ole vielä kortteja. Kerää uusia kortteja ja siirrä ylimääräisiä tänne varastoon!';
+      resSec.appendChild(emptyMsg);
+    } else {
+      var resGrid = document.createElement('div');
+      resGrid.className = 'deck-viewer-grid';
+
+      for (var r = 0; r < deck.reserve.length; r++) {
+        (function (cardInst, idx) {
+          var cs = DF.Deck.getCardStats(st, cardInst);
+          if (!cs) return;
+          var box = document.createElement('div');
+          box.className = 'deck-card-box is-reserve';
+
+          var cardEl = document.createElement('div');
+          cardEl.className = 'spell-card viewer-card type-' + cs.type + (cs.upgraded ? ' upgraded' : '');
+          cardEl.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
+          box.appendChild(cardEl);
+
+          var btns = document.createElement('div');
+          btns.className = 'deck-card-btns';
+
+          var btnAdd = document.createElement('button');
+          btnAdd.type = 'button';
+          btnAdd.className = 'btn-primary';
+          btnAdd.textContent = '↑ Pakkaan';
+          btnAdd.title = 'Lisää kortti takaisin aktiiviseen pakkaan';
+          btnAdd.onclick = function () {
+            if (DF.Deck.moveToActive(deck, cardInst.uid)) {
+              if (DF.Audio) DF.Audio.play('draftPick');
+              refreshHud();
+              renderTalentsModal();
+            }
+          };
+          btns.appendChild(btnAdd);
+
+          var btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'btn-close';
+          btnDel.textContent = '✕';
+          btnDel.title = 'Poista kortti pysyvästi';
+          btnDel.onclick = function () {
+            if (DF.Deck.deleteFromReserve(deck, cardInst.uid)) {
+              if (DF.Audio) DF.Audio.play('uiClick');
+              refreshHud();
+              renderTalentsModal();
+            }
+          };
+          btns.appendChild(btnDel);
+
+          box.appendChild(btns);
+          resGrid.appendChild(box);
+        })(deck.reserve[r], r);
+      }
+
+      resSec.appendChild(resGrid);
+    }
+
+    body.appendChild(resSec);
   }
 
   // ===================== CARD DRAFT REWARD MODAL =====================
@@ -1598,6 +1910,7 @@ window.DF = window.DF || {};
         card.innerHTML = buildPlayingCardInnerHtml(cs, i + 1, true);
 
         card.onclick = function () {
+          if (DF.Audio) DF.Audio.play('draftPick');
           DF.Combat.pickDraftCard(st, cardId);
           closeAllModals();
         };
@@ -1605,10 +1918,596 @@ window.DF = window.DF || {};
       })(picks[i]);
     }
 
+    if (DF.Audio) DF.Audio.play('draftAppear');
     openModal('draft');
   }
 
-  // ===================== DEATH MODAL =====================
+  // ===================== DEATH MODAL & BLOOD CASCADE =====================
+  var DEATH_BAYER4 = [
+    [ 0,  8,  2, 10],
+    [12,  4, 14,  6],
+    [ 3, 11,  1,  9],
+    [15,  7, 13,  5]
+  ];
+
+  function buildDeathSkullBaseCanvas() {
+    if (app.deathSkullBase) return app.deathSkullBase;
+    var W = 96;
+    var H = 108;
+    var c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    var ctx = c.getContext('2d');
+    var img = ctx.createImageData(W, H);
+    var d = img.data;
+
+    // 1 = bone, 2 = teeth, 3 = deep socket/cavity, 0 = transparent
+    var mask = new Uint8Array(W * H);
+    var shade = new Float32Array(W * H);
+
+    var cx = 48;
+
+    function setPixelMask(x, y, m, s) {
+      if (x < 0 || x >= W || y < 0 || y >= H) return;
+      var idx = y * W + x;
+      mask[idx] = m;
+      if (s !== undefined) shade[idx] = s;
+    }
+
+    // Step 1: Build bone silhouette & 3D shading heightmap
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var dx = x - cx;
+        var adx = Math.abs(dx);
+
+        // 1) Cranium dome (y: 6..58) with temporal narrowing near y=44..54
+        var templePinch = (y > 39 && y < 56) ? (2.6 * Math.sin(((y - 39) / 17) * Math.PI)) : 0;
+        var cranRx = 31.5 - templePinch;
+        var cranY = (y - 32.5) / 25.5;
+        var cranX = dx / cranRx;
+        var inCranium = (cranX * cranX + cranY * cranY) <= 1.0 && y <= 57;
+
+        // 2) Flared cheekbones / zygomatic arches (y: 46..67)
+        var cheekDx = (adx - 21.5) / 10.2;
+        var cheekDy = (y - 56.5) / 9.2;
+        var inCheek = (cheekDx * cheekDx + cheekDy * cheekDy) <= 1.0 && y >= 46 && y <= 67;
+
+        // 3) Upper maxilla / brow bridge (y: 50..76)
+        var maxRx = (y < 66) ? (22.5 - (y - 50) * 0.35) : (16.5 - (y - 66) * 0.12);
+        var inMaxilla = y >= 50 && y <= 75 && adx <= maxRx;
+
+        // 4) Mandible (lower jaw + ascending side rami)
+        var inJawRamus = false;
+        if (y >= 62 && y <= 88) {
+          var ramusOuter = 23.5 - (y - 62) * 0.22;
+          var ramusInner = 14.5 - (y - 62) * 0.08;
+          if (adx <= ramusOuter && adx >= ramusInner) {
+            inJawRamus = true;
+          }
+        }
+        var jawX = dx / 18.2;
+        var jawY = (y - 87.5) / 14.5;
+        var inLowerJaw = (jawX * jawX + jawY * jawY) <= 1.0 && y >= 78 && y <= 102;
+        // Slightly squarer, heavier chin
+        var inChin = y >= 90 && y <= 101 && adx <= (12.5 - (y - 90) * 0.25);
+
+        if (inCranium || inCheek || inMaxilla || inJawRamus || inLowerJaw || inChin) {
+          // Base directional lighting from upper-front-left
+          var nx = (x - (cx - 4)) / 32;
+          var ny = (y - 24) / 42;
+          var s = 0.86 - (nx * nx * 0.36 + ny * ny * 0.28);
+
+          // Pronounced brow ridge highlight (y: 36..42)
+          if (y >= 35 && y <= 43 && adx < 25) {
+            var browBoost = Math.cos(((y - 38.5) / 4.5) * Math.PI * 0.5);
+            if (browBoost > 0) s += browBoost * 0.22;
+          }
+
+          // Cheekbone ridge highlight
+          if (inCheek && y >= 52 && y <= 60 && adx >= 16 && adx <= 28) {
+            s += 0.16;
+          }
+
+          // Sunken temple & lower cheek shadow
+          if (y >= 41 && y <= 54 && adx >= 24) {
+            s -= 0.26;
+          }
+          if (y >= 64 && y <= 78 && adx >= 15) {
+            s -= 0.22;
+          }
+
+          // Chin highlight & underside shadow
+          if (y >= 92 && y <= 98 && adx <= 9) {
+            s += 0.15;
+          }
+          if (y >= 99) {
+            s -= 0.30;
+          }
+
+          // Subtle bone grain noise
+          var grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453);
+          grain = (grain - Math.floor(grain) - 0.5) * 0.08;
+          s += grain;
+
+          if (s < 0.08) s = 0.08;
+          if (s > 1.0) s = 1.0;
+
+          setPixelMask(x, y, 1, s);
+        }
+      }
+    }
+
+    // Step 2: Carve menacing eye sockets, nasal cavity, and grimacing mouth
+    for (var cy2 = 0; cy2 < H; cy2++) {
+      for (var cx2 = 0; cx2 < W; cx2++) {
+        var idx2 = cy2 * W + cx2;
+        if (mask[idx2] === 0) continue;
+
+        var ddx = cx2 - cx;
+        var addx = Math.abs(ddx);
+
+        // Eye sockets (left & right, fierce downward-slanted gothic brow \ /)
+        var eyeCx = ddx < 0 ? (cx - 13.5) : (cx + 13.5);
+        var ex = (cx2 - eyeCx) * (ddx < 0 ? 1 : -1); // positive toward nose
+        var ey = cy2 - 50.5;
+        var tiltedEy = ey - ex * 0.16;
+        var eyeDist = (ex * ex) / (9.4 * 9.4) + (tiltedEy * tiltedEy) / (8.2 * 8.2);
+        // Angry overhanging brow slants down toward the nose bridge
+        var browCut = cy2 < (42.8 + (ex + 9.4) * 0.20);
+        if (eyeDist <= 1.0 && !browCut) {
+          mask[idx2] = 3;
+          shade[idx2] = 0;
+          continue;
+        }
+        // Dark beveled socket rim AO
+        if (eyeDist <= 1.42 && !browCut) {
+          shade[idx2] *= 0.42 + 0.58 * ((eyeDist - 1.0) / 0.42);
+        }
+
+        // Nasal cavity (inverted spade at y: 56..69)
+        if (cy2 >= 56 && cy2 <= 69 && addx <= 7) {
+          var noseT = (cy2 - 56) / 13;
+          var noseW = (noseT < 0.72) ? (1.2 + noseT * 7.4) : (6.5 - (noseT - 0.72) * 11.5);
+          // Thin pale nasal septum right down the middle
+          var isSeptum = addx <= 0.6 && cy2 >= 59 && cy2 <= 67;
+          if (addx <= noseW && !isSeptum) {
+            mask[idx2] = 3;
+            shade[idx2] = 0;
+            continue;
+          }
+          if (addx <= noseW + 2.2) {
+            shade[idx2] *= 0.58;
+          }
+        }
+
+        // Open mouth / clenched teeth cavity (y: 74..89)
+        if (cy2 >= 74 && cy2 <= 89 && addx <= 15.5) {
+          var mouthRx = 15.2 - Math.abs(cy2 - 81.5) * 0.28;
+          if (addx <= mouthRx) {
+            mask[idx2] = 3;
+            shade[idx2] = 0;
+            continue;
+          }
+        }
+      }
+    }
+
+    // Step 3: Sculpt upper & lower jagged teeth inside the mouth cavity
+    var toothCenters = [-11.5, -7, -2.5, 2.5, 7, 11.5];
+    for (var ti = 0; ti < toothCenters.length; ti++) {
+      var tcx = cx + toothCenters[ti];
+      var tw = (Math.abs(toothCenters[ti]) < 4) ? 2.1 : 1.8;
+      // Upper tooth (slightly uneven chipped lengths)
+      var upperLen = 79 + ((ti === 1 || ti === 4) ? 1 : (ti === 2 ? -1 : 0));
+      for (var ty = 73; ty <= upperLen; ty++) {
+        for (var tx = Math.floor(tcx - tw); tx <= Math.ceil(tcx + tw); tx++) {
+          if (Math.abs(tx - tcx) <= tw - (ty === upperLen ? 0.5 : 0)) {
+            var ts = 0.88 - Math.abs(tx - tcx) * 0.16 - (ty === 73 ? 0.25 : 0);
+            setPixelMask(tx, ty, 2, Math.max(0.2, ts));
+          }
+        }
+      }
+      // Lower tooth (with sinister dark snarl gap at y=81)
+      var lowerTop = 83 + ((ti === 0 || ti === 5) ? 1 : 0);
+      for (var ly = lowerTop; ly <= 89; ly++) {
+        for (var lx = Math.floor(tcx - tw + 0.2); lx <= Math.ceil(tcx + tw - 0.2); lx++) {
+          if (Math.abs(lx - tcx) <= (tw - 0.15) - (ly === lowerTop ? 0.5 : 0)) {
+            var ls = 0.78 - Math.abs(lx - tcx) * 0.18 - (ly === 89 ? 0.25 : 0);
+            setPixelMask(lx, ly, 2, Math.max(0.18, ls));
+          }
+        }
+      }
+    }
+
+    // Step 4: Carve gothic skull cracks / sutures on forehead & temple
+    var crackPaths = [
+      [[44, 10], [45, 14], [43, 19], [46, 24], [44, 29], [47, 34]],
+      [[45, 19], [49, 22], [52, 21]],
+      [[66, 20], [63, 25], [65, 30], [61, 35]],
+      [[27, 26], [31, 30], [29, 34]]
+    ];
+    for (var cp = 0; cp < crackPaths.length; cp++) {
+      var pts = crackPaths[cp];
+      for (var sIdx = 0; sIdx < pts.length - 1; sIdx++) {
+        var x0 = pts[sIdx][0], y0 = pts[sIdx][1];
+        var x1 = pts[sIdx + 1][0], y1 = pts[sIdx + 1][1];
+        var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (var stp = 0; stp <= steps; stp++) {
+          var px = Math.round(x0 + (x1 - x0) * (stp / Math.max(1, steps)));
+          var py = Math.round(y0 + (y1 - y0) * (stp / Math.max(1, steps)));
+          if (px >= 0 && px < W && py >= 0 && py < H && mask[py * W + px] === 1) {
+            shade[py * W + px] *= 0.18;
+          }
+        }
+      }
+    }
+
+    // Step 5: Quantize bone palette with 4x4 Bayer dithering + crisp black outline + blood smears
+    var bonePalette = [
+      [28, 18, 14],   // 0: deep crevice
+      [66, 48, 36],   // 1: dark bone shadow
+      [112, 88, 66],  // 2: weathered mid-dark
+      [158, 134, 102],// 3: mid aged bone
+      [204, 184, 148],// 4: light ivory
+      [240, 226, 196] // 5: highlight bone
+    ];
+
+    for (var py2 = 0; py2 < H; py2++) {
+      for (var px2 = 0; px2 < W; px2++) {
+        var pidx = py2 * W + px2;
+        var out = pidx * 4;
+        var m = mask[pidx];
+
+        if (m === 0) {
+          // Check 4-neighbor for crisp 1px dark outline
+          var touchesSolid =
+            (px2 > 0 && mask[pidx - 1] > 0) ||
+            (px2 < W - 1 && mask[pidx + 1] > 0) ||
+            (py2 > 0 && mask[pidx - W] > 0) ||
+            (py2 < H - 1 && mask[pidx + W] > 0);
+          if (touchesSolid) {
+            d[out] = 8; d[out + 1] = 2; d[out + 2] = 2; d[out + 3] = 255;
+          } else {
+            d[out] = 0; d[out + 1] = 0; d[out + 2] = 0; d[out + 3] = 0;
+          }
+          continue;
+        }
+
+        if (m === 3) {
+          // Deep pitch-black hollow socket / nasal / mouth void
+          d[out] = 10; d[out + 1] = 2; d[out + 2] = 2; d[out + 3] = 255;
+          continue;
+        }
+
+        var bayer = (DEATH_BAYER4[py2 & 3][px2 & 3] / 16) - 0.5;
+        var val = shade[pidx] * (bonePalette.length - 1) + bayer * 0.85;
+        var ci = Math.max(0, Math.min(bonePalette.length - 1, Math.round(val)));
+        var col = bonePalette[ci];
+        var r = col[0], g = col[1], b = col[2];
+
+        // Dried blood splatter across upper-right brow & left cheek
+        var splat1 = Math.hypot((px2 - 61) * 1.1, (py2 - 26) * 0.85);
+        var splat2 = Math.hypot((px2 - 29) * 1.3, (py2 - 62) * 0.9);
+        if (m === 1 && ((splat1 < 7.5 && ((px2 * 7 + py2 * 13) % 5 !== 0)) || (splat2 < 5.5 && ((px2 * 11 + py2 * 5) % 4 !== 0)))) {
+          r = Math.min(255, Math.floor(r * 0.52 + 88));
+          g = Math.floor(g * 0.14);
+          b = Math.floor(b * 0.14);
+        }
+
+        d[out] = r;
+        d[out + 1] = g;
+        d[out + 2] = b;
+        d[out + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+    app.deathSkullBase = c;
+    return c;
+  }
+
+  function renderAnimatedDeathSkull(canvas, tSec) {
+    if (!canvas) return;
+    var base = buildDeathSkullBaseCanvas();
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(base, 0, 0);
+
+    // Pulsing eerie crimson embers deep inside the hollow eye sockets
+    var pulse = 0.65 + 0.35 * Math.sin(tSec * 3.6);
+    var flicker = 0.85 + 0.15 * Math.sin(tSec * 17.3);
+    var glow = pulse * flicker;
+
+    var eyeSpots = [[35, 51], [61, 51]];
+    for (var i = 0; i < eyeSpots.length; i++) {
+      var ex = eyeSpots[i][0];
+      var ey = eyeSpots[i][1];
+      // Outer crimson aura inside socket
+      ctx.fillStyle = 'rgba(145, 10, 10, ' + (0.45 * glow).toFixed(2) + ')';
+      ctx.fillRect(ex - 3, ey - 2, 6, 5);
+      // Mid glowing ember
+      ctx.fillStyle = 'rgba(220, 28, 22, ' + (0.85 * glow).toFixed(2) + ')';
+      ctx.fillRect(ex - 2, ey - 1, 4, 3);
+      // Bright hot core
+      ctx.fillStyle = 'rgba(255, 140, 82, ' + (0.92 * glow).toFixed(2) + ')';
+      ctx.fillRect(ex - 1, ey, 2, 1);
+    }
+
+    // Slow crimson blood trickles weeping down from both eye sockets
+    var tears = [
+      { x: 33, startY: 57, maxLen: 26, speed: 5.5, phase: 0.2 },
+      { x: 62, startY: 57, maxLen: 22, speed: 4.7, phase: 1.4 }
+    ];
+    for (var k = 0; k < tears.length; k++) {
+      var tr = tears[k];
+      var len = Math.min(tr.maxLen, Math.max(0, (tSec - tr.phase) * tr.speed));
+      if (len >= 1) {
+        var ilen = Math.floor(len);
+        ctx.fillStyle = '#7a0707';
+        ctx.fillRect(tr.x, tr.startY, 2, ilen);
+        ctx.fillStyle = '#c41616';
+        ctx.fillRect(tr.x, tr.startY, 1, Math.max(1, ilen - 1));
+        // Glistening teardrop tip
+        var tipY = tr.startY + ilen;
+        ctx.fillStyle = '#e02424';
+        ctx.fillRect(tr.x, tipY, 2, 2);
+        ctx.fillStyle = '#ff6b5c';
+        ctx.fillRect(tr.x, tipY, 1, 1);
+      }
+    }
+  }
+
+  function stopDeathAnimation() {
+    if (app.deathAnim && app.deathAnim.rafId) {
+      cancelAnimationFrame(app.deathAnim.rafId);
+    }
+    app.deathAnim = null;
+    var contentEl = $('death-content');
+    if (contentEl) contentEl.classList.remove('revealed');
+    var bloodCanvas = $('death-blood-canvas');
+    if (bloodCanvas) {
+      var bctx = bloodCanvas.getContext('2d');
+      if (bctx) bctx.clearRect(0, 0, bloodCanvas.width, bloodCanvas.height);
+    }
+  }
+
+  function startDeathSequence() {
+    stopDeathAnimation();
+
+    var bloodCanvas = $('death-blood-canvas');
+    var skullCanvas = $('death-skull-canvas');
+    var contentEl = $('death-content');
+    if (!bloodCanvas) {
+      if (contentEl) contentEl.classList.add('revealed');
+      return;
+    }
+
+    var W = bloodCanvas.width;
+    var H = bloodCanvas.height;
+    var ctx = bloodCanvas.getContext('2d');
+    var img = ctx.createImageData(W, H);
+    var data = img.data;
+
+    // Pre-build big pixel-art skull immediately so there's zero stutter on reveal
+    renderAnimatedDeathSkull(skullCanvas, 0);
+
+    // Generate organic blood curtain columns (macro lobes + long dripping tendrils)
+    var frontY = new Float32Array(W);
+    var velY = new Float32Array(W);
+    var accelY = new Float32Array(W);
+    var maxVel = new Float32Array(W);
+    var streakShade = new Float32Array(W);
+
+    var p1 = Math.random() * 6.28;
+    var p2 = Math.random() * 6.28;
+    var p3 = Math.random() * 6.28;
+
+    // Random long dripping tendrils ahead of the main crimson curtain
+    var tendrils = [];
+    for (var ti = 0; ti < 30; ti++) {
+      tendrils.push({
+        x: Math.random() * W,
+        w: 2.2 + Math.random() * 5.2,
+        boost: 16 + Math.random() * 44,
+        spdBoost: 14 + Math.random() * 34
+      });
+    }
+
+    for (var x = 0; x < W; x++) {
+      var wave =
+        Math.sin(x * 0.045 + p1) * 14 +
+        Math.sin(x * 0.115 + p2) * 8 +
+        Math.sin(x * 0.26 + p3) * 4;
+
+      var tendrilReach = 0;
+      var tendrilSpd = 0;
+      for (var k = 0; k < tendrils.length; k++) {
+        var td = tendrils[k];
+        var dist = Math.abs(x - td.x);
+        if (dist < td.w * 2.4) {
+          var falloff = Math.exp(-(dist * dist) / (2 * td.w * td.w));
+          tendrilReach += td.boost * falloff;
+          tendrilSpd += td.spdBoost * falloff;
+        }
+      }
+
+      var jitter = (Math.random() - 0.5) * 3.5;
+      // Start slightly staggered above top edge so blood visibly pours down from y=0
+      frontY[x] = Math.min(-1, -26 + wave * 0.45 + tendrilReach * 0.42 + jitter);
+      velY[x] = 28 + tendrilSpd * 0.5 + Math.random() * 14;
+      accelY[x] = 68 + tendrilSpd * 1.15 + Math.random() * 26;
+      maxVel[x] = 148 + tendrilSpd * 1.25 + Math.random() * 35;
+
+      // Vertical viscous streak shading per column
+      streakShade[x] = 0.5 + 0.32 * Math.sin(x * 0.21 + p2) + 0.18 * Math.sin(x * 0.67 + p1);
+    }
+
+    // Ongoing slow ambient blood rivulets after full coverage
+    var ambientDrips = [];
+    for (var ad = 0; ad < 22; ad++) {
+      ambientDrips.push({
+        x: Math.floor(Math.random() * (W - 2)) + 1,
+        y: -Math.random() * H,
+        len: 14 + Math.floor(Math.random() * 36),
+        spd: 14 + Math.random() * 24,
+        w: Math.random() < 0.35 ? 2 : 1
+      });
+    }
+
+    var state = {
+      rafId: null,
+      startTs: performance.now(),
+      lastTs: performance.now(),
+      revealed: false,
+      revealTs: 0
+    };
+    app.deathAnim = state;
+
+    function tick(now) {
+      if (app.deathAnim !== state || app.activeModal !== 'death') return;
+
+      var dt = Math.min(0.05, Math.max(0.001, (now - state.lastTs) / 1000));
+      state.lastTs = now;
+      var elapsed = (now - state.startTs) / 1000;
+
+      // Advance blood curtain columns
+      var minFront = H + 50;
+      for (var cx = 0; cx < W; cx++) {
+        if (frontY[cx] < H + 48) {
+          velY[cx] = Math.min(maxVel[cx], velY[cx] + accelY[cx] * dt);
+          frontY[cx] += velY[cx] * dt;
+        }
+        if (frontY[cx] < minFront) minFront = frontY[cx];
+      }
+
+      // Trigger KUOLIT + big skull reveal once blood reaches all the way to the bottom!
+      if (!state.revealed && (minFront >= H + 2 || elapsed >= 2.45)) {
+        state.revealed = true;
+        state.revealTs = now;
+        if (contentEl) contentEl.classList.add('revealed');
+      }
+
+      // Smoothly darken the blood backdrop after reveal so KUOLIT + skull pop sharply
+      var postRevealSec = state.revealed ? ((now - state.revealTs) / 1000) : 0;
+      var darkFactor = state.revealed ? Math.min(0.62, postRevealSec * 0.78) : 0;
+      var bgMult = 1 - darkFactor;
+
+      // Render blood pixels into ImageData with 4x4 Bayer dithering
+      for (var y = 0; y < H; y++) {
+        var rowOff = y * W;
+        var bayerRow = DEATH_BAYER4[y & 3];
+        // Subtle vertical vignette darkening toward center after reveal
+        var yNorm = (y / H) - 0.5;
+        for (var x2 = 0; x2 < W; x2++) {
+          var pIdx = (rowOff + x2) * 4;
+          var fy = frontY[x2];
+
+          if (y > fy) {
+            // Game screen remains visible beneath the advancing blood curtain
+            data[pIdx] = 0;
+            data[pIdx + 1] = 0;
+            data[pIdx + 2] = 0;
+            data[pIdx + 3] = 0;
+            continue;
+          }
+
+          var distFromTip = fy - y;
+          var bayer = (bayerRow[x2 & 3] / 16) - 0.5;
+          var stShade = streakShade[x2];
+
+          var r, g, b;
+
+          if (distFromTip < 1.2) {
+            // Crisp dark rim at the very bottom pixel of each drip so it stands out
+            r = 56; g = 4; b = 5;
+          } else if (distFromTip < 4.5) {
+            // Glossy wet leading blood droplet bulb
+            var glint = (distFromTip > 1.8 && distFromTip < 3.2 && stShade > 0.68 && (bayer > 0.1));
+            if (glint) {
+              r = 235; g = 74; b = 62;
+            } else {
+              r = 182; g = 16; b = 18;
+            }
+          } else {
+            // Main flowing arterial blood sheet transitioning into deep clotted crimson
+            var depthT = Math.min(1, (distFromTip - 4.5) / 74);
+            var shimmer = Math.sin(y * 0.08 - elapsed * 2.4 + x2 * 0.13) * 0.08;
+            var intensity = (1 - depthT * 0.74) * (0.76 + stShade * 0.34 + shimmer) + bayer * 0.14;
+
+            if (intensity > 0.86) {
+              r = 152; g = 11; b = 13;
+            } else if (intensity > 0.66) {
+              r = 116; g = 8; b = 10;
+            } else if (intensity > 0.44) {
+              r = 82; g = 5; b = 7;
+            } else if (intensity > 0.24) {
+              r = 50; g = 3; b = 5;
+            } else {
+              r = 26; g = 2; b = 3;
+            }
+          }
+
+          // After reveal, darken center slightly into ominous crimson-black abyss
+          if (darkFactor > 0) {
+            var xNorm = (x2 / W) - 0.5;
+            var centerDark = Math.max(0.28, bgMult - (0.22 - (xNorm * xNorm + yNorm * yNorm) * 0.35) * darkFactor);
+            r = Math.floor(r * centerDark);
+            g = Math.floor(g * centerDark);
+            b = Math.floor(b * centerDark);
+          }
+
+          data[pIdx] = r;
+          data[pIdx + 1] = g;
+          data[pIdx + 2] = b;
+          data[pIdx + 3] = 255;
+        }
+      }
+
+      // Ongoing slow ambient crimson drips trickling down over the darkened blood backdrop
+      if (state.revealed) {
+        for (var dIdx = 0; dIdx < ambientDrips.length; dIdx++) {
+          var dr = ambientDrips[dIdx];
+          dr.y += dr.spd * dt;
+          if (dr.y - dr.len > H + 4) {
+            dr.y = -4 - Math.random() * 40;
+            dr.x = Math.floor(Math.random() * (W - 2)) + 1;
+          }
+          var yStart = Math.max(0, Math.floor(dr.y - dr.len));
+          var yEnd = Math.min(H - 1, Math.floor(dr.y));
+          for (var dy = yStart; dy <= yEnd; dy++) {
+            var frac = (dy - (dr.y - dr.len)) / Math.max(1, dr.len);
+            var isTip = (dy >= yEnd - 1);
+            var drR = isTip ? 148 : Math.floor(42 + frac * 76);
+            var drG = isTip ? 14 : 4;
+            var drB = isTip ? 14 : 5;
+            for (var dw = 0; dw < dr.w; dw++) {
+              var dpx = dr.x + dw;
+              if (dpx < 0 || dpx >= W) continue;
+              var dpIdx = (dy * W + dpx) * 4;
+              if (drR > data[dpIdx]) {
+                data[dpIdx] = drR;
+                data[dpIdx + 1] = drG;
+                data[dpIdx + 2] = drB;
+              }
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+
+      // Animate the big pixel-art skull (glowing red eyes + weeping blood tears) once revealed
+      if (state.revealed && skullCanvas) {
+        renderAnimatedDeathSkull(skullCanvas, postRevealSec);
+      }
+
+      state.rafId = requestAnimationFrame(tick);
+    }
+
+    state.rafId = requestAnimationFrame(tick);
+  }
+
   function showDeathModal() {
     var st = app.state;
     var p = st.player;
@@ -1618,20 +2517,1244 @@ window.DF = window.DF || {};
       '<div>Hahmo: <strong>' + escapeHtml(p.raceName + ' ' + p.className) + '</strong></div>' +
       '<div>Kerros: <strong>' + st.dungeon.depth + '</strong></div>' +
       '<div>Taso: <strong>' + p.level + '</strong></div>' +
-      '<div>Kaadetut örkit: <strong>' + p.kills + '</strong></div>' +
+      '<div>Kaadetut viholliset: <strong>' + p.kills + '</strong></div>' +
       '<div>Selvityt vuorot: <strong>' + p.turns + '</strong></div>' +
       '<div>Taikaesineitä: <strong>' + magic.totalRelics + '</strong></div>';
+    var contentEl = $('death-content');
+    if (contentEl) contentEl.classList.remove('revealed');
     openModal('death');
+    startDeathSequence();
+  }
+
+  // ===================== PROCEDURAL JAGGED COBBLESTONE SLABS (TITLE BOXES) =====================
+  function renderRoughCobbleSlab(canvas, seed) {
+    if (!canvas || canvas._cobbleRendered) return;
+    canvas._cobbleRendered = true;
+
+    var W = canvas.width;
+    var H = canvas.height;
+    var ctx = canvas.getContext('2d');
+    var img = ctx.createImageData(W, H);
+    var d = img.data;
+
+    // Seeded deterministic PRNG (mulberry32)
+    var s = seed >>> 0;
+    function rand() {
+      s = (s + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+
+    // Generate irregular Voronoi cobblestone centers (uneven, rocky, non-uniform sizes!)
+    var cellW = 13;
+    var cellH = 10;
+    var cols = Math.ceil(W / cellW) + 2;
+    var rows = Math.ceil(H / cellH) + 2;
+    var stones = [];
+
+    // Varied weathered medieval dungeon stone shades (slate, granite, mossy rock, ironstone)
+    var stoneTones = [
+      [58, 53, 49],
+      [48, 44, 41],
+      [68, 61, 55],
+      [42, 40, 38],
+      [54, 52, 46],
+      [63, 56, 50],
+      [46, 48, 40], // slight mossy damp stone
+      [74, 67, 60]
+    ];
+
+    for (var gy = -1; gy <= rows; gy++) {
+      for (var gx = -1; gx <= cols; gx++) {
+        var sx = (gx + 0.1 + rand() * 0.8) * cellW;
+        var sy = (gy + 0.1 + rand() * 0.8) * cellH;
+        var tone = stoneTones[Math.floor(rand() * stoneTones.length)];
+        // Mark whether this stone belongs to the jagged irregular slab interior
+        // (irregular margin with chipped corners & uneven protruding stones!)
+        var marginX = 6.5 + Math.sin(sy * 0.19 + seed) * 2.2 + (rand() - 0.5) * 3.8;
+        var marginY = 5.5 + Math.cos(sx * 0.14 + seed * 1.7) * 1.8 + (rand() - 0.5) * 3.2;
+        var cornerCut =
+          ((sx < 14 && sy < 12) ||
+           (sx > W - 14 && sy < 12) ||
+           (sx < 14 && sy > H - 12) ||
+           (sx > W - 14 && sy > H - 12)) && rand() < 0.65;
+        var inside = !cornerCut && sx >= marginX && sx <= W - marginX - 3 && sy >= marginY && sy <= H - marginY - 3;
+
+        stones.push({
+          x: sx,
+          y: sy,
+          r: tone[0],
+          g: tone[1],
+          b: tone[2],
+          inside: inside,
+          mossy: rand() < 0.24,
+          rough: 0.85 + rand() * 0.35
+        });
+      }
+    }
+
+    // Pass 1: Build irregular stone mask + per-pixel Voronoi stone ID & edge distance
+    var mask = new Uint8Array(W * H); // 1 = stone, 2 = mortar fissure, 0 = air
+    var stoneId = new Int16Array(W * H);
+    var edgeDistArr = new Float32Array(W * H);
+
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var idx = y * W + x;
+        // Organic coordinate warp so every rock seam & outer edge wiggles jaggedly!
+        var wx = x + Math.sin(y * 0.31 + seed) * 1.6 + Math.cos(x * 0.23 - y * 0.17) * 0.9;
+        var wy = y + Math.cos(x * 0.27 + seed * 1.3) * 1.5 + Math.sin(y * 0.29 + x * 0.13) * 0.9;
+
+        var d1 = 1e9, d2 = 1e9;
+        var bestIdx = 0;
+        for (var k = 0; k < stones.length; k++) {
+          var st = stones[k];
+          var dx = wx - st.x;
+          var dy = wy - st.y;
+          var dist = Math.hypot(dx, dy * 1.12);
+          if (dist < d1) {
+            d2 = d1;
+            d1 = dist;
+            bestIdx = k;
+          } else if (dist < d2) {
+            d2 = dist;
+          }
+        }
+
+        stoneId[idx] = bestIdx;
+        var ed = d2 - d1;
+        edgeDistArr[idx] = ed;
+
+        var owner = stones[bestIdx];
+        // Also clip strictly inside canvas with jagged rock margin
+        if (owner.inside && x >= 2 && x <= W - 5 && y >= 2 && y <= H - 5) {
+          // Chipped jagged notch bites along outer edges
+          var nearBorder = (x < 9 || x > W - 12 || y < 8 || y > H - 11);
+          if (nearBorder && ed < 1.35) {
+            mask[idx] = 0; // Crumbled missing chip between edge stones!
+          } else {
+            mask[idx] = ed < 1.18 ? 2 : 1;
+          }
+        } else {
+          mask[idx] = 0;
+        }
+      }
+    }
+
+    // Pass 2: Carve random jagged cracks across several cobblestones
+    var crackMask = new Uint8Array(W * H);
+    for (var c = 0; c < 11; c++) {
+      var cx = Math.floor(10 + rand() * (W - 22));
+      var cy = Math.floor(8 + rand() * (H - 18));
+      var len = 7 + Math.floor(rand() * 14);
+      var dirX = (rand() - 0.5) * 1.8;
+      var dirY = (rand() - 0.5) * 1.8;
+      for (var stp = 0; stp < len; stp++) {
+        var px = Math.round(cx);
+        var py = Math.round(cy);
+        if (px >= 1 && px < W - 1 && py >= 1 && py < H - 1 && mask[py * W + px] === 1) {
+          crackMask[py * W + px] = 1;
+        }
+        cx += dirX + (rand() - 0.5) * 1.1;
+        cy += dirY + (rand() - 0.5) * 1.1;
+      }
+    }
+
+    // Pass 3: Render rocky cobblestones, beveled lighting, cracks, moss, outline & hard shadow!
+    for (var py2 = 0; py2 < H; py2++) {
+      var bRow = DEATH_BAYER4[py2 & 3];
+      for (var px2 = 0; px2 < W; px2++) {
+        var pidx = py2 * W + px2;
+        var out = pidx * 4;
+        var m = mask[pidx];
+
+        if (m === 0) {
+          // Crisp 1px pitch-black pixel outline hugging every protruding cobblestone
+          var touchesRock =
+            (px2 > 0 && mask[pidx - 1] > 0) ||
+            (px2 < W - 1 && mask[pidx + 1] > 0) ||
+            (py2 > 0 && mask[pidx - W] > 0) ||
+            (py2 < H - 1 && mask[pidx + W] > 0);
+          if (touchesRock) {
+            d[out] = 6; d[out + 1] = 5; d[out + 2] = 6; d[out + 3] = 255;
+            continue;
+          }
+          // Hard offset 3px drop shadow behind the jagged rocky slab
+          var shX = px2 - 3;
+          var shY = py2 - 3;
+          if (shX >= 0 && shY >= 0 && mask[shY * W + shX] > 0) {
+            d[out] = 0; d[out + 1] = 0; d[out + 2] = 0; d[out + 3] = 215;
+            continue;
+          }
+          d[out] = 0; d[out + 1] = 0; d[out + 2] = 0; d[out + 3] = 0;
+          continue;
+        }
+
+        var st2 = stones[stoneId[pidx]];
+        var bayer = (bRow[px2 & 3] / 16) - 0.5;
+        var grain = Math.sin(px2 * 12.9898 + py2 * 78.233 + seed) * 43758.5453;
+        grain = (grain - Math.floor(grain)) - 0.5;
+
+        if (m === 2 || crackMask[pidx] === 1) {
+          // Deep crooked mortar fissure or rock fracture crack (occasionally mossy!)
+          if (m === 2 && st2.mossy && grain > 0.16) {
+            d[out] = 36; d[out + 1] = 54; d[out + 2] = 26; d[out + 3] = 255;
+          } else {
+            d[out] = 11; d[out + 1] = 9; d[out + 2] = 10; d[out + 3] = 255;
+          }
+          continue;
+        }
+
+        // Individual cobblestone 3D chiseled relief shading (top-left bright, bottom-right shadowed)
+        var ed2 = edgeDistArr[pidx];
+        var relX = px2 - st2.x;
+        var relY = py2 - st2.y;
+        var bevel = 0;
+
+        // Strong outer-edge highlight if top/left neighbor is air or mortar
+        var topAir = (py2 > 0 && mask[pidx - W] !== 1);
+        var leftAir = (px2 > 0 && mask[pidx - 1] !== 1);
+        var botAir = (py2 < H - 1 && mask[pidx + W] !== 1);
+        var rightAir = (px2 < W - 1 && mask[pidx + 1] !== 1);
+
+        if (topAir || leftAir) bevel += 24;
+        if (botAir || rightAir) bevel -= 26;
+        if (ed2 < 2.4) {
+          bevel += (relX + relY < 0) ? 14 : -16;
+        }
+
+        // Subtle damp grime darkening toward the bottom of the slab
+        var damp = (py2 / H) * 14;
+        var grit = grain * 20 * st2.rough + bayer * 14;
+
+        var r = st2.r + bevel + grit - damp;
+        var g = st2.g + bevel + grit - damp;
+        var b = st2.b + bevel + grit - damp;
+
+        // Occasional chipped pale flint speck or mossy corner on rough stones
+        if (st2.mossy && (topAir || ed2 < 2.0) && grain > 0.28) {
+          r = 46; g = 66; b = 32;
+        }
+
+        // Crisp stepped 16-bit pixel quantization
+        d[out]     = Math.max(8, Math.min(130, Math.round(r / 12) * 12));
+        d[out + 1] = Math.max(7, Math.min(122, Math.round(g / 12) * 12));
+        d[out + 2] = Math.max(7, Math.min(115, Math.round(b / 12) * 12));
+        d[out + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function initTitleCobbleSlabs() {
+    renderRoughCobbleSlab($('title-brand-stone'), 13379);
+    renderRoughCobbleSlab($('title-menu-stone'), 42817);
+  }
+
+  // ===================== TITLE SCREEN: BALATRO SWIRL + DARK LAUGHING JESTER =====================
+  function stopTitleScreenAnimation() {
+    if (app.titleAnim && app.titleAnim.rafId) {
+      cancelAnimationFrame(app.titleAnim.rafId);
+    }
+    app.titleAnim = null;
+  }
+
+  function startTitleScreenAnimation() {
+    stopTitleScreenAnimation();
+    initTitleCobbleSlabs();
+    var bgCanvas = $('title-bg-canvas');
+    var jesterCanvas = $('title-jester-canvas');
+    if (!bgCanvas || !jesterCanvas) return;
+
+    var W = bgCanvas.width;
+    var H = bgCanvas.height;
+    var bgCtx = bgCanvas.getContext('2d');
+    var img = bgCtx.createImageData(W, H);
+    var data = img.data;
+
+    // Precompute polar & aspect-corrected normalized coords for fast 60fps Balatro swirl
+    var totalPx = W * H;
+    var radArr = new Float32Array(totalPx);
+    var angArr = new Float32Array(totalPx);
+    var vigArr = new Float32Array(totalPx);
+    var aspect = W / H;
+
+    for (var y = 0; y < H; y++) {
+      var ny = (y / H - 0.5) * 2.0;
+      for (var x = 0; x < W; x++) {
+        var nx = (x / W - 0.5) * 2.0 * aspect;
+        var idx = y * W + x;
+        var r = Math.hypot(nx, ny);
+        radArr[idx] = r;
+        angArr[idx] = Math.atan2(ny, nx);
+        // Stepped dark corner vignette baked into pixels (zero smooth CSS gradient)
+        var edge = Math.max(0, (r - 0.42) * 0.62);
+        vigArr[idx] = Math.max(0.14, 1.0 - edge);
+      }
+    }
+
+    // Psychedelic dark Balatro crimson & royal-purple color ramp (quantized via 4x4 Bayer)
+    var swirlPalette = [
+      [10,   2,  14], // 0: pitch abyssal violet-black
+      [34,   6,  54], // 1: deep midnight purple
+      [76,  12, 122], // 2: royal psychedelic violet
+      [126, 22, 178], // 3: vivid dark purple highlight
+      [142, 14,  88], // 4: crimson-magenta twist bridge
+      [148, 11,  30], // 5: deep arterial blood red
+      [198, 20,  44], // 6: vivid Balatro crimson
+      [234, 42,  66]  // 7: incandescent crimson swirl crest
+    ];
+
+    var jCtx = jesterCanvas.getContext('2d');
+    jCtx.imageSmoothingEnabled = false;
+
+    var animState = {
+      rafId: null,
+      startTs: performance.now()
+    };
+    app.titleAnim = animState;
+
+    function drawBalatroSwirl(t) {
+      var spin = t * 0.34;
+      var t1 = t * 0.82;
+      var t2 = t * 0.64;
+      var t3 = t * 0.52;
+      var twistMod = 2.75 + Math.sin(t * 0.42) * 0.55;
+
+      for (var py = 0; py < H; py++) {
+        var rowOff = py * W;
+        var bayerRow = DEATH_BAYER4[py & 3];
+        for (var px = 0; px < W; px++) {
+          var idx = rowOff + px;
+          var r = radArr[idx];
+          var a = angArr[idx] + spin - r * twistMod;
+
+          var ux = Math.cos(a) * r * 1.45;
+          var uy = Math.sin(a) * r * 1.45;
+
+          // Domain-warped Balatro liquid paint folding
+          var wx = ux + Math.sin(uy * 2.15 + t1) * 0.72 + Math.cos(ux * 1.5 - t2) * 0.35;
+          var wy = uy + Math.cos(ux * 2.15 - t2) * 0.72 - Math.sin(uy * 1.5 + t1) * 0.35;
+
+          var fx = Math.sin(wy * 1.85 - t3) + Math.cos(wx * 1.65 + t2);
+          var fy = Math.cos(wx * 1.85 + t3) - Math.sin(wy * 1.65 - t1);
+
+          // Combine spiral bands & warped paint into [0..1]
+          var v1 = 0.5 + 0.5 * Math.sin(fx * 1.55 + fy * 1.45 + r * 2.6 - t * 0.95);
+          var v2 = 0.5 + 0.5 * Math.cos(fx * 2.05 - fy * 1.75 + a * 2.0 + t * 0.6);
+          var field = v1 * 0.66 + v2 * 0.34;
+
+          var bayer = (bayerRow[px & 3] / 16) - 0.5;
+          var vig = vigArr[idx];
+          var palPos = (field * vig) * (swirlPalette.length - 1) + bayer * 0.95;
+          var ci = Math.max(0, Math.min(swirlPalette.length - 1, Math.round(palPos)));
+          var col = swirlPalette[ci];
+
+          var out = idx * 4;
+          data[out]     = col[0];
+          data[out + 1] = col[1];
+          data[out + 2] = col[2];
+          data[out + 3] = 255;
+        }
+      }
+      bgCtx.putImageData(img, 0, 0);
+    }
+
+    // Helper: draw curved tapered jester horn + swinging tarnished gold bell
+    function drawJesterHorn(ctx, pts, baseW, fillMain, fillHi, fillDark, bellX, bellY) {
+      // Build left & right offset polygon edges along Bezier samples
+      var samples = 14;
+      var leftPts = [];
+      var rightPts = [];
+      var p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+
+      for (var s = 0; s <= samples; s++) {
+        var u = s / samples;
+        var inv = 1 - u;
+        var bx = inv * inv * inv * p0[0] + 3 * inv * inv * u * p1[0] + 3 * inv * u * u * p2[0] + u * u * u * p3[0];
+        var by = inv * inv * inv * p0[1] + 3 * inv * inv * u * p1[1] + 3 * inv * u * u * p2[1] + u * u * u * p3[1];
+
+        var tx = 3 * inv * inv * (p1[0] - p0[0]) + 6 * inv * u * (p2[0] - p1[0]) + 3 * u * u * (p3[0] - p2[0]);
+        var ty = 3 * inv * inv * (p1[1] - p0[1]) + 6 * inv * u * (p2[1] - p1[1]) + 3 * u * u * (p3[1] - p2[1]);
+        var tLen = Math.hypot(tx, ty) || 1;
+        var nx = -ty / tLen;
+        var ny = tx / tLen;
+        var halfW = baseW * Math.pow(1 - u * 0.88, 1.15);
+
+        leftPts.push([Math.round(bx + nx * halfW), Math.round(by + ny * halfW)]);
+        rightPts.push([Math.round(bx - nx * halfW), Math.round(by - ny * halfW)]);
+      }
+
+      // Main silhouette
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+      for (var i = 1; i <= samples; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+      for (var j = samples; j >= 0; j--) ctx.lineTo(rightPts[j][0], rightPts[j][1]);
+      ctx.closePath();
+      ctx.fillStyle = fillMain;
+      ctx.fill();
+
+      // Inner shadow stripe along bottom half of horn
+      ctx.beginPath();
+      ctx.moveTo(rightPts[0][0], rightPts[0][1]);
+      for (var k = 1; k <= samples; k++) ctx.lineTo(rightPts[k][0], rightPts[k][1]);
+      for (var m = samples; m >= 0; m--) {
+        ctx.lineTo(Math.round((leftPts[m][0] + rightPts[m][0]) * 0.5), Math.round((leftPts[m][1] + rightPts[m][1]) * 0.5));
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillDark;
+      ctx.fill();
+
+      // Upper specular ridge highlight
+      ctx.strokeStyle = fillHi;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (var h = 1; h < samples - 1; h++) {
+        var hx = Math.round(leftPts[h][0] * 0.72 + rightPts[h][0] * 0.28);
+        var hy = Math.round(leftPts[h][1] * 0.72 + rightPts[h][1] * 0.28);
+        if (h === 1) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.stroke();
+
+      // Crisp dark outline
+      ctx.strokeStyle = '#08010c';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+      for (var o1 = 1; o1 <= samples; o1++) ctx.lineTo(leftPts[o1][0], leftPts[o1][1]);
+      for (var o2 = samples; o2 >= 0; o2--) ctx.lineTo(rightPts[o2][0], rightPts[o2][1]);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Tarnished antique gold jester bell at tip
+      var bx2 = Math.round(bellX);
+      var by2 = Math.round(bellY);
+      ctx.fillStyle = '#08010c';
+      ctx.beginPath();
+      ctx.arc(bx2, by2, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#996c22';
+      ctx.beginPath();
+      ctx.arc(bx2, by2, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0b34c';
+      ctx.fillRect(bx2 - 2, by2 - 2, 3, 2);
+      ctx.fillStyle = '#fff0b8';
+      ctx.fillRect(bx2 - 2, by2 - 2, 1, 1);
+      // Dark bell slit
+      ctx.fillStyle = '#1a0c04';
+      ctx.fillRect(bx2 - 2, by2 + 1, 4, 1);
+      ctx.fillRect(bx2, by2, 1, 3);
+    }
+
+    // Helper: draw one massive articulated clawed shadow-jester finger
+    function drawShadowFinger(ctx, pts, baseW, rimColor, clawColor) {
+      var segs = 10;
+      var lPts = [];
+      var rPts = [];
+      var p0 = pts[0], p1 = pts[1], p2 = pts[2];
+      for (var s = 0; s <= segs; s++) {
+        var u = s / segs;
+        var inv = 1 - u;
+        var bx = inv * inv * p0[0] + 2 * inv * u * p1[0] + u * u * p2[0];
+        var by = inv * inv * p0[1] + 2 * inv * u * p1[1] + u * u * p2[1];
+        var tx = 2 * inv * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]);
+        var ty = 2 * inv * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
+        var tl = Math.hypot(tx, ty) || 1;
+        var nx = -ty / tl;
+        var ny = tx / tl;
+        // Slight bony knuckle bulge around u=0.45, tapering to sharp claw tip
+        var knuckle = Math.exp(-Math.pow((u - 0.45) / 0.14, 2)) * (baseW * 0.22);
+        var hw = baseW * Math.pow(1 - u * 0.86, 0.9) + knuckle;
+        lPts.push([bx + nx * hw, by + ny * hw]);
+        rPts.push([bx - nx * hw, by - ny * hw]);
+      }
+
+      // Pitch-black shadowed finger mass
+      ctx.beginPath();
+      ctx.moveTo(lPts[0][0], lPts[0][1]);
+      for (var i = 1; i <= segs; i++) ctx.lineTo(lPts[i][0], lPts[i][1]);
+      for (var j = segs; j >= 0; j--) ctx.lineTo(rPts[j][0], rPts[j][1]);
+      ctx.closePath();
+      ctx.fillStyle = '#08010d';
+      ctx.fill();
+
+      // Subtle shadowed inner tone + sharp rim highlight along outer edge
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (var h = 1; h <= segs - 1; h++) {
+        if (h === 1) ctx.moveTo(lPts[h][0], lPts[h][1]);
+        else ctx.lineTo(lPts[h][0], lPts[h][1]);
+      }
+      ctx.stroke();
+
+      // Sharp pale bone claw tip
+      ctx.fillStyle = clawColor;
+      ctx.fillRect(Math.round(p2[0] - 1), Math.round(p2[1] - 1), 3, 2);
+    }
+
+    // Draw large shadowed jester hand peeking out & curling around left/right side of "Kryptblight"
+    function drawMassiveJesterHand(ctx, side, t, laughEnv, cackle) {
+      // side: -1 = left hand peeking around left edge, +1 = right hand peeking around right edge
+      var isLeft = side < 0;
+      var rimCol = isLeft ? '#a81430' : '#7822c4';
+      var cuffCol = isLeft ? '#3d0614' : '#24073d';
+      var cuffHi = isLeft ? '#c41d3c' : '#8e32de';
+      var clawCol = '#c4b4bc';
+
+      var heaveY = Math.sin(t * 2.0 + (isLeft ? 0 : 1.1)) * 1.8 - laughEnv * (2.5 + cackle * 2.5);
+      var reachOut = laughEnv * (2.0 + cackle * 1.8) + Math.sin(t * 1.5 + (isLeft ? 0 : 2.0)) * 1.2;
+
+      ctx.save();
+      if (!isLeft) {
+        ctx.translate(240, 0);
+        ctx.scale(-1, 1);
+      }
+
+      // Hand anchored right at the outer edge of the Kryptblight plaque (x ≈ 32, y ≈ 86)
+      var baseY = Math.round(88 + heaveY);
+      var palmX = Math.round(32 - reachOut * 0.4);
+
+      // 1) Shadowed wrist & medieval spiked jester cuff emerging from behind plaque
+      ctx.fillStyle = '#060109';
+      ctx.beginPath();
+      ctx.moveTo(palmX + 14, baseY - 12);
+      ctx.lineTo(palmX + 14, baseY + 18);
+      ctx.lineTo(palmX - 4, baseY + 14);
+      ctx.lineTo(palmX - 6, baseY - 10);
+      ctx.closePath();
+      ctx.fill();
+
+      var cuffSpikes = [
+        [palmX + 12, baseY - 10, palmX + 20, baseY - 22],
+        [palmX + 12, baseY + 14, palmX + 18, baseY + 26]
+      ];
+      for (var cs = 0; cs < cuffSpikes.length; cs++) {
+        var sp = cuffSpikes[cs];
+        var sw = Math.sin(t * 8 + cs + (isLeft ? 0 : 2)) * laughEnv * 2.0;
+        ctx.fillStyle = cuffCol;
+        ctx.beginPath();
+        ctx.moveTo(sp[0] - 5, sp[1]);
+        ctx.lineTo(sp[2] + sw, sp[3]);
+        ctx.lineTo(sp[0] + 5, sp[1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = cuffHi;
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      }
+
+      // 2) Shadowed palm curving out around the left side of Kryptblight
+      ctx.fillStyle = '#07010c';
+      ctx.beginPath();
+      ctx.moveTo(palmX + 10, baseY - 14);
+      ctx.lineTo(palmX - 10, baseY - 12);
+      ctx.lineTo(palmX - 16, baseY + 2);
+      ctx.lineTo(palmX - 8, baseY + 16);
+      ctx.lineTo(palmX + 10, baseY + 14);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = rimCol;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(palmX + 8, baseY - 13);
+      ctx.lineTo(palmX - 10, baseY - 11);
+      ctx.lineTo(palmX - 15, baseY + 2);
+      ctx.stroke();
+
+      // 3) 5 long gnarled shadow fingers flaring & curling menacingly around the side of Kryptblight
+      var spread = laughEnv * (2.6 + cackle * 2.2);
+      var f1 = Math.sin(t * 2.6 + (isLeft ? 0.0 : 1.4)) * 2.2;
+      var f2 = Math.sin(t * 2.6 + (isLeft ? 0.8 : 2.2)) * 2.6;
+      var f3 = Math.sin(t * 2.6 + (isLeft ? 1.6 : 3.0)) * 2.4;
+      var f4 = Math.sin(t * 2.6 + (isLeft ? 2.4 : 3.8)) * 2.0;
+      var f5 = Math.sin(t * 2.4 + (isLeft ? 3.1 : 0.6)) * 1.8;
+
+      // Upper index claw arching up & inward over top-left corner of Kryptblight
+      drawShadowFinger(ctx, [
+        [palmX - 6, baseY - 12],
+        [palmX - 18, baseY - 26 - spread + f1 * 0.4],
+        [palmX + 2, baseY - 30 - spread * 0.5 + f1]
+      ], 3.3, rimCol, clawCol);
+
+      // Longest middle claw arching outward & curving back in
+      drawShadowFinger(ctx, [
+        [palmX - 11, baseY - 6],
+        [palmX - 27, baseY - 14 - spread * 0.4 + f2 * 0.5],
+        [palmX - 16, baseY - 24 - spread * 0.3 + f2]
+      ], 3.5, rimCol, clawCol);
+
+      // Ring claw flaring out beside the plaque
+      drawShadowFinger(ctx, [
+        [palmX - 13, baseY + 2],
+        [palmX - 28, baseY + 2 + f3 * 0.5],
+        [palmX - 22, baseY - 9 + f3]
+      ], 3.2, rimCol, clawCol);
+
+      // Pinky claw lower side
+      drawShadowFinger(ctx, [
+        [palmX - 10, baseY + 10],
+        [palmX - 24, baseY + 15 + spread * 0.4 + f4 * 0.5],
+        [palmX - 18, baseY + 5 + f4]
+      ], 2.8, rimCol, clawCol);
+
+      // Lower gripping thumb curving toward bottom corner
+      drawShadowFinger(ctx, [
+        [palmX - 2, baseY + 13],
+        [palmX - 12, baseY + 24 + spread * 0.3],
+        [palmX + 4, baseY + 23 + f5]
+      ], 3.4, rimCol, clawCol);
+
+      ctx.restore();
+    }
+
+    function drawLaughingJester(t) {
+      var JW = jesterCanvas.width;  // 240
+      var JH = jesterCanvas.height; // 120
+      jCtx.clearRect(0, 0, JW, JH);
+
+      // Organic laughing cycle: ominous dark stare -> shuddering cackle -> eerie settle
+      var cycle = t % 4.6;
+      var laughEnv = 0;
+      if (cycle > 1.0 && cycle < 3.6) {
+        var u = (cycle - 1.0) / 2.6;
+        laughEnv = Math.pow(Math.sin(u * Math.PI), 0.52);
+      }
+      var cackle = 0.5 + 0.5 * Math.sin(t * 21.5);
+      var jawOpen = laughEnv * (0.38 + 0.62 * cackle);
+      var headBob = Math.sin(t * 2.0) * 1.3 - laughEnv * (2.4 + cackle * 3.2);
+      var headShakeX = laughEnv * Math.sin(t * 17.0) * 2.2;
+      var headTilt = Math.sin(t * 1.3) * 0.03 + laughEnv * Math.sin(t * 10.5) * 0.085;
+
+      var swingL = Math.sin(t * 2.3) * 4.0 + laughEnv * Math.sin(t * 15.5 - 0.9) * 9.5;
+      var swingR = Math.sin(t * 2.3 + 1.1) * 4.0 + laughEnv * Math.sin(t * 15.5 + 0.7) * 9.5;
+      var swingMid = Math.sin(t * 2.0 + 0.4) * 2.8 + laughEnv * Math.sin(t * 14.0) * 6.5;
+
+      var cx = 120;
+
+      // 1) NO BODY / NO SHOULDERS — ONLY the Jester's shadowed head & horns peeking right over Kryptblight!
+      jCtx.save();
+      // Clip cleanly along the top edge of the Kryptblight banner (y = 74) so nothing leaks beneath
+      jCtx.beginPath();
+      jCtx.rect(0, 0, JW, 76);
+      jCtx.clip();
+
+      jCtx.translate(Math.round(cx + headShakeX), Math.round(39 + headBob));
+      jCtx.rotate(headTilt);
+
+      // Crown back horn peeking up at top
+      var midTipX = 2 + swingMid;
+      var midTipY = -36 + laughEnv * 2;
+      drawJesterHorn(
+        jCtx,
+        [[0, -12], [-5, -24], [midTipX * 0.6, -33], [midTipX, midTipY]],
+        7.5, '#1b042e', '#691ca6', '#090212',
+        midTipX, midTipY + 2
+      );
+
+      // Left crimson-in-shadow jester horn arching menacingly over the logo
+      var leftTipX = -68 + swingL * 0.55;
+      var leftTipY = 10 + Math.abs(swingL) * 0.3 - laughEnv * 6;
+      drawJesterHorn(
+        jCtx,
+        [[-11, -12], [-35, -35], [-66, -20], [leftTipX, leftTipY]],
+        10.8, '#380512', '#c41a38', '#120208',
+        leftTipX, leftTipY + 3
+      );
+
+      // Right violet-in-shadow jester horn arching menacingly over the logo
+      var rightTipX = 68 + swingR * 0.55;
+      var rightTipY = 11 + Math.abs(swingR) * 0.3 - laughEnv * 6;
+      drawJesterHorn(
+        jCtx,
+        [[11, -12], [35, -35], [66, -19], [rightTipX, rightTipY]],
+        10.8, '#20053b', '#8326d4', '#0b0217',
+        rightTipX, rightTipY + 3
+      );
+
+      // Narrow, sharply pointed pitch-black gothic hood cowl (suippo silhouette!)
+      var jawDrop = Math.round(jawOpen * 9.5);
+      jCtx.beginPath();
+      jCtx.moveTo(0, -24);
+      jCtx.bezierCurveTo(-20, -22, -23, -4, -18, 12 + jawDrop * 0.35);
+      jCtx.lineTo(-9, 26 + jawDrop * 0.75);
+      jCtx.lineTo(0, 35 + jawDrop);
+      jCtx.lineTo(9, 26 + jawDrop * 0.75);
+      jCtx.lineTo(18, 12 + jawDrop * 0.35);
+      jCtx.bezierCurveTo(23, -4, 20, -22, 0, -24);
+      jCtx.closePath();
+      jCtx.fillStyle = '#050008';
+      jCtx.fill();
+
+      // Razor-sharp crimson (left) & violet (right) rim highlights tracing the pointed hood
+      jCtx.strokeStyle = '#990d28';
+      jCtx.lineWidth = 1.4;
+      jCtx.beginPath();
+      jCtx.moveTo(0, -23);
+      jCtx.bezierCurveTo(-19, -21, -22, -4, -17, 12 + jawDrop * 0.35);
+      jCtx.lineTo(0, 34 + jawDrop);
+      jCtx.stroke();
+
+      jCtx.strokeStyle = '#6818ad';
+      jCtx.lineWidth = 1.4;
+      jCtx.beginPath();
+      jCtx.moveTo(0, -23);
+      jCtx.bezierCurveTo(19, -21, 22, -4, 17, 12 + jawDrop * 0.35);
+      jCtx.lineTo(0, 34 + jawDrop);
+      jCtx.stroke();
+
+      // GAUNT, RAZOR-POINTED CORPSE-PALE JESTER FACE (narrow angular cheekbones -> sharp needle chin!)
+      jCtx.beginPath();
+      jCtx.moveTo(0, -12);
+      jCtx.lineTo(-16, -9);
+      jCtx.lineTo(-18, 1);
+      jCtx.lineTo(-12, 13 + jawDrop * 0.45);
+      jCtx.lineTo(-5, 24 + jawDrop * 0.8);
+      jCtx.lineTo(0, 31 + jawDrop);
+      jCtx.lineTo(5, 24 + jawDrop * 0.8);
+      jCtx.lineTo(12, 13 + jawDrop * 0.45);
+      jCtx.lineTo(18, 1);
+      jCtx.lineTo(16, -9);
+      jCtx.closePath();
+      jCtx.fillStyle = '#241822';
+      jCtx.fill();
+
+      // Stark corpse-pale angular cheekbones, bony nose & sharp pointed chin emerging from shadow
+      jCtx.fillStyle = '#8c7e88';
+      jCtx.beginPath();
+      jCtx.moveTo(-16, -1);
+      jCtx.lineTo(-7, -3);
+      jCtx.lineTo(-9, 8);
+      jCtx.lineTo(-14, 7);
+      jCtx.closePath();
+      jCtx.fill();
+      jCtx.beginPath();
+      jCtx.moveTo(16, -1);
+      jCtx.lineTo(7, -3);
+      jCtx.lineTo(9, 8);
+      jCtx.lineTo(14, 7);
+      jCtx.closePath();
+      jCtx.fill();
+
+      // Razor-bright gaunt cheekbone crests & pointed chin highlight
+      jCtx.fillStyle = '#cfc3c0';
+      jCtx.fillRect(-15, -1, 5, 3);
+      jCtx.fillRect(10, -1, 5, 3);
+      jCtx.fillRect(-2, 22 + jawDrop, 4, 6);
+      jCtx.fillStyle = '#e6dad5';
+      jCtx.fillRect(-1, 25 + jawDrop, 2, 4);
+
+      // Deep gaunt hollow skull-cheek shadows beneath the sharp cheekbones
+      jCtx.fillStyle = '#08010c';
+      jCtx.fillRect(-13, 6, 4, 7);
+      jCtx.fillRect(9, 6, 4, 7);
+
+      // Sharp skeletal nose bridge & dark hollow slit nostrils
+      jCtx.fillStyle = '#a3959c';
+      jCtx.fillRect(-1, -6, 2, 7);
+      jCtx.fillStyle = '#050008';
+      jCtx.fillRect(-2, 0, 1, 3);
+      jCtx.fillRect(1, 0, 1, 3);
+
+      // Deep pitch-black demonic widow's peak hood shadow plunging sharply between the eyes!
+      jCtx.fillStyle = '#050008';
+      jCtx.beginPath();
+      jCtx.moveTo(-20, -23);
+      jCtx.lineTo(20, -23);
+      jCtx.lineTo(18, -9);
+      jCtx.lineTo(0, -2);
+      jCtx.lineTo(-18, -9);
+      jCtx.closePath();
+      jCtx.fill();
+
+      // Subtle dark porcelain crack on left temple
+      jCtx.fillStyle = '#07010a';
+      jCtx.fillRect(-11, -11, 1, 5);
+      jCtx.fillRect(-12, -6, 1, 4);
+
+      // CAVERNOUS, SLANTED SCREAMING-SKULL EYE PITS + TINY UNBLINKING PINPRICK HORROR EYES!
+      var eyeXs = [-8, 8];
+      for (var eIdx = 0; eIdx < 2; eIdx++) {
+        var ex = eyeXs[eIdx];
+        var dir = eIdx === 0 ? -1 : 1;
+
+        // Huge slanted pitch-black abyssal socket
+        jCtx.beginPath();
+        jCtx.moveTo(ex + dir * 6, -11);
+        jCtx.lineTo(ex - dir * 5, -5);
+        jCtx.lineTo(ex - dir * 3, 2);
+        jCtx.lineTo(ex + dir * 5, 0);
+        jCtx.closePath();
+        jCtx.fillStyle = '#030005';
+        jCtx.fill();
+
+        // Tiny manic twitching needle-pinprick glowing eye deep inside the black void (10x scarier!)
+        var twitchX = laughEnv > 0.2 ? Math.round(Math.sin(t * 37 + eIdx * 3) * 1.1) : 0;
+        var twitchY = laughEnv > 0.2 ? Math.round(Math.cos(t * 31 + eIdx * 2) * 0.9) : 0;
+        var eyePulse = 0.78 + 0.22 * Math.sin(t * 13 + eIdx);
+
+        if (laughEnv > 0.45) {
+          // Wicked sharp demonic slit-crescent blazing blood-red while cackling
+          jCtx.strokeStyle = 'rgba(255, 24, 62, ' + eyePulse.toFixed(2) + ')';
+          jCtx.lineWidth = 1.4;
+          jCtx.beginPath();
+          jCtx.moveTo(ex - 3, -4);
+          jCtx.lineTo(ex + twitchX, -7);
+          jCtx.lineTo(ex + 3, -4);
+          jCtx.stroke();
+          jCtx.fillStyle = '#ffffff';
+          jCtx.fillRect(ex + twitchX, -6, 1, 1);
+        } else {
+          // Unblinking tiny crimson-white pinprick staring straight into the player's soul
+          jCtx.fillStyle = 'rgba(215, 12, 48, ' + eyePulse.toFixed(2) + ')';
+          jCtx.fillRect(ex - 2 + twitchX, -6 + twitchY, 4, 3);
+          jCtx.fillStyle = '#fff5f7';
+          jCtx.fillRect(ex + twitchX, -5 + twitchY, 1, 1);
+        }
+      }
+
+      // GROTESQUE EAR-TO-EAR SLASH GRIN -> UNHINGED NEEDLE-FANGED SCREAMING/LAUGHING MAW!
+      var mouthTopY = 7;
+      var mouthBotY = 12 + Math.round(jawOpen * 12);
+
+      // Pitch-black unhinged gaping horror maw
+      jCtx.beginPath();
+      jCtx.moveTo(-15, -1);
+      jCtx.quadraticCurveTo(0, mouthTopY + 2, 15, -1);
+      jCtx.quadraticCurveTo(11, mouthBotY + 3, 0, mouthBotY + 5);
+      jCtx.quadraticCurveTo(-11, mouthBotY + 3, -15, -1);
+      jCtx.closePath();
+      jCtx.fillStyle = '#030004';
+      jCtx.fill();
+
+      // Dark abyssal crimson rot deep inside open throat
+      if (jawOpen > 0.22) {
+        jCtx.fillStyle = 'rgba(115, 4, 32, ' + (jawOpen * 0.65).toFixed(2) + ')';
+        jCtx.fillRect(-5, mouthTopY + 3, 10, Math.max(2, mouthBotY - mouthTopY - 2));
+      }
+
+      // LONG, RAZOR-SHARP, UNEVEN NEEDLE-FANGS lining the upper grin!
+      var fangXs = [-12, -9, -6, -3, 0, 3, 6, 9, 12];
+      for (var ut = 0; ut < fangXs.length; ut++) {
+        var ux2 = fangXs[ut];
+        var curveOff = Math.round((ux2 * ux2) * 0.036);
+        var ty2 = mouthTopY + 1 - curveOff;
+        var fangLen = (Math.abs(ux2) === 6 || Math.abs(ux2) === 3) ? 5 : 3;
+        // Tapered sharp needle fang
+        jCtx.fillStyle = '#ebe0d5';
+        jCtx.fillRect(ux2 - 1, ty2, 2, fangLen - 1);
+        jCtx.fillStyle = '#ffffff';
+        jCtx.fillRect(ux2, ty2 + fangLen - 2, 1, 2);
+      }
+
+      // Sharp jagged lower needle-fangs rising from the unhinged pointed jaw!
+      if (jawOpen > 0.12) {
+        for (var lt = 0; lt < fangXs.length; lt++) {
+          var lx2 = fangXs[lt];
+          if (Math.abs(lx2) > 9) continue;
+          var lCurve = Math.round((lx2 * lx2) * 0.032);
+          var ly2 = mouthBotY + 2 - lCurve;
+          var lLen = (Math.abs(lx2) === 3 || Math.abs(lx2) === 6) ? 4 : 3;
+          jCtx.fillStyle = '#d4c6bc';
+          jCtx.fillRect(lx2 - 1, ly2 - lLen + 2, 2, lLen - 1);
+          jCtx.fillStyle = '#f2e8df';
+          jCtx.fillRect(lx2, ly2 - lLen + 1, 1, 2);
+        }
+      }
+
+      jCtx.restore();
+
+      // 2) Shadowed clawed hands peeking around the left & right edges of the Kryptblight plaque
+      drawMassiveJesterHand(jCtx, -1, t, laughEnv, cackle);
+      drawMassiveJesterHand(jCtx, +1, t, laughEnv, cackle);
+
+      // 3) Hard pixel-art quantization pass (zero anti-aliasing!)
+      var jImg = jCtx.getImageData(0, 0, JW, JH);
+      var jd = jImg.data;
+      for (var jy = 0; jy < JH; jy++) {
+        var jBayerRow = DEATH_BAYER4[jy & 3];
+        var jRowOff = jy * JW;
+        for (var jx = 0; jx < JW; jx++) {
+          var jOut = (jRowOff + jx) * 4;
+          var ja = jd[jOut + 3];
+          if (ja < 130) {
+            jd[jOut + 3] = 0;
+            continue;
+          }
+          var jb = ((jBayerRow[jx & 3] / 16) - 0.5) * 22;
+          jd[jOut]     = Math.max(0, Math.min(255, Math.round((jd[jOut]     + jb) / 24) * 24));
+          jd[jOut + 1] = Math.max(0, Math.min(255, Math.round((jd[jOut + 1] + jb) / 24) * 24));
+          jd[jOut + 2] = Math.max(0, Math.min(255, Math.round((jd[jOut + 2] + jb) / 24) * 24));
+          jd[jOut + 3] = 255;
+        }
+      }
+      jCtx.putImageData(jImg, 0, 0);
+    }
+
+    function frame(now) {
+      if (app.titleAnim !== animState) return;
+      var t = (now - animState.startTs) / 1000;
+      drawBalatroSwirl(t);
+      drawLaughingJester(t);
+      animState.rafId = requestAnimationFrame(frame);
+    }
+
+    animState.rafId = requestAnimationFrame(frame);
+  }
+
+  // ===================== LOCAL STORAGE SAVE SYSTEM & SAVES MODAL =====================
+  var SAVE_STORAGE_KEY = 'syvyyden_holvi_saves_v1';
+  var MANUAL_SAVE_SLOTS = 3;
+
+  function readSaveStore() {
+    var empty = { autosave: null, slots: [null, null, null] };
+    try {
+      var raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return empty;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return empty;
+      var slots = Array.isArray(parsed.slots) ? parsed.slots.slice(0, MANUAL_SAVE_SLOTS) : [];
+      while (slots.length < MANUAL_SAVE_SLOTS) slots.push(null);
+      return {
+        autosave: parsed.autosave || null,
+        slots: slots
+      };
+    } catch (err) {
+      return empty;
+    }
+  }
+
+  function writeSaveStore(store) {
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(store));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function buildSaveRecord(st) {
+    if (!st || !st.player || st.player.dead) return null;
+    var p = st.player;
+    var d = st.dungeon;
+    return {
+      savedAt: Date.now(),
+      summary: {
+        charTitle: (p.raceName || 'Ihminen') + ' ' + (p.className || 'Soturi'),
+        depth: d ? d.depth : 1,
+        level: p.level || 1,
+        hp: Math.max(0, Math.round(p.hp || 0)),
+        maxHp: Math.max(1, Math.round(p.maxHp || 1)),
+        kills: p.kills || 0,
+        turns: p.turns || 0
+      },
+      state: JSON.parse(JSON.stringify(st))
+    };
+  }
+
+  function autoSaveCurrentRun() {
+    if (!app.state || !app.state.player || app.state.player.dead) return;
+    var rec = buildSaveRecord(app.state);
+    if (!rec) return;
+    var store = readSaveStore();
+    store.autosave = rec;
+    writeSaveStore(store);
+  }
+
+  function clearAutoSave() {
+    var store = readSaveStore();
+    if (store.autosave) {
+      store.autosave = null;
+      writeSaveStore(store);
+    }
+  }
+
+  function saveToManualSlot(slotIdx) {
+    if (!app.state || !app.state.player || app.state.player.dead) return false;
+    var rec = buildSaveRecord(app.state);
+    if (!rec) return false;
+    var store = readSaveStore();
+    store.slots[slotIdx] = rec;
+    store.autosave = rec;
+    return writeSaveStore(store);
+  }
+
+  function deleteSaveRecord(kind, slotIdx) {
+    var store = readSaveStore();
+    if (kind === 'autosave') {
+      store.autosave = null;
+    } else if (slotIdx >= 0 && slotIdx < MANUAL_SAVE_SLOTS) {
+      store.slots[slotIdx] = null;
+    }
+    writeSaveStore(store);
+    refreshTitleContinueButton();
+  }
+
+  function isValidLivingSave(rec) {
+    return !!(rec && rec.state && rec.state.player && !rec.state.player.dead && rec.state.dungeon);
+  }
+
+  function getLatestSaveRecord() {
+    var store = readSaveStore();
+    var best = null;
+    if (isValidLivingSave(store.autosave)) {
+      best = store.autosave;
+    }
+    for (var i = 0; i < store.slots.length; i++) {
+      var s = store.slots[i];
+      if (isValidLivingSave(s)) {
+        if (!best || (s.savedAt || 0) > (best.savedAt || 0)) {
+          best = s;
+        }
+      }
+    }
+    return best;
+  }
+
+  function formatSaveTimestamp(ts) {
+    if (!ts) return '';
+    try {
+      var d = new Date(ts);
+      var dd = String(d.getDate()).padStart(2, '0');
+      var mm = String(d.getMonth() + 1).padStart(2, '0');
+      var hh = String(d.getHours()).padStart(2, '0');
+      var min = String(d.getMinutes()).padStart(2, '0');
+      return dd + '.' + mm + '. ' + hh + ':' + min;
+    } catch (err) {
+      return '';
+    }
+  }
+
+  function refreshTitleContinueButton() {
+    var btn = $('btn-title-continue');
+    var meta = $('title-continue-meta');
+    if (!btn || !meta) return;
+    var latest = getLatestSaveRecord();
+    if (latest && latest.summary) {
+      btn.disabled = false;
+      meta.textContent = latest.summary.charTitle + ' • Kerros ' + latest.summary.depth + ' • HP ' + latest.summary.hp + '/' + latest.summary.maxHp;
+    } else {
+      btn.disabled = true;
+      meta.textContent = 'Ei tallennusta';
+    }
+  }
+
+  function loadSavedRun(rec) {
+    if (!isValidLivingSave(rec)) return;
+    DF.Textures.init();
+    app.state = JSON.parse(JSON.stringify(rec.state));
+    app.invUi.selectedUid = null;
+    app.invUi.activeLootSource = null;
+    app.drag = null;
+
+    var canvas = $('game-canvas');
+    if (!app.raycaster) {
+      app.raycaster = DF.Raycaster.create(canvas);
+    }
+    app.raycaster.snapCamera(app.state.player);
+
+    closeAllModals(true);
+    showScreen('screen-game');
+    if (DF.Combat && DF.Combat.syncDerivedStats) {
+      DF.Combat.syncDerivedStats(app.state);
+    }
+    if (DF.Audio) {
+      DF.Audio.unlock();
+      DF.Audio.play('stairs');
+      DF.Audio.syncGameState(app.state);
+    }
+    refreshHud();
+    fitCanvas();
+
+    if (!app.rafId) {
+      app.lastTs = performance.now();
+      app.rafId = requestAnimationFrame(gameLoop);
+    }
+  }
+
+  function openSavesModal() {
+    if (app.state && app.state.player && app.state.player.dead) return;
+    if (DF.Audio) DF.Audio.play('uiClick');
+    renderSavesModal();
+    openModal('saves');
+  }
+
+  function renderSavesModal() {
+    var listEl = $('saves-list');
+    var subEl = $('saves-subtitle');
+    var toTitleBtn = $('btn-saves-to-title');
+    if (!listEl) return;
+
+    var inGame = !!(app.state && app.state.player && !app.state.player.dead);
+    if (toTitleBtn) {
+      if (inGame) toTitleBtn.classList.remove('hidden');
+      else toTitleBtn.classList.add('hidden');
+    }
+    if (subEl) {
+      subEl.textContent = inGame
+        ? 'Tallenna käynnissä oleva peli paikkaan tai lataa aiempi tallennus'
+        : 'Valitse ladattava tallennus';
+    }
+
+    var store = readSaveStore();
+    listEl.innerHTML = '';
+
+    function appendSlotRow(label, rec, kind, slotIdx) {
+      var valid = isValidLivingSave(rec);
+      var card = document.createElement('div');
+      card.className = 'save-slot-card' + (kind === 'autosave' ? ' is-auto' : '');
+
+      var info = document.createElement('div');
+      info.className = 'save-slot-info';
+
+      var title = document.createElement('div');
+      title.className = 'save-slot-title';
+      title.textContent = label;
+      info.appendChild(title);
+
+      var meta = document.createElement('div');
+      meta.className = 'save-slot-meta';
+      if (valid && rec.summary) {
+        meta.textContent =
+          rec.summary.charTitle +
+          ' • Kerros ' + rec.summary.depth +
+          ' • Taso ' + rec.summary.level +
+          ' • HP ' + rec.summary.hp + '/' + rec.summary.maxHp +
+          ' • ☠ ' + rec.summary.kills;
+      } else {
+        meta.className = 'save-slot-meta muted';
+        meta.textContent = 'Tyhjä paikka';
+      }
+      info.appendChild(meta);
+
+      if (valid && rec.savedAt) {
+        var tm = document.createElement('div');
+        tm.className = 'save-slot-time';
+        tm.textContent = 'Tallennettu ' + formatSaveTimestamp(rec.savedAt);
+        info.appendChild(tm);
+      }
+      card.appendChild(info);
+
+      var acts = document.createElement('div');
+      acts.className = 'save-slot-actions';
+
+      if (inGame && kind === 'slot') {
+        var btnSave = document.createElement('button');
+        btnSave.type = 'button';
+        btnSave.className = 'btn-secondary';
+        btnSave.textContent = valid ? 'Korvaa' : 'Tallenna';
+        btnSave.onclick = function () {
+          if (saveToManualSlot(slotIdx)) {
+            if (DF.Audio) DF.Audio.play('draftPick');
+            DF.Combat.addLog(app.state, 'Peli tallennettu (' + label + ').', 'system');
+            refreshHud();
+            renderSavesModal();
+          }
+        };
+        acts.appendChild(btnSave);
+      }
+
+      if (valid) {
+        var btnLoad = document.createElement('button');
+        btnLoad.type = 'button';
+        btnLoad.className = 'btn-primary';
+        btnLoad.textContent = 'Lataa';
+        btnLoad.onclick = function () {
+          if (DF.Audio) DF.Audio.play('uiClick');
+          loadSavedRun(rec);
+        };
+        acts.appendChild(btnLoad);
+
+        var btnDel = document.createElement('button');
+        btnDel.type = 'button';
+        btnDel.className = 'btn-close';
+        btnDel.textContent = '✕';
+        btnDel.title = 'Poista tallennus';
+        btnDel.onclick = function () {
+          if (DF.Audio) DF.Audio.play('uiClick');
+          deleteSaveRecord(kind, slotIdx);
+          renderSavesModal();
+        };
+        acts.appendChild(btnDel);
+      }
+
+      card.appendChild(acts);
+      listEl.appendChild(card);
+    }
+
+    appendSlotRow('Automaattinen tallennus', store.autosave, 'autosave', -1);
+    for (var s = 0; s < MANUAL_SAVE_SLOTS; s++) {
+      appendSlotRow('Tallennuspaikka ' + (s + 1), store.slots[s], 'slot', s);
+    }
   }
 
   // ===================== EVENT BINDING =====================
   function bindEvents() {
+    var btnTitlePlay = $('btn-title-play');
+    if (btnTitlePlay) {
+      btnTitlePlay.onclick = function () {
+        if (DF.Audio) DF.Audio.play('uiClick');
+        showScreen('screen-create');
+        renderCharacterCreation();
+      };
+    }
+    var btnTitleContinue = $('btn-title-continue');
+    if (btnTitleContinue) {
+      btnTitleContinue.onclick = function () {
+        var latest = getLatestSaveRecord();
+        if (!latest) return;
+        if (DF.Audio) DF.Audio.play('uiClick');
+        loadSavedRun(latest);
+      };
+    }
+    var btnTitleSaves = $('btn-title-saves');
+    if (btnTitleSaves) {
+      btnTitleSaves.onclick = function () {
+        openSavesModal();
+      };
+    }
+    var btnBackTitle = $('btn-back-title');
+    if (btnBackTitle) {
+      btnBackTitle.onclick = function () {
+        if (DF.Audio) DF.Audio.play('uiClick');
+        showScreen('screen-title');
+      };
+    }
+
+    var btnOpenSaves = $('btn-open-saves');
+    if (btnOpenSaves) {
+      btnOpenSaves.onclick = openSavesModal;
+    }
+    var btnSavesClose = $('btn-saves-close');
+    if (btnSavesClose) {
+      btnSavesClose.onclick = function () { closeAllModals(); };
+    }
+    var btnSavesToTitle = $('btn-saves-to-title');
+    if (btnSavesToTitle) {
+      btnSavesToTitle.onclick = function () {
+        if (app.state && !app.state.player.dead) autoSaveCurrentRun();
+        if (DF.Audio) {
+          DF.Audio.play('uiClick');
+          DF.Audio.setMusicMode('title');
+        }
+        closeAllModals(true);
+        app.state = null;
+        showScreen('screen-title');
+      };
+    }
+
     $('btn-start-game').onclick = startNewRun;
     $('btn-open-inv').onclick = function () { openInventoryModal(); };
     $('btn-open-talents').onclick = openTalentsModal;
     $('btn-racial').onclick = triggerRacialSkill;
     $('btn-end-turn').onclick = doEndTurn;
     $('btn-draft-skip').onclick = function () {
+      if (DF.Audio) DF.Audio.play('uiClick');
       if (app.state) DF.Combat.skipDraft(app.state);
       closeAllModals();
     };
@@ -1679,6 +3802,10 @@ window.DF = window.DF || {};
     // Talents & Death modal buttons
     $('btn-talents-close').onclick = function () { closeAllModals(); };
     $('btn-restart').onclick = function () {
+      if (DF.Audio) {
+        DF.Audio.play('uiClick');
+        DF.Audio.setMusicMode('title');
+      }
       closeAllModals(true);
       app.state = null;
       showScreen('screen-create');
@@ -1687,8 +3814,26 @@ window.DF = window.DF || {};
 
     // Keyboard controls
     window.addEventListener('keydown', function (e) {
-      if (!app.state) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       var k = e.key.toLowerCase();
+
+      // Title screen & pre-game modal shortcuts
+      if (!app.state) {
+        if (k === 'escape' && app.activeModal) {
+          e.preventDefault();
+          closeAllModals(true);
+          return;
+        }
+        if (app.activeModal) return;
+        var titleScr = $('screen-title');
+        if (titleScr && titleScr.classList.contains('active') && k === 'enter') {
+          e.preventDefault();
+          if (DF.Audio) DF.Audio.play('uiClick');
+          showScreen('screen-create');
+          renderCharacterCreation();
+        }
+        return;
+      }
 
       if (k === 'escape') {
         if (app.drag && app.drag.active) {
@@ -1752,12 +3897,28 @@ window.DF = window.DF || {};
     });
   }
 
+  // Expose clean hooks for DevMode / debugging tools
+  DF.Main = {
+    getState: function () { return app.state; },
+    refreshHud: refreshHud,
+    snapCamera: function () {
+      if (app.raycaster && app.state) app.raycaster.snapCamera(app.state.player);
+    },
+    openDraftModal: openDraftModal,
+    renderInventoryIfOpen: function () {
+      if (app.activeModal === 'inventory') renderInventoryModal();
+      if (app.activeModal === 'talents') renderTalentsModal();
+    }
+  };
+
   // Boot
   window.addEventListener('resize', fitCanvas);
   window.addEventListener('DOMContentLoaded', function () {
     DF.Textures.init();
     bindEvents();
     renderCharacterCreation();
+    refreshTitleContinueButton();
+    startTitleScreenAnimation();
   });
 
 })(window.DF);

@@ -220,6 +220,37 @@ window.DF = window.DF || {};
       if (items.length === 0) {
         items.push(DF.Inventory.createItem(pick(['short_bow', 'mana_potion', 'waterskin'])));
       }
+    } else if (source === 'spider') {
+      if (Math.random() < 0.78) {
+        items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion', 'waterskin', 'dried_meat', 'whetstone'])));
+      }
+      if (Math.random() < 0.40) {
+        items.push(DF.Inventory.createItem(pick(['rusty_dagger', 'short_bow', 'oak_staff', 'leather_belt', 'torch'])));
+      }
+      if (Math.random() < 0.28) {
+        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
+      }
+      if (items.length === 0) {
+        items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion', 'waterskin'])));
+      }
+    } else if (source === 'mini_spider') {
+      if (Math.random() < 0.25) {
+        items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion'])));
+      }
+    } else if (source === 'ghost') {
+      // Magical / arcane drops — prime source of staffs, robes, mana potions & relics!
+      if (Math.random() < 0.80) {
+        items.push(DF.Inventory.createItem(pick(['mana_potion', 'mana_potion', 'health_potion', 'whetstone'])));
+      }
+      if (Math.random() < 0.55) {
+        items.push(DF.Inventory.createItem(pick(['oak_staff', 'oak_staff', 'mage_robe', 'rusty_dagger', 'short_bow'])));
+      }
+      if (Math.random() < 0.36) {
+        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
+      }
+      if (items.length === 0) {
+        items.push(DF.Inventory.createItem(pick(['oak_staff', 'mana_potion'])));
+      }
     } else {
       // 'orc' drop
       if (Math.random() < 0.78) {
@@ -336,6 +367,64 @@ window.DF = window.DF || {};
       }
     }
     return bestDir;
+  }
+
+  var nextDynamicEnemyId = 1;
+
+  function createEnemy(templateId, depth, x, y, idSuffix) {
+    depth = Math.max(1, depth || 1);
+    var tpl = (DF.MONSTERS && DF.MONSTERS[templateId]) || DF.MONSTERS.orc;
+    var hpJitter = tpl.isSummon ? randInt(-1, 2) : randInt(-3, 4);
+    var maxHp = Math.max(tpl.isSummon ? 8 : 18, tpl.baseHp + (depth - 1) * tpl.hpPerFloor + hpJitter);
+    var dmgMin = tpl.baseDmgMin + (depth - 1) * tpl.dmgPerFloor;
+    var dmgMax = tpl.baseDmgMax + (depth - 1) * tpl.dmgPerFloor;
+    var armor = tpl.baseArmor + (depth - 1) * tpl.armorPerFloor;
+    var xp = tpl.xp + (depth - 1) * (tpl.isSummon ? 3 : 12);
+    var name = tpl.name;
+    if (tpl.id === 'orc' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
+      name = 'Syväörkki';
+    } else if (tpl.id === 'skeleton' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
+      name = 'Kalmaluuranko';
+    } else if (tpl.id === 'spider' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
+      name = 'Myrkkyhämähäkki';
+    } else if (tpl.id === 'ghost' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
+      name = 'Kalmahaamu';
+    }
+
+    return {
+      id: tpl.id + '_' + depth + '_' + (idSuffix != null ? idSuffix : ('dyn_' + (nextDynamicEnemyId++))),
+      templateId: tpl.id,
+      name: name,
+      x: x,
+      y: y,
+      hp: maxHp,
+      maxHp: maxHp,
+      dmgMin: dmgMin,
+      dmgMax: dmgMax,
+      armor: armor,
+      attackRange: tpl.attackRange || 1,
+      xp: xp,
+      poisonTurns: tpl.poisonTurns || 0,
+      poisonDmg: tpl.poisonDmg || 0,
+      spawnInterval: tpl.spawnInterval || 0,
+      spawnTemplateId: tpl.spawnTemplateId || null,
+      spawnCounter: 0,
+      invisibleBeyond: tpl.invisibleBeyond || 0,
+      physicalResist: tpl.physicalResist || 0,
+      manaDrain: tpl.manaDrain || 0,
+      isSummon: !!tpl.isSummon,
+      block: 0,
+      wounds: {
+        stunned: 0,
+        bleeding: 0,
+        crippled_arms: 0,
+        crippled_legs: 0
+      },
+      moveToggle: false,
+      alerted: false,
+      hurtTimer: 0,
+      attackTimer: 0
+    };
   }
 
   function generate(depth) {
@@ -537,9 +626,9 @@ window.DF = window.DF || {};
       }
     }
 
-    // Spawn 3-8 Orcs scaled by depth & floor size, at least 3 tiles away from startPos
-    var enemyCount = 3 + Math.floor((depth - 1) * 0.85) + Math.floor((area - 169) / 145) + randInt(0, 1);
-    enemyCount = Math.max(3, Math.min(8, enemyCount));
+    // Spawn 4-8 enemies scaled by depth & floor size, at least 3 tiles away from startPos
+    var enemyCount = 4 + Math.floor((depth - 1) * 0.85) + Math.floor((area - 169) / 145) + randInt(0, 1);
+    enemyCount = Math.max(4, Math.min(8, enemyCount));
 
     var enemyCandidates = [];
     for (var te = 0; te < reachableTiles.length; te++) {
@@ -551,53 +640,23 @@ window.DF = window.DF || {};
     }
     shuffle(enemyCandidates);
 
-    var orcTpl = DF.MONSTERS.orc;
-    var skelTpl = DF.MONSTERS.skeleton;
     var enemies = [];
     for (var en = 0; en < enemyCandidates.length && enemies.length < enemyCount; en++) {
       var pos = enemyCandidates[en];
       occupied[pos.x + ',' + pos.y] = true;
 
-      // Guarantee at least 1 Skeleton Archer per floor; otherwise ~45% Skeleton, ~55% Orc
-      var isSkeleton = (enemies.length === 1) || (enemies.length > 1 && Math.random() < 0.45);
-      var tpl = isSkeleton && skelTpl ? skelTpl : orcTpl;
-
-      var maxHp = Math.max(18, tpl.baseHp + (depth - 1) * tpl.hpPerFloor + randInt(-3, 4));
-      var dmgMin = tpl.baseDmgMin + (depth - 1) * tpl.dmgPerFloor;
-      var dmgMax = tpl.baseDmgMax + (depth - 1) * tpl.dmgPerFloor;
-      var armor = tpl.baseArmor + (depth - 1) * tpl.armorPerFloor;
-      var xp = tpl.xp + (depth - 1) * 12;
-      var name = tpl.name;
-      if (!isSkeleton && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
-        name = 'Syväörkki';
-      } else if (isSkeleton && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
-        name = 'Kalmaluuranko';
+      // Guarantee variety: at least 1 Orc, 1 Skeleton, 1 Spider, and 1 Ghost on every floor!
+      var pickTplId;
+      if (enemies.length === 0) pickTplId = 'orc';
+      else if (enemies.length === 1) pickTplId = 'skeleton';
+      else if (enemies.length === 2) pickTplId = 'spider';
+      else if (enemies.length === 3) pickTplId = 'ghost';
+      else {
+        var rType = Math.random();
+        pickTplId = rType < 0.27 ? 'orc' : (rType < 0.52 ? 'skeleton' : (rType < 0.76 ? 'spider' : 'ghost'));
       }
 
-      enemies.push({
-        id: tpl.id + '_' + depth + '_' + (enemies.length + 1),
-        templateId: tpl.id,
-        name: name,
-        x: pos.x,
-        y: pos.y,
-        hp: maxHp,
-        maxHp: maxHp,
-        dmgMin: dmgMin,
-        dmgMax: dmgMax,
-        armor: armor,
-        attackRange: tpl.attackRange || 1,
-        xp: xp,
-        wounds: {
-          stunned: 0,
-          bleeding: 0,
-          crippled_arms: 0,
-          crippled_legs: 0
-        },
-        moveToggle: false,
-        alerted: false,
-        hurtTimer: 0,
-        attackTimer: 0
-      });
+      enemies.push(createEnemy(pickTplId, depth, pos.x, pos.y, enemies.length + 1));
     }
 
     // Spawn random atmospheric wall torches mounted on dungeon walls
@@ -670,6 +729,7 @@ window.DF = window.DF || {};
 
   DF.Dungeon = {
     generate: generate,
+    createEnemy: createEnemy,
     inBounds: inBounds,
     isWalkable: isWalkable,
     getEnemyAt: getEnemyAt,

@@ -210,12 +210,38 @@ window.DF = window.DF || {};
     c.width = w;
     c.height = h;
     var vctx = c.getContext('2d');
-    var grad = vctx.createRadialGradient(w * 0.5, h * 0.48, h * 0.22, w * 0.5, h * 0.5, w * 0.62);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.62, 'rgba(0,0,0,0.38)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.88)');
-    vctx.fillStyle = grad;
-    vctx.fillRect(0, 0, w, h);
+    var img = vctx.createImageData(w, h);
+    var d = img.data;
+    var bayer4 = [
+      [ 0,  8,  2, 10],
+      [12,  4, 14,  6],
+      [ 3, 11,  1,  9],
+      [15,  7, 13,  5]
+    ];
+    for (var y = 0; y < h; y++) {
+      var ny = (y - h * 0.48) / (h * 0.56);
+      var brow = bayer4[y & 3];
+      for (var x = 0; x < w; x++) {
+        var nx = (x - w * 0.5) / (w * 0.56);
+        var dist = Math.hypot(nx, ny);
+        var t = Math.max(0, Math.min(1, (dist - 0.52) / 0.72));
+        var b = (brow[x & 3] + 0.5) / 16;
+        var a = 0;
+        if (t > 0.04) {
+          // Stepped Bayer-dithered dark vignette (pure crisp pixels!)
+          var level = Math.floor(t * 4 + (b - 0.5));
+          if (level >= 3) a = 225;
+          else if (level === 2) a = 155;
+          else if (level === 1) a = 80;
+        }
+        var idx = (y * w + x) * 4;
+        d[idx] = 0;
+        d[idx + 1] = 0;
+        d[idx + 2] = 0;
+        d[idx + 3] = a;
+      }
+    }
+    vctx.putImageData(img, 0, 0);
     return c;
   }
 
@@ -369,16 +395,16 @@ window.DF = window.DF || {};
       var flick = Math.sin(time * 18.5) * 2.2 + Math.cos(time * 29.1) * 1.4;
       var stretch = 1.0 + Math.sin(time * 14.3) * 0.16;
 
-      // Soft warm glow halo
+      // Stepped pixel-art warm glow halo (zero smooth gradient!)
       ctx.save();
-      var grad = ctx.createRadialGradient(cx, cy - 6 * s, 2 * s, cx, cy - 4 * s, 38 * s);
-      grad.addColorStop(0, 'rgba(255, 200, 90, 0.45)');
-      grad.addColorStop(0.45, 'rgba(255, 110, 20, 0.22)');
-      grad.addColorStop(1, 'rgba(255, 60, 0, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy - 4 * s, 38 * s, 0, Math.PI * 2);
-      ctx.fill();
+      var hx = Math.round(cx);
+      var hy = Math.round(cy - 6 * s);
+      ctx.fillStyle = 'rgba(255, 95, 16, 0.14)';
+      ctx.fillRect(Math.round(hx - 28 * s), Math.round(hy - 26 * s), Math.round(56 * s), Math.round(52 * s));
+      ctx.fillStyle = 'rgba(255, 135, 32, 0.20)';
+      ctx.fillRect(Math.round(hx - 18 * s), Math.round(hy - 18 * s), Math.round(36 * s), Math.round(34 * s));
+      ctx.fillStyle = 'rgba(255, 200, 88, 0.28)';
+      ctx.fillRect(Math.round(hx - 10 * s), Math.round(hy - 10 * s), Math.round(20 * s), Math.round(18 * s));
 
       // Pixel-stepped outer crimson-orange flame tongue
       ctx.fillStyle = '#e03e0d';
@@ -415,13 +441,12 @@ window.DF = window.DF || {};
       var g = isFire ? 130 : 210;
       var b = isFire ? 40 : 255;
       var pulse = 0.55 + 0.35 * Math.sin(time * 6.2);
-      var grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 24);
-      grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',' + (0.45 * pulse).toFixed(2) + ')');
-      grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-      ctx.fill();
+      var ax = Math.round(cx);
+      var ay = Math.round(cy);
+      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.16 * pulse).toFixed(2) + ')';
+      ctx.fillRect(ax - 16, ay - 16, 32, 32);
+      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.30 * pulse).toFixed(2) + ')';
+      ctx.fillRect(ax - 9, ay - 9, 18, 18);
 
       for (var i = 0; i < 5; i++) {
         var ang = time * 3.4 + i * 1.256;
@@ -541,7 +566,7 @@ window.DF = window.DF || {};
       }
 
       if (label) {
-        ctx.font = 'bold 9px monospace';
+        ctx.font = '9px "MedievalSharp", monospace';
         var tw = Math.ceil(ctx.measureText(label).width);
         var lx = clamp(Math.floor(x + w * 0.5 - tw * 0.5 - 3), 2, width - tw - 10);
         var ly = y > 15 ? y - 14 : y + h + 3;
@@ -589,7 +614,7 @@ window.DF = window.DF || {};
       // Telegraphed Slay-the-Spire Intent badge directly above HP bar!
       if (enemy.intent && enemy.intent.label && info.dist <= 6.2) {
         var intentTxt = enemy.intent.label + (enemy.block > 0 ? (' [🛡' + enemy.block + ']') : '');
-        ctx.font = 'bold 9px monospace';
+        ctx.font = '9px "MedievalSharp", monospace';
         var itw = Math.ceil(ctx.measureText(intentTxt).width);
         var ix = clamp(Math.round(info.centerX - itw * 0.5 - 3), 2, width - itw - 8);
         var iy = Math.max(2, by - 13);
@@ -1007,13 +1032,28 @@ window.DF = window.DF || {};
           ePos.y += (ety - ePos.y) * eLerp;
         }
 
-        var baseKey = en.templateId === 'skeleton' ? 'skeleton' : 'orc';
+        // Invisible enemies (e.g. Ghost) only materialize when within invisibleBeyond tiles!
+        if (en.invisibleBeyond > 0 && DF.Dungeon && DF.Dungeon.tileDist) {
+          var gDist = DF.Dungeon.tileDist(state.player.x, state.player.y, en.x, en.y);
+          if (gDist > en.invisibleBeyond) continue;
+        }
+
+        var baseKey = en.templateId === 'skeleton' ? 'skeleton'
+          : (en.templateId === 'spider' ? 'spider'
+            : (en.templateId === 'mini_spider' ? 'mini_spider'
+              : (en.templateId === 'ghost' ? 'ghost' : 'orc')));
         var spriteKey = baseKey;
         if (en.hurtTimer && en.hurtTimer > 0) spriteKey = baseKey + '_hurt';
         else if (en.attackTimer && en.attackTimer > 0) spriteKey = baseKey + '_attack';
 
-        // Subtle idle menace bob
-        var enBob = Math.sin(rc.time * 3.4 + ei * 1.7) * 0.015;
+        // Subtle idle menace bob (floating hover for ghost, faster skitter bob for spiders)
+        var isGhost = baseKey === 'ghost';
+        var bobSpeed = isGhost ? 2.4 : ((baseKey === 'spider' || baseKey === 'mini_spider') ? 5.6 : 3.4);
+        var bobAmp = isGhost ? 0.042 : 0.015;
+        var enBob = Math.sin(rc.time * bobSpeed + ei * 1.7) * bobAmp;
+        var eScaleW = baseKey === 'skeleton' ? 0.80 : (baseKey === 'spider' ? 0.92 : (baseKey === 'mini_spider' ? 0.48 : (isGhost ? 0.84 : 0.78)));
+        var eScaleH = baseKey === 'skeleton' ? 0.96 : (baseKey === 'spider' ? 0.78 : (baseKey === 'mini_spider' ? 0.44 : (isGhost ? 0.96 : 0.94)));
+        var eVMove  = baseKey === 'spider' ? 0.14 : (baseKey === 'mini_spider' ? 0.30 : (isGhost ? -0.02 : 0.04));
         spriteList.push({
           type: 'enemy',
           id: en.id !== undefined ? en.id : eKey,
@@ -1021,10 +1061,11 @@ window.DF = window.DF || {};
           x: ePos.x,
           y: ePos.y,
           sprite: DF.Textures.sprites[spriteKey] || DF.Textures.sprites.orc,
-          scaleW: baseKey === 'skeleton' ? 0.80 : 0.78,
-          scaleH: baseKey === 'skeleton' ? 0.96 : 0.94,
-          vMove: 0.04 + enBob,
-          isHurt: spriteKey === baseKey + '_hurt'
+          scaleW: eScaleW,
+          scaleH: eScaleH,
+          vMove: eVMove + enBob,
+          isHurt: spriteKey === baseKey + '_hurt',
+          isGhost: isGhost
         });
       }
 
@@ -1196,15 +1237,19 @@ window.DF = window.DF || {};
             var pg = spData[pOff + 1];
             var pb = spData[pOff + 2];
 
-            // Keep glowing eyes, wall torch flames & bright rune glints self-luminous in darkness!
+            // Keep glowing eyes (orc/skeleton red-gold, spider toxic-green, ghost ethereal glow), wall torch flames & bright rune glints self-luminous in darkness!
             var isGlowPixel =
               (sp.type === 'wall_torch' && sty < spTexH * 0.44 && pr > 170) ||
               (sp.type === 'enemy' && pr > 205 && pg < 235 && pb < 105 && sty < spTexH * 0.28) ||
+              (sp.type === 'enemy' && pg > 195 && pr < 165 && pb < 110 && sty > spTexH * 0.48) ||
+              (sp.isGhost && pb > 155) ||
               (sp.type === 'stairs' && pb > 200 && sty < spTexH * 0.22);
 
             var outR, outG, outB;
             if (isGlowPixel) {
-              var glowBoost = sp.type === 'wall_torch' ? Math.max(0.55, 1.15 - transformY * 0.06) : Math.max(spShade, 0.58);
+              var glowBoost = sp.type === 'wall_torch'
+                ? Math.max(0.55, 1.15 - transformY * 0.06)
+                : (sp.isGhost ? Math.max(spShade, 0.68) : Math.max(spShade, 0.58));
               outR = pr * glowBoost;
               outG = pg * glowBoost;
               outB = pb * glowBoost;
@@ -1214,14 +1259,19 @@ window.DF = window.DF || {};
               outB = pb * sbMult;
             }
 
+            // Ghostly shimmering translucency pulse!
+            var effAlpha = sp.isGhost
+              ? Math.round(alpha * (0.72 + 0.14 * Math.sin(rc.time * 4.2 + sy * 0.08)))
+              : alpha;
+
             var dstOff = (sy * width + stripe) * 4;
-            if (alpha >= 230) {
+            if (effAlpha >= 230) {
               frameData[dstOff] = outR > 255 ? 255 : outR;
               frameData[dstOff + 1] = outG > 255 ? 255 : outG;
               frameData[dstOff + 2] = outB > 255 ? 255 : outB;
               frameData[dstOff + 3] = 255;
             } else {
-              var aN = alpha / 255;
+              var aN = effAlpha / 255;
               var invA = 1 - aN;
               frameData[dstOff] = clamp(outR * aN + frameData[dstOff] * invA, 0, 255);
               frameData[dstOff + 1] = clamp(outG * aN + frameData[dstOff + 1] * invA, 0, 255);

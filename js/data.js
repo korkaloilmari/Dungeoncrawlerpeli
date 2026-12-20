@@ -23,11 +23,18 @@ window.DF = window.DF || {};
     ihminen: {
       id: 'ihminen',
       name: 'Ihminen',
-      desc: 'Mukautuva ja sitkeä seikkailija. Aloittaa ylimääräisellä taitopisteellä ja palauttaa staminaa taistelussa.',
+      desc: 'Mukautuva ja sitkeä seikkailija. Tuo mukanaan 5 taktista ihmiskorttia heti alussa.',
       stats: { maxHp: 100, maxMana: 15, maxStamina: 100, str: 10, dex: 10, int: 10, armor: 0 },
       hungerRate: 1.0,
       thirstRate: 1.0,
       bonusTalentPoints: 1,
+      starterCards: [
+        'sinnikkyys',
+        'taktinen_veto',
+        'taisteluhuuto',
+        'epaatoivoinen_isku',
+        'kenttapaikkaus'
+      ],
       racialSkill: {
         id: 'racial_grit',
         name: 'Sinnikkyys',
@@ -167,8 +174,8 @@ window.DF = window.DF || {};
       talents: ['power_strike', 'shield_wall', 'anatomist'],
       startingRanks: { power_strike: 1, shield_wall: 1, anatomist: 0 },
       starterDeck: [
-        'viilto', 'viilto', 'viilto',
-        'torjuminen', 'torjuminen', 'torjuminen'
+        'viilto', 'viilto', 'viilto', 'viilto', 'viilto',
+        'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen'
       ],
       startingGear: {
         rightHand: 'iron_sword',
@@ -187,8 +194,8 @@ window.DF = window.DF || {};
       talents: ['fireball', 'frost_shard', 'arcane_mend'],
       startingRanks: { fireball: 1, frost_shard: 1, arcane_mend: 1 },
       starterDeck: [
-        'viilto', 'viilto', 'viilto',
-        'torjuminen', 'torjuminen', 'torjuminen'
+        'viilto', 'viilto', 'viilto', 'viilto', 'viilto',
+        'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen'
       ],
       startingGear: {
         rightHand: 'rusty_dagger',
@@ -362,11 +369,11 @@ window.DF = window.DF || {};
       category: 'weapon',
       weaponCategory: 'staff',
       w: 1, h: 4,
-      hands: 2,
+      hands: 1,
       multipliers: { dmgMult: 1.25, spellDmgMult: 1.25 },
       maxDurability: 50,
       icon: 'staff',
-      desc: 'Kategoria: Sauva (2H). Vahvistaa Sauva- ja loitsukorttien vahinkoa ×1.25!'
+      desc: 'Kategoria: Sauva. Vahvistaa Sauva- ja loitsukorttien vahinkoa ×1.25!'
     },
 
     // --- JOUSI (BOW CATEGORY) ---
@@ -376,11 +383,11 @@ window.DF = window.DF || {};
       category: 'weapon',
       weaponCategory: 'bow',
       w: 2, h: 3,
-      hands: 2,
+      hands: 1,
       multipliers: { dmgMult: 1.0 },
       maxDurability: 55,
       icon: 'bow',
-      desc: 'Kategoria: Jousi (2H). Avaa Jousi-kortit (vahinko ×1.0).'
+      desc: 'Kategoria: Jousi. Avaa Jousi-kortit (vahinko ×1.0).'
     },
     long_bow: {
       id: 'long_bow',
@@ -388,11 +395,11 @@ window.DF = window.DF || {};
       category: 'weapon',
       weaponCategory: 'bow',
       w: 1, h: 4,
-      hands: 2,
+      hands: 1,
       multipliers: { dmgMult: 1.3 },
       maxDurability: 60,
       icon: 'bow_long',
-      desc: 'Kategoria: Jousi (2H). Raskas pitkäjousi: Jousi-korttien vahinko ×1.3!'
+      desc: 'Kategoria: Jousi. Raskas pitkäjousi: Jousi-korttien vahinko ×1.3!'
     },
 
     // --- LIGHT ---
@@ -632,8 +639,9 @@ window.DF = window.DF || {};
     }
   };
 
-  // User-designed Cards
+  // 20 Cards: 4 per weapon category (Miekka, Kilpi, Sauva, Jousi) + 4 Yleinen
   DF.CARDS = {
+    // --- MIEKKA (SWORD) ---
     viilto: {
       id: 'viilto',
       name: 'Viilto',
@@ -646,6 +654,58 @@ window.DF = window.DF || {};
       usesWeapon: false,
       desc: '{dmg} vahinkoa.'
     },
+    pisto: {
+      id: 'pisto',
+      name: 'Pisto',
+      type: 'attack',
+      manaCost: 4,
+      range: 1,
+      requires: 'sword',
+      dmg: 7,
+      upDmg: 3,
+      pierceArmor: true,
+      inflict: { bleeding: 3 },
+      desc: '{dmg} vahinkoa. Läpäisee panssarin. Verenvuoto (3 v).'
+    },
+    kaksoisviilto: {
+      id: 'kaksoisviilto',
+      name: 'Kaksoisviilto',
+      type: 'attack',
+      manaCost: 7,
+      range: 1,
+      requires: 'sword',
+      dmg: 6,
+      upDmg: 2,
+      hits: 2,
+      desc: 'Lyö 2× {dmg} vahinkoa.'
+    },
+    teloitus: {
+      id: 'teloitus',
+      name: 'Teloitus',
+      type: 'attack',
+      manaCost: 8,
+      range: 1,
+      requires: 'sword',
+      dmg: 11,
+      upDmg: 4,
+      bleedBonus: 10,
+      desc: '{dmg} vahinkoa (+10 jos kohde vuotaa verta).'
+    },
+    armoton_isku: {
+      id: 'armoton_isku',
+      name: 'Armoton Isku',
+      type: 'attack',
+      manaCost: 5,
+      range: 1,
+      requires: 'sword',
+      dmg: 7,
+      upDmg: 3,
+      debuffBonus: 6,
+      debuffDraw: 1,
+      desc: '{dmg} vahinkoa. Jos kohteella on haava: +6 vahinkoa ja nosta 1 kortti.'
+    },
+
+    // --- KILPI (SHIELD) ---
     torjuminen: {
       id: 'torjuminen',
       name: 'Torjuminen',
@@ -658,6 +718,57 @@ window.DF = window.DF || {};
       usesShield: false,
       desc: '+{block} torjuntaa.'
     },
+    kilpi_isku: {
+      id: 'kilpi_isku',
+      name: 'Kilpi-isku',
+      type: 'attack',
+      manaCost: 6,
+      range: 1,
+      requires: 'shield',
+      dmg: 6,
+      upDmg: 3,
+      inflict: { stunned: 1 },
+      desc: '{dmg} vahinkoa. Tainnuttaa (1 v).'
+    },
+    rautamuuri: {
+      id: 'rautamuuri',
+      name: 'Rautamuuri',
+      type: 'defense',
+      manaCost: 7,
+      range: 0,
+      requires: 'shield',
+      block: 9,
+      upBlock: 4,
+      thorns: 6,
+      desc: '+{block} torjuntaa. Vastaisku 6.'
+    },
+    kilpipuskuri: {
+      id: 'kilpipuskuri',
+      name: 'Kilpipuskuri',
+      type: 'defense',
+      manaCost: 5,
+      range: 1,
+      requires: 'shield',
+      block: 6,
+      upBlock: 3,
+      dmg: 5,
+      upDmg: 2,
+      inflict: { crippled_arms: 2 },
+      desc: '+{block} torjuntaa, {dmg} vahinkoa. Heikentää käsiä (2 v).'
+    },
+    kilpisyoksy: {
+      id: 'kilpisyoksy',
+      name: 'Kilpisyöksy',
+      type: 'attack',
+      manaCost: 4,
+      range: 1,
+      requires: 'shield',
+      dmgFromBlock: true,
+      upDmg: 4,
+      desc: 'Tekee nykyisen Torjuntasi verran vahinkoa ({dmg}).'
+    },
+
+    // --- SAUVA (STAFF) ---
     tulipallo: {
       id: 'tulipallo',
       name: 'Tulipallo',
@@ -666,9 +777,130 @@ window.DF = window.DF || {};
       range: 2,
       requires: 'staff',
       dmg: 10,
+      upDmg: 4,
       damageType: 'fire',
-      desc: '{dmg} tulivahinkoa.'
+      inflict: { bleeding: 2 },
+      desc: '{dmg} tulivahinkoa. Sytyttää palamaan (2 v).'
     },
+    jaapiikki: {
+      id: 'jaapiikki',
+      name: 'Jääpiikki',
+      type: 'spell',
+      manaCost: 6,
+      range: 3,
+      requires: 'staff',
+      dmg: 8,
+      upDmg: 3,
+      damageType: 'frost',
+      inflict: { crippled_legs: 2 },
+      desc: '{dmg} jäävahinkoa. Rampauttaa jalat (2 v).'
+    },
+    valon_kosketus: {
+      id: 'valon_kosketus',
+      name: 'Valon Kosketus',
+      type: 'spell',
+      manaCost: 5,
+      range: 0,
+      requires: 'staff',
+      heal: 10,
+      upHeal: 5,
+      lightTurns: 5,
+      desc: 'Parantaa +{heal} HP. Taikavalo (5 v).'
+    },
+    sielun_virta: {
+      id: 'sielun_virta',
+      name: 'Sielun Virta',
+      type: 'skill',
+      manaCost: 3,
+      range: 0,
+      requires: 'staff',
+      gainMana: 7,
+      spellBoost: true,
+      desc: '+{gainMana} Manaa. Seuraava loitsu +50% vahinkoa.'
+    },
+    taikakilpi: {
+      id: 'taikakilpi',
+      name: 'Taikakilpi',
+      type: 'defense',
+      manaCost: 5,
+      range: 0,
+      requires: 'staff',
+      block: 10,
+      desc: '+{block} torjuntaa.'
+    },
+    taikavasama: {
+      id: 'taikavasama',
+      name: 'Taikavasama',
+      type: 'spell',
+      manaCost: 4,
+      range: 3,
+      requires: 'staff',
+      dmg: 8,
+      damageType: 'arcane',
+      desc: '{dmg} taikavahinkoa.'
+    },
+
+    // --- JOUSI (BOW) ---
+    nuoli: {
+      id: 'nuoli',
+      name: 'Nuoli',
+      type: 'attack',
+      manaCost: 3,
+      range: 3,
+      requires: 'bow',
+      dmg: 7,
+      desc: '{dmg} vahinkoa.'
+    },
+    tarkkalaukaus: {
+      id: 'tarkkalaukaus',
+      name: 'Tarkkalaukaus',
+      type: 'attack',
+      manaCost: 5,
+      range: 3,
+      requires: 'bow',
+      dmg: 10,
+      upDmg: 4,
+      pierceArmor: true,
+      desc: '{dmg} vahinkoa. Läpäisee panssarin.'
+    },
+    polvilaukaus: {
+      id: 'polvilaukaus',
+      name: 'Polvilaukaus',
+      type: 'attack',
+      manaCost: 6,
+      range: 3,
+      requires: 'bow',
+      dmg: 8,
+      upDmg: 3,
+      inflict: { crippled_legs: 2 },
+      desc: '{dmg} vahinkoa. Rampauttaa jalat (2 v).'
+    },
+    pikasarja: {
+      id: 'pikasarja',
+      name: 'Pikasarja',
+      type: 'attack',
+      manaCost: 8,
+      range: 2,
+      requires: 'bow',
+      dmg: 4,
+      upDmg: 2,
+      hits: 3,
+      desc: 'Ampuu 3× {dmg} vahinkoa.'
+    },
+    vetaytymislaukaus: {
+      id: 'vetaytymislaukaus',
+      name: 'Vetäytymislaukaus',
+      type: 'attack',
+      manaCost: 6,
+      range: 2,
+      requires: 'bow',
+      dmg: 7,
+      upDmg: 3,
+      stepBack: 1,
+      desc: '{dmg} vahinkoa. Hyppäät 1 ruudun taaksepäin.'
+    },
+
+    // --- YLEINEN (GENERAL) ---
     tyonto: {
       id: 'tyonto',
       name: 'Työntö',
@@ -678,14 +910,128 @@ window.DF = window.DF || {};
       requires: null,
       pushToDist: 2,
       desc: 'Työntää vihollisen 2 ruudun päähän.'
+    },
+    syoksy: {
+      id: 'syoksy',
+      name: 'Syöksy',
+      type: 'attack',
+      manaCost: 5,
+      range: 2,
+      requires: null,
+      dmg: 6,
+      upDmg: 3,
+      dashToEnemy: true,
+      desc: 'Hyppää 1 ruudun kohti vihollista ja tekee {dmg} vahinkoa.'
+    },
+    veriuhri: {
+      id: 'veriuhri',
+      name: 'Veriuhri',
+      type: 'skill',
+      manaCost: 0,
+      range: 0,
+      requires: null,
+      selfDmg: 6,
+      gainMana: 8,
+      upMana: 2,
+      desc: 'Menetät 6 HP, saat +{gainMana} Manaa.'
+    },
+    hiekan_heitto: {
+      id: 'hiekan_heitto',
+      name: 'Hiekan Heitto',
+      type: 'skill',
+      manaCost: 3,
+      range: 1,
+      requires: null,
+      block: 4,
+      upBlock: 2,
+      inflict: { crippled_arms: 2 },
+      desc: '+{block} torjuntaa. Heikentää vihollisen käsiä (2 v).'
+    },
+    keskittyminen: {
+      id: 'keskittyminen',
+      name: 'Keskittyminen',
+      type: 'skill',
+      manaCost: 3,
+      range: 0,
+      requires: null,
+      draw: 2,
+      upDraw: 1,
+      desc: 'Nosta {draw} korttia.'
+    },
+
+    // --- ROTUKORTIT: IHMINEN (5 omaa aloituskorttia) ---
+    sinnikkyys: {
+      id: 'sinnikkyys',
+      name: 'Sinnikkyys',
+      type: 'defense',
+      manaCost: 4,
+      range: 0,
+      requires: null,
+      raceOnly: 'ihminen',
+      heal: 6,
+      block: 6,
+      desc: 'Parantaa +{heal} HP ja antaa +{block} torjuntaa.'
+    },
+    taktinen_veto: {
+      id: 'taktinen_veto',
+      name: 'Taktinen Veto',
+      type: 'skill',
+      manaCost: 2,
+      range: 0,
+      requires: null,
+      raceOnly: 'ihminen',
+      gainMana: 4,
+      draw: 1,
+      desc: '+{gainMana} Manaa ja nosta {draw} kortti.'
+    },
+    taisteluhuuto: {
+      id: 'taisteluhuuto',
+      name: 'Taisteluhuuto',
+      type: 'skill',
+      manaCost: 4,
+      range: 0,
+      requires: null,
+      raceOnly: 'ihminen',
+      nextDmgBoost: true,
+      desc: 'Seuraava hyökkäys tai loitsu tekee +50% vahinkoa.'
+    },
+    epaatoivoinen_isku: {
+      id: 'epaatoivoinen_isku',
+      name: 'Epätoivoinen Isku',
+      type: 'attack',
+      manaCost: 5,
+      range: 1,
+      requires: null,
+      raceOnly: 'ihminen',
+      dmg: 8,
+      lowHpBonus: 8,
+      desc: '{dmg} vahinkoa (+8 jos HP on alle 50%).'
+    },
+    kenttapaikkaus: {
+      id: 'kenttapaikkaus',
+      name: 'Kenttäpaikkaus',
+      type: 'defense',
+      manaCost: 3,
+      range: 0,
+      requires: null,
+      raceOnly: 'ihminen',
+      block: 5,
+      repairAll: 8,
+      desc: '+{block} torjuntaa. Korjaa +8 kuntoa kaikista varusteistasi.'
     }
   };
 
   DF.DRAFT_POOL = [
-    'viilto',
-    'torjuminen',
-    'tulipallo',
-    'tyonto'
+    // Miekka
+    'viilto', 'pisto', 'kaksoisviilto', 'teloitus', 'armoton_isku',
+    // Kilpi
+    'torjuminen', 'kilpi_isku', 'rautamuuri', 'kilpipuskuri', 'kilpisyoksy',
+    // Sauva
+    'tulipallo', 'jaapiikki', 'valon_kosketus', 'sielun_virta', 'taikakilpi', 'taikavasama',
+    // Jousi
+    'nuoli', 'tarkkalaukaus', 'polvilaukaus', 'pikasarja', 'vetaytymislaukaus',
+    // Yleinen
+    'tyonto', 'syoksy', 'veriuhri', 'hiekan_heitto', 'keskittyminen'
   ];
 
   DF.RELIC_IDS = [
@@ -694,6 +1040,34 @@ window.DF = window.DF || {};
     'relic_mirror_shard',
     'relic_void_idol',
     'relic_bone_dice'
+  ];
+
+  // 4 Starter Weapons selectable during Character Creation (pick 2 -> 5 basic cards each = 10-card starter deck!)
+  DF.STARTER_WEAPONS = [
+    {
+      itemId: 'iron_sword',
+      cardId: 'viilto',
+      cardCount: 5,
+      role: 'Miekka • Lähitaistelu'
+    },
+    {
+      itemId: 'wood_shield',
+      cardId: 'torjuminen',
+      cardCount: 5,
+      role: 'Kilpi • +4 panssari & torjunta'
+    },
+    {
+      itemId: 'oak_staff',
+      cardId: 'taikavasama',
+      cardCount: 5,
+      role: 'Sauva • Loitsut ×1.25'
+    },
+    {
+      itemId: 'short_bow',
+      cardId: 'nuoli',
+      cardCount: 5,
+      role: 'Jousi • Kantama 3'
+    }
   ];
 
   // Monsters (scale with floor depth)
@@ -727,6 +1101,61 @@ window.DF = window.DF || {};
       xp: 35,
       sightRange: 8,
       desc: 'Koliseva jousimiehen luuranko. Ampuu nuolia 2 ruudun päästä!'
+    },
+    spider: {
+      id: 'spider',
+      name: 'Hämähäkki',
+      baseHp: 34,
+      hpPerFloor: 9,
+      baseDmgMin: 5,
+      baseDmgMax: 9,
+      dmgPerFloor: 2,
+      baseArmor: 1,
+      armorPerFloor: 1,
+      attackRange: 1,
+      xp: 40,
+      sightRange: 8,
+      poisonTurns: 3,
+      poisonDmg: 3,
+      spawnInterval: 3,
+      spawnTemplateId: 'mini_spider',
+      desc: 'Myrkyllinen luolahämähäkki. Myrkyttää uhrinsa ja synnyttää joka 3. vuoro minihämähäkin!'
+    },
+    mini_spider: {
+      id: 'mini_spider',
+      name: 'Minihämähäkki',
+      baseHp: 12,
+      hpPerFloor: 4,
+      baseDmgMin: 3,
+      baseDmgMax: 5,
+      dmgPerFloor: 1,
+      baseArmor: 0,
+      armorPerFloor: 0,
+      attackRange: 1,
+      xp: 10,
+      sightRange: 8,
+      poisonTurns: 2,
+      poisonDmg: 2,
+      isSummon: true,
+      desc: 'Nopea ja heikko hämähäkin poikanen. Purema voi silti myrkyttää!'
+    },
+    ghost: {
+      id: 'ghost',
+      name: 'Haamu',
+      baseHp: 26,
+      hpPerFloor: 7,
+      baseDmgMin: 6,
+      baseDmgMax: 10,
+      dmgPerFloor: 2,
+      baseArmor: 0,
+      armorPerFloor: 0,
+      attackRange: 1,
+      xp: 45,
+      sightRange: 7,
+      invisibleBeyond: 2,
+      physicalResist: 0.5,
+      manaDrain: 5,
+      desc: 'Aavemainen henkiolento. Näkymätön yli 2 ruudun päässä! Puolittaa tavallisen fyysisen vahingon (loitsut ja panssarin läpäisy tehoavat täysin) ja imee osumalla -5 Manaa.'
     }
   };
 

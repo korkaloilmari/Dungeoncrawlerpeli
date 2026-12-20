@@ -75,12 +75,12 @@ window.DF = window.DF || {};
     state.player.lightBuffTurns = state.player.buffs ? (state.player.buffs.lightTurns || 0) : 0;
   }
 
-  function createGameState(raceId, classId) {
+  function createGameState(raceId, classId, loadout) {
     var race = DF.RACES[raceId] || DF.RACES.ihminen;
     var cls = DF.CLASSES[classId] || DF.CLASSES.soturi;
     var mods = cls.statMods || {};
 
-    var inventory = DF.Inventory.createInitial(cls.id);
+    var inventory = DF.Inventory.createInitial(cls.id, loadout);
     var coatManaBonus = getCoatManaBonus(inventory);
 
     var maxHp = Math.max(30, race.stats.maxHp + (mods.maxHp || 0));
@@ -128,9 +128,13 @@ window.DF = window.DF || {};
           lightTurns: 0,
           blocking: 0,
           thorns: 0,
-          spellBoost: false
+          spellBoost: false,
+          battleCry: false,
+          poisonTurns: 0,
+          poisonDmg: 3
         },
         block: 0,
+        playedCardThisTurn: false,
         lightBuffTurns: 0,
         attackCounter: 0,
         x: dungeon.startPos.x,
@@ -142,7 +146,7 @@ window.DF = window.DF || {};
         deathReason: ''
       },
       inventory: inventory,
-      deck: DF.Deck ? DF.Deck.createInitial(cls.id) : null,
+      deck: DF.Deck ? DF.Deck.createInitial(cls.id, loadout && loadout.starterDeck) : null,
       dungeon: dungeon,
       log: []
     };
@@ -521,8 +525,8 @@ window.DF = window.DF || {};
       addLog(state, enemy.name + ' pudotti: ' + names.join(', ') + '.', 'loot');
     }
 
-    // Queue Slay-the-Spire 1-of-3 card reward draft!
-    if (DF.Deck && state.deck) {
+    // Queue Slay-the-Spire 1-of-3 card reward draft (skip for summoned mini spiders to prevent infinite farming!)
+    if (DF.Deck && state.deck && !enemy.isSummon) {
       state.deck.pendingDraft = DF.Deck.rollDraftChoices(state);
       addLog(state, 'Kaatuneen sielun muisto: voit valita uuden kortin pakkaasi!', 'magic');
       if (events) events.push({ type: 'card_draft' });
@@ -953,12 +957,29 @@ window.DF = window.DF || {};
     return { ok: true, newRank: p.talents[talentId] };
   }
 
+  function isInCombat(state) {
+    if (!state || !state.dungeon || !state.dungeon.enemies) return false;
+    var enemies = state.dungeon.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      if (enemies[i] && enemies[i].hp > 0 && enemies[i].alerted) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function tryMove(state, dx, dy) {
     if (!state || !state.player || state.player.dead) {
       return { ok: false, moved: false, onStairs: false };
     }
 
     var p = state.player;
+    // Prevent card-then-walk exploit in combat: after playing cards, player must end turn [Space]
+    if (p.playedCardThisTurn && isInCombat(state)) {
+      addLog(state, 'Et voi liikkua pelattuasi kortteja taistelussa! Lopeta vuoro [Space].', 'info');
+      return { ok: false, moved: false, onStairs: false, blockedBy: 'played_card' };
+    }
+
     var nx = p.x + dx;
     var ny = p.y + dy;
 
@@ -971,6 +992,8 @@ window.DF = window.DF || {};
       return { ok: false, moved: false, onStairs: false, blockedBy: 'enemy', enemy: enemy };
     }
 
+    var prevX = p.x;
+    var prevY = p.y;
     p.x = nx;
     p.y = ny;
 
@@ -982,7 +1005,7 @@ window.DF = window.DF || {};
       addLog(state, 'Seisot alaspäin vievien portaiden äärellä. Laskeutuminen on yksisuuntainen!', 'system');
     }
 
-    var turnResult = advanceTurn(state);
+    var turnResult = advanceTurn(state, { prevX: prevX, prevY: prevY });
     return {
       ok: true,
       moved: true,
@@ -1008,6 +1031,7 @@ window.DF = window.DF || {};
     p.y = state.dungeon.startPos.y;
     p.dir = state.dungeon.startDir;
     p.block = 0;
+    p.playedCardThisTurn = false;
     p.mana = p.maxMana;
 
     if (DF.Deck && state.dungeon.enemies) {
@@ -1043,6 +1067,7 @@ window.DF = window.DF || {};
       if (!e || e.hp <= 0) continue;
       var dist = DF.Dungeon.tileDist(p.x, p.y, e.x, e.y);
       if (dist > range) continue;
+      if (e.invisibleBeyond > 0 && dist > e.invisibleBeyond) continue;
       if (!DF.Dungeon.hasLineOfSight(d, p.x, p.y, e.x, e.y)) continue;
 
       // Strongly prefer an enemy directly in front of the player
@@ -1090,8 +1115,8 @@ window.DF = window.DF || {};
       return { ok: false, msg: reqMsg, events: [] };
     }
 
-    // 2. Check Mana cost
-    if (p.mana < cs.manaCost) {
+    // 2. Check Mana cost (bypassed in Dev God Mode)
+    if (!p.godMode && p.mana < cs.manaCost) {
       var mMsg = 'Liian vähän manaa korttiin "' + cs.name + '" (vaatii ' + cs.manaCost + ', sinulla ' + Math.floor(p.mana) + ').';
       addLog(state, mMsg, 'info');
       return { ok: false, msg: mMsg, events: [] };
@@ -1103,12 +1128,15 @@ window.DF = window.DF || {};
       if (explicitTarget && explicitTarget.hp > 0) {
         var eDist = DF.Dungeon.tileDist(p.x, p.y, explicitTarget.x, explicitTarget.y);
         var eLos = DF.Dungeon.hasLineOfSight(state.dungeon, p.x, p.y, explicitTarget.x, explicitTarget.y);
-        if (eDist <= cs.range && eLos) {
+        var isHiddenGhost = explicitTarget.invisibleBeyond > 0 && eDist > explicitTarget.invisibleBeyond;
+        if (!isHiddenGhost && eDist <= cs.range && eLos) {
           target = explicitTarget;
         } else {
-          var tMsg = eDist > cs.range
-            ? (explicitTarget.name + ' on liian kaukana (etäisyys ' + eDist + ', kortin kantama ' + cs.range + ').')
-            : 'Ei näköyhteyttä kohteeseen!';
+          var tMsg = isHiddenGhost
+            ? (explicitTarget.name + ' on näkymätön yli ' + explicitTarget.invisibleBeyond + ' ruudun päässä!')
+            : (eDist > cs.range
+              ? (explicitTarget.name + ' on liian kaukana (etäisyys ' + eDist + ', kortin kantama ' + cs.range + ').')
+              : 'Ei näköyhteyttä kohteeseen!');
           addLog(state, tMsg, 'info');
           return { ok: false, msg: tMsg, events: [] };
         }
@@ -1126,8 +1154,10 @@ window.DF = window.DF || {};
     var events = [];
     var magic = DF.Inventory.getMagicSummary(inv);
 
-    p.mana = Math.max(0, p.mana - cs.manaCost);
-    if (cs.selfDmg > 0) {
+    if (!p.godMode) {
+      p.mana = Math.max(0, p.mana - cs.manaCost);
+    }
+    if (cs.selfDmg > 0 && !p.godMode) {
       p.hp = Math.max(1, p.hp - cs.selfDmg);
       addLog(state, cs.name + ' repii elinvoimaasi (-' + cs.selfDmg + ' HP).', 'danger');
     }
@@ -1135,6 +1165,7 @@ window.DF = window.DF || {};
     // Remove played card from hand -> discardPile (hand refills back to 5 at end of turn!)
     deck.hand.splice(handIdx, 1);
     deck.discardPile.push(cardInst);
+    p.playedCardThisTurn = true;
 
     if (cs.gainMana > 0) {
       p.mana = Math.min(p.maxMana, p.mana + cs.gainMana);
@@ -1170,11 +1201,69 @@ window.DF = window.DF || {};
       addLog(state, 'Seuraava loitsukorttisi tekee +50% vahinkoa!', 'magic');
     }
 
+    if (cs.nextDmgBoost) {
+      p.buffs.battleCry = true;
+      addLog(state, cs.name + ': seuraava hyökkäys tai loitsu tekee +50% vahinkoa!', 'combat');
+      events.push({ type: 'battle_cry' });
+    }
+
+    if (cs.repairAll > 0) {
+      var repCnt = DF.Inventory.repairAllGear(inv, cs.repairAll);
+      addLog(state, cs.name + ': korjasit ' + repCnt + ' varustetta (+' + cs.repairAll + ' kuntoa).', 'loot');
+      events.push({ type: 'repair', count: repCnt });
+    }
+
+    // Dash forward toward enemy before melee strike (e.g., Syöksy)
+    if (cs.dashToEnemy && target && target.hp > 0) {
+      var curDist = DF.Dungeon.tileDist(p.x, p.y, target.x, target.y);
+      if (curDist > 1) {
+        var ddx = target.x > p.x ? 1 : (target.x < p.x ? -1 : 0);
+        var ddy = target.y > p.y ? 1 : (target.y < p.y ? -1 : 0);
+        var dashCandidates = [];
+        if (ddx !== 0 && ddy !== 0) {
+          dashCandidates.push([p.x + ddx, p.y + ddy]);
+          dashCandidates.push([p.x + ddx, p.y]);
+          dashCandidates.push([p.x, p.y + ddy]);
+        } else {
+          dashCandidates.push([p.x + ddx, p.y + ddy]);
+        }
+        var dashed = false;
+        for (var dc = 0; dc < dashCandidates.length; dc++) {
+          var cx = dashCandidates[dc][0];
+          var cy = dashCandidates[dc][1];
+          if (cx === target.x && cy === target.y) continue;
+          if (!DF.Dungeon.isWalkable(state.dungeon, cx, cy)) continue;
+          if (DF.Dungeon.getEnemyAt(state.dungeon, cx, cy)) continue;
+          p.x = cx;
+          p.y = cy;
+          if (!state.dungeon.visited) state.dungeon.visited = {};
+          state.dungeon.visited[cx + ',' + cy] = true;
+          dashed = true;
+          break;
+        }
+        if (dashed) {
+          addLog(state, cs.name + ': syöksyt kiinni kohteeseen ' + target.name + '!', 'combat');
+          events.push({ type: 'player_dash', toX: p.x, toY: p.y });
+        }
+      }
+    }
+
     // Offensive hits
-    if (cs.dmg > 0 && target) {
+    var targetHadDebuff = !!(target && target.wounds && (
+      target.wounds.bleeding > 0 ||
+      target.wounds.stunned > 0 ||
+      target.wounds.crippled_legs > 0 ||
+      target.wounds.crippled_arms > 0
+    ));
+
+    if (cs.dmgFromBlock && cs.dmg <= 0 && target) {
+      target.alerted = true;
+      addLog(state, cs.name + ' → ' + target.name + ': 0 vahinkoa (sinulla ei ole Torjuntaa)!', 'info');
+    } else if (cs.dmg > 0 && target) {
       target.alerted = true;
       if (cs.type === 'spell') p.buffs.spellBoost = false;
       if (cs.type === 'attack') p.buffs.powerStrikeReady = false;
+      if (cs.type === 'attack' || cs.type === 'spell') p.buffs.battleCry = false;
 
       var baseCrit = 0.08 + (magic.critBonus || 0) + ((magic.counts.bone_dice || 0) * 0.15) + (p.buffs.focusTurns > 0 ? 0.25 : 0);
       var critChance = Math.min(0.95, baseCrit * (cs.critMult || 1.0));
@@ -1187,8 +1276,21 @@ window.DF = window.DF || {};
         if (cs.bleedBonus > 0 && target.wounds.bleeding > 0) {
           raw += cs.bleedBonus;
         }
+        if (cs.debuffBonus > 0 && targetHadDebuff) {
+          raw += cs.debuffBonus;
+        }
+        if (cs.lowHpBonus > 0 && p.hp <= p.maxHp * 0.5) {
+          raw += cs.lowHpBonus;
+        }
         var isCrit = Math.random() < critChance;
         if (isCrit) raw = Math.round(raw * 1.5);
+
+        // Ethereal Ghost halves non-piercing physical attacks (spells & pierceArmor deal full damage!)
+        var ghostResisted = false;
+        if (target.physicalResist > 0 && cs.type !== 'spell' && !cs.pierceArmor) {
+          raw = Math.max(1, Math.round(raw * (1 - target.physicalResist)));
+          ghostResisted = true;
+        }
 
         // Armor reduction (ignored by spells and pierceArmor)
         var armorMit = (cs.type === 'spell' || cs.pierceArmor) ? 0 : Math.floor((target.armor || 0) * 0.5);
@@ -1206,6 +1308,7 @@ window.DF = window.DF || {};
         target.hurtTimer = 1.0;
 
         var msg = (isCrit ? 'KRIITTINEN! ' : '') + cs.name + ' → ' + target.name + ': ' + dmgAfterArmor + ' vahinkoa' +
+          (ghostResisted ? ' (aavemainen ½)' : '') +
           (absorbed > 0 ? ' (' + absorbed + ' torjuttu)' : '') + '!';
         addLog(state, msg, cs.type === 'spell' ? 'magic' : 'combat');
         events.push({ type: 'card_hit', cardId: cs.cardId, damageType: cs.damageType, dmg: dmgAfterArmor, crit: isCrit });
@@ -1221,34 +1324,6 @@ window.DF = window.DF || {};
         triggerEmberEye(state, target, magic, events);
       }
 
-      // Apply card status / wounds
-      if (target.hp > 0 && cs.inflict) {
-        var appliedAny = false;
-        var wKeys = Object.keys(cs.inflict);
-        for (var wk = 0; wk < wKeys.length; wk++) {
-          var wId = wKeys[wk];
-          var dur = cs.inflict[wId];
-          target.wounds[wId] = Math.max(target.wounds[wId] || 0, dur);
-          appliedAny = true;
-        }
-        if (appliedAny) {
-          if (cs.inflict.stunned) {
-            target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
-            addLog(state, target.name + ' on TAINNOKSISSA!', 'combat');
-          }
-          if (cs.inflict.bleeding) addLog(state, target.name + ' vuotaa verta / palaa!', 'combat');
-          if (cs.inflict.crippled_legs) addLog(state, target.name + ' on RAMPA (liikkuu hitaammin)!', 'combat');
-          if (cs.inflict.crippled_arms) {
-            addLog(state, target.name + ' on heikentynyt (-40% iskuvahinko)!', 'combat');
-            if (target.intent && target.intent.dmg > 0) {
-              target.intent.dmg = Math.max(1, Math.round(target.intent.dmg * 0.6));
-              target.intent.label = '⚔ ' + target.intent.dmg;
-            }
-          }
-          triggerBloodChalice(state, magic, events);
-        }
-      }
-
       // Equipment durability wear on used weapon/torch
       if (p.buffs.stoneTurns <= 0 && cs.weaponItem && cs.weaponItem.maxDurability) {
         var wasOk = cs.weaponItem.durability > 0;
@@ -1260,6 +1335,77 @@ window.DF = window.DF || {};
 
       if (target.hp <= 0) {
         handleEnemyDeath(state, target, events);
+      }
+    }
+
+    // Apply card status / wounds (works for both damage cards and 0-damage debuff cards like Hiekan Heitto!)
+    if (target && target.hp > 0 && cs.inflict) {
+      target.alerted = true;
+      var appliedAny = false;
+      var wKeys = Object.keys(cs.inflict);
+      for (var wk = 0; wk < wKeys.length; wk++) {
+        var wId = wKeys[wk];
+        var dur = cs.inflict[wId];
+        target.wounds[wId] = Math.max(target.wounds[wId] || 0, dur);
+        appliedAny = true;
+      }
+      if (appliedAny) {
+        if (cs.dmg <= 0) target.hurtTimer = 0.45;
+        if (cs.inflict.stunned) {
+          target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
+          addLog(state, target.name + ' on TAINNOKSISSA!', 'combat');
+        }
+        if (cs.inflict.bleeding) addLog(state, target.name + ' vuotaa verta / palaa!', 'combat');
+        if (cs.inflict.crippled_legs) addLog(state, target.name + ' on RAMPA (liikkuu hitaammin)!', 'combat');
+        if (cs.inflict.crippled_arms) {
+          addLog(state, target.name + ' on heikentynyt (-40% iskuvahinko)!', 'combat');
+          if (target.intent && target.intent.dmg > 0) {
+            target.intent.dmg = Math.max(1, Math.round(target.intent.dmg * 0.6));
+            var atkIco = (target.attackRange || 1) > 1 ? '🏹 ' : ((target.poisonTurns || 0) > 0 ? '☠ ' : ((target.manaDrain || 0) > 0 ? '👻 ' : '⚔ '));
+            target.intent.label = atkIco + target.intent.dmg;
+          }
+        }
+        triggerBloodChalice(state, magic, events);
+      }
+    }
+
+    // Player step-back effect (e.g., Vetäytymislaukaus leaps 1 tile back!)
+    if (cs.stepBack > 0 && target) {
+      var bdx = p.x > target.x ? 1 : (p.x < target.x ? -1 : 0);
+      var bdy = p.y > target.y ? 1 : (p.y < target.y ? -1 : 0);
+      var backDir = DF.DIRS[(p.dir + 2) % 4];
+      var backCandidates = [];
+      if (bdx !== 0 || bdy !== 0) {
+        backCandidates.push([p.x + bdx, p.y + bdy]);
+        if (bdx !== 0 && bdy !== 0) {
+          backCandidates.push([p.x + bdx, p.y]);
+          backCandidates.push([p.x, p.y + bdy]);
+        }
+      }
+      if (backDir) {
+        backCandidates.push([p.x + backDir.dx, p.y + backDir.dy]);
+      }
+
+      var stepped = false;
+      var origDist = DF.Dungeon.tileDist(p.x, p.y, target.x, target.y);
+      for (var bc = 0; bc < backCandidates.length; bc++) {
+        var bx = backCandidates[bc][0];
+        var by = backCandidates[bc][1];
+        if (!DF.Dungeon.isWalkable(state.dungeon, bx, by)) continue;
+        if (DF.Dungeon.getEnemyAt(state.dungeon, bx, by)) continue;
+        if (DF.Dungeon.tileDist(bx, by, target.x, target.y) < origDist) continue;
+        p.x = bx;
+        p.y = by;
+        if (!state.dungeon.visited) state.dungeon.visited = {};
+        state.dungeon.visited[bx + ',' + by] = true;
+        stepped = true;
+        break;
+      }
+      if (stepped) {
+        addLog(state, cs.name + ': hyppäät 1 ruudun taaksepäin!', 'combat');
+        events.push({ type: 'player_step_back', toX: p.x, toY: p.y });
+      } else {
+        addLog(state, cs.name + ': seinä estää perääntymisen!', 'info');
       }
     }
 
@@ -1286,6 +1432,15 @@ window.DF = window.DF || {};
         events.push({ type: 'push', enemyId: target.id, steps: pushedSteps });
       } else {
         addLog(state, cs.name + ': seinä estää kohdetta ' + target.name + ' liikkumasta taaksepäin!', 'info');
+      }
+    }
+
+    // Bonus draw when hitting a debuffed/wounded target (e.g., Armoton Isku!)
+    if (cs.debuffDraw > 0 && targetHadDebuff) {
+      var dBonus = DF.Deck.drawCards(deck, cs.debuffDraw);
+      if (dBonus > 0) {
+        addLog(state, cs.name + ': haavoittunut kohde → nostat +' + dBonus + ' kortin!', 'magic');
+        events.push({ type: 'bonus_draw', count: dBonus });
       }
     }
 
@@ -1396,7 +1551,7 @@ window.DF = window.DF || {};
     return bestFallback;
   }
 
-  function advanceTurn(state) {
+  function advanceTurn(state, opts) {
     if (!state || !state.player || state.player.dead) {
       return { playerDamaged: 0, enemyAttacked: false, events: [] };
     }
@@ -1474,8 +1629,32 @@ window.DF = window.DF || {};
       p.mana = p.maxMana;
     }
 
+    // 2b. Player poison tick (from spider bites)
+    if ((p.buffs.poisonTurns || 0) > 0) {
+      var poisonDmg = p.godMode ? 0 : Math.max(1, p.buffs.poisonDmg || 3);
+      p.hp = Math.max(p.godMode ? 1 : 0, p.hp - poisonDmg);
+      playerDamaged += poisonDmg;
+      p.buffs.poisonTurns -= 1;
+      addLog(
+        state,
+        'Myrkky polttaa suonissasi (-' + poisonDmg + ' HP' +
+          (p.buffs.poisonTurns > 0 ? ', ' + p.buffs.poisonTurns + ' v jäljellä' : ', myrkky hälvenee') + ')!',
+        'danger'
+      );
+      events.push({ type: 'poison_dmg', dmg: poisonDmg, remaining: p.buffs.poisonTurns });
+
+      if (p.hp <= 0) {
+        p.dead = true;
+        p.deathReason = 'Hämähäkin myrkky koitui kohtaloksesi kerroksessa ' + dungeon.depth + '.';
+        addLog(state, 'KUOLIT! ' + p.deathReason, 'danger');
+        events.push({ type: 'player_died', killer: 'Myrkky' });
+        return { playerDamaged: playerDamaged, enemyAttacked: false, events: events };
+      }
+    }
+
     // 3. Enemy turns (execute telegraphed Slay-the-Spire intents!)
-    for (var i = 0; i < dungeon.enemies.length; i++) {
+    var initialEnemyCount = dungeon.enemies.length;
+    for (var i = 0; i < initialEnemyCount; i++) {
       var enemy = dungeon.enemies[i];
       if (!enemy || enemy.hp <= 0) continue;
 
@@ -1513,21 +1692,81 @@ window.DF = window.DF || {};
 
       if (!enemy.alerted && dist <= sightRange && DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)) {
         enemy.alerted = true;
-        addLog(state, enemy.name + ' havaitsee sinut pimeydessä!', 'danger');
+        if (enemy.invisibleBeyond > 0 && dist > enemy.invisibleBeyond) {
+          addLog(state, 'Tunnet hyytävän kylmyyden pimeydessä...', 'magic');
+        } else {
+          addLog(state, enemy.name + ' havaitsee sinut pimeydessä!', 'danger');
+        }
         events.push({ type: 'enemy_alerted', enemyId: enemy.id });
       }
 
       if (enemy.alerted) {
         var intent = enemy.intent || (DF.Deck ? DF.Deck.rollEnemyIntent(enemy) : { type: 'attack', dmg: enemy.dmgMin, block: 0 });
         var atkRange = enemy.attackRange || 1;
-        var canAttackNow = dist <= atkRange && (dist === 1 || DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y));
+        var didSpawnThisTurn = false;
 
-        if (canAttackNow) {
+        // Every 3rd alerted turn, Spider spawns a weaker Mini Spider on an adjacent empty tile!
+        if (enemy.spawnInterval > 0) {
+          enemy.spawnCounter = (enemy.spawnCounter || 0) + 1;
+          if (enemy.spawnCounter >= enemy.spawnInterval) {
+            enemy.spawnCounter = 0;
+
+            var aliveSummons = 0;
+            for (var sc = 0; sc < dungeon.enemies.length; sc++) {
+              if (dungeon.enemies[sc] && dungeon.enemies[sc].hp > 0 && dungeon.enemies[sc].isSummon) {
+                aliveSummons++;
+              }
+            }
+
+            if (aliveSummons < 5 && DF.Dungeon.createEnemy) {
+              var spawnTile = null;
+              var bestSpawnDist = 999;
+              for (var sd = 0; sd < DF.DIRS.length; sd++) {
+                var sx = enemy.x + DF.DIRS[sd].dx;
+                var sy = enemy.y + DF.DIRS[sd].dy;
+                if (sx === p.x && sy === p.y) continue;
+                if (!DF.Dungeon.isWalkable(dungeon, sx, sy)) continue;
+                if (DF.Dungeon.getEnemyAt(dungeon, sx, sy)) continue;
+                var dToP = DF.Dungeon.tileDist(sx, sy, p.x, p.y);
+                if (dToP < bestSpawnDist) {
+                  bestSpawnDist = dToP;
+                  spawnTile = { x: sx, y: sy };
+                }
+              }
+
+              if (spawnTile) {
+                var mini = DF.Dungeon.createEnemy(enemy.spawnTemplateId || 'mini_spider', dungeon.depth, spawnTile.x, spawnTile.y);
+                mini.alerted = true;
+                if (DF.Deck) DF.Deck.rollEnemyIntent(mini);
+                dungeon.enemies.push(mini);
+                enemy.attackTimer = 0.85;
+                didSpawnThisTurn = true;
+                addLog(state, enemy.name + ' synnyttää uuden Minihämähäkin pimeydestä!', 'danger');
+                events.push({ type: 'spider_spawn', enemyId: enemy.id, childId: mini.id });
+              }
+            }
+          }
+        }
+
+        // Opportunity attack (Vapaalyönti): walking away from an adjacent melee enemy lets them strike you!
+        var isOpportunity = !!(opts && opts.prevX != null &&
+          DF.Dungeon.tileDist(enemy.x, enemy.y, opts.prevX, opts.prevY) === 1 &&
+          dist > 1 &&
+          intent.type !== 'defend' && intent.type !== 'spawn');
+
+        var canAttackNow = !didSpawnThisTurn && (
+          isOpportunity ||
+          (dist <= atkRange && (dist === 1 || DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)))
+        );
+
+        if (didSpawnThisTurn) {
+          // Spawn consumed this turn's action
+        } else if (canAttackNow) {
           if (intent.type === 'defend') {
             enemy.block = intent.block || 7;
             addLog(state, enemy.name + ' nostaa suojauksen (+' + enemy.block + ' Torjunta)!', 'combat');
           } else {
-            // Enemy executes its telegraphed attack (melee or ranged bow!)
+            // Enemy executes its telegraphed attack (melee, venom bite, or ranged bow!)
             enemyAttacked = true;
             enemy.attackTimer = 1.0;
 
@@ -1544,16 +1783,36 @@ window.DF = window.DF || {};
             var curBlock = (p.block || 0) + (p.buffs.blocking || 0);
             var blockedAmt = Math.min(curBlock, afterArmor);
             p.block = Math.max(0, (p.block || 0) - blockedAmt);
-            var finalDmg = Math.max(0, afterArmor - blockedAmt);
+            var finalDmg = p.godMode ? 0 : Math.max(0, afterArmor - blockedAmt);
 
-            p.hp = Math.max(0, p.hp - finalDmg);
+            p.hp = Math.max(p.godMode ? 1 : 0, p.hp - finalDmg);
             playerDamaged += finalDmg;
 
-            var atkVerb = (atkRange > 1 && dist > 1) ? (' ampuu nuolen (' + dist + ' r): ') : ' iskee: ';
+            var atkVerb = isOpportunity
+              ? ' iskee perääntyessäsi (vapaalyönti): '
+              : ((atkRange > 1 && dist > 1)
+                ? (' ampuu nuolen (' + dist + ' r): ')
+                : ((enemy.poisonTurns || 0) > 0 ? ' puree: ' : ' iskee: '));
             var atkMsg = enemy.name + atkVerb + finalDmg + ' vahinkoa' +
               (blockedAmt > 0 ? ' (' + blockedAmt + ' torjuttu!)' : '') + '.';
             addLog(state, atkMsg, finalDmg > 0 ? 'danger' : 'combat');
             events.push({ type: 'enemy_attack', enemyId: enemy.id, dmg: finalDmg, blocked: blockedAmt > 0 });
+
+            // Spider venom poisons the player when the bite pierces through Block!
+            if (finalDmg > 0 && p.hp > 0 && (enemy.poisonTurns || 0) > 0) {
+              p.buffs.poisonTurns = Math.min(6, (p.buffs.poisonTurns || 0) + enemy.poisonTurns);
+              p.buffs.poisonDmg = Math.max(p.buffs.poisonDmg || 0, enemy.poisonDmg || 3);
+              addLog(state, enemy.name + ' myrkyttää sinut! (' + p.buffs.poisonTurns + ' vuoroa)', 'danger');
+              events.push({ type: 'player_poisoned', enemyId: enemy.id, turns: p.buffs.poisonTurns });
+            }
+
+            // Ghost touch drains Mana from the player's upcoming turn when piercing Block!
+            if (finalDmg > 0 && p.hp > 0 && (enemy.manaDrain || 0) > 0 && !p.godMode) {
+              var drained = Math.min(p.mana, enemy.manaDrain);
+              p.mana = Math.max(0, p.mana - drained);
+              addLog(state, enemy.name + ' imee manaasi (-' + enemy.manaDrain + ' Manaa)!', 'magic');
+              events.push({ type: 'mana_drain', enemyId: enemy.id, amount: drained });
+            }
 
             // Thorns (from Iron Fortress card)
             if ((p.buffs.thorns || 0) > 0 && enemy.hp > 0) {
@@ -1632,8 +1891,9 @@ window.DF = window.DF || {};
       }
     }
 
-    // 4. Reset per-turn Block/Thorns, decrement buffs & cooldowns, cycle card hand!
+    // 4. Reset per-turn Block/Thorns/move-lock, decrement buffs & cooldowns, cycle card hand!
     p.block = 0;
+    p.playedCardThisTurn = false;
     p.buffs.blocking = 0;
     p.buffs.thorns = 0;
     if (p.buffs.focusTurns > 0) p.buffs.focusTurns -= 1;
@@ -1681,6 +1941,7 @@ window.DF = window.DF || {};
     useTalentOrRacial: useTalentOrRacial,
     upgradeTalent: upgradeTalent,
     tryMove: tryMove,
+    isInCombat: isInCombat,
     descendStairs: descendStairs,
     dropItemsAtPlayer: dropItemsAtPlayer,
     advanceTurn: advanceTurn

@@ -6,7 +6,8 @@ window.DF = window.DF || {};
 
   var nextCardUid = 1;
   var HAND_SIZE = 5;
-  var MAX_HAND = 5;
+  var MAX_HAND = 8;
+  var MIN_DECK_SIZE = 10;
 
   function makeCardInstance(cardId, upgraded) {
     return {
@@ -26,9 +27,11 @@ window.DF = window.DF || {};
     return arr;
   }
 
-  function createInitial(classId) {
+  function createInitial(classId, customStarterIds) {
     var cls = DF.CLASSES[classId] || DF.CLASSES.soturi;
-    var starterIds = cls.starterDeck || ['viilto', 'viilto', 'viilto', 'viilto', 'viilto'];
+    var starterIds = (customStarterIds && customStarterIds.length > 0)
+      ? customStarterIds
+      : (cls.starterDeck || ['viilto', 'viilto', 'viilto', 'viilto', 'viilto', 'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen', 'torjuminen']);
     var master = [];
     for (var i = 0; i < starterIds.length; i++) {
       master.push(makeCardInstance(starterIds[i], false));
@@ -36,6 +39,7 @@ window.DF = window.DF || {};
 
     var deck = {
       master: master,
+      reserve: [],
       drawPile: master.slice(),
       hand: [],
       discardPile: [],
@@ -114,19 +118,88 @@ window.DF = window.DF || {};
   }
 
   function removeCard(deck, uid) {
-    if (!deck || deck.master.length <= 4) return false; // Never let player empty deck completely
+    if (!deck || deck.master.length <= MIN_DECK_SIZE) return false;
     var lists = [deck.master, deck.drawPile, deck.hand, deck.discardPile];
     var removed = false;
+    var removedFromHand = false;
     for (var l = 0; l < lists.length; l++) {
       var arr = lists[l];
       for (var i = arr.length - 1; i >= 0; i--) {
         if (arr[i].uid === uid) {
           arr.splice(i, 1);
           removed = true;
+          if (arr === deck.hand) removedFromHand = true;
         }
       }
     }
+    if (removedFromHand && deck.hand.length < HAND_SIZE) {
+      drawCards(deck, HAND_SIZE - deck.hand.length);
+    }
     return removed;
+  }
+
+  function moveToReserve(deck, uid) {
+    if (!deck || !deck.master || deck.master.length <= MIN_DECK_SIZE) return false;
+    if (!deck.reserve) deck.reserve = [];
+
+    var cardInst = null;
+    for (var i = 0; i < deck.master.length; i++) {
+      if (deck.master[i].uid === uid) {
+        cardInst = deck.master[i];
+        break;
+      }
+    }
+    if (!cardInst) return false;
+
+    var lists = [deck.master, deck.drawPile, deck.hand, deck.discardPile];
+    var removedFromHand = false;
+    for (var l = 0; l < lists.length; l++) {
+      var arr = lists[l];
+      for (var j = arr.length - 1; j >= 0; j--) {
+        if (arr[j].uid === uid) {
+          arr.splice(j, 1);
+          if (arr === deck.hand) removedFromHand = true;
+        }
+      }
+    }
+
+    deck.reserve.push(cardInst);
+    if (removedFromHand && deck.hand.length < HAND_SIZE) {
+      drawCards(deck, HAND_SIZE - deck.hand.length);
+    }
+    return true;
+  }
+
+  function moveToActive(deck, uid) {
+    if (!deck || !deck.reserve) return false;
+    var idx = -1;
+    for (var i = 0; i < deck.reserve.length; i++) {
+      if (deck.reserve[i].uid === uid) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return false;
+
+    var cardInst = deck.reserve.splice(idx, 1)[0];
+    deck.master.push(cardInst);
+    deck.drawPile.push(cardInst);
+    shuffle(deck.drawPile);
+    if (deck.hand.length < HAND_SIZE) {
+      drawCards(deck, HAND_SIZE - deck.hand.length);
+    }
+    return true;
+  }
+
+  function deleteFromReserve(deck, uid) {
+    if (!deck || !deck.reserve) return false;
+    for (var i = 0; i < deck.reserve.length; i++) {
+      if (deck.reserve[i].uid === uid) {
+        deck.reserve.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
   }
 
   // Check if player has an intact item in either hand matching the required weaponCategory
@@ -228,7 +301,9 @@ window.DF = window.DF || {};
     var reqMults = (reqTpl && reqTpl.multipliers) ? reqTpl.multipliers : {};
 
     // Damage calculation (card base dmg × equipped category weapon multiplier × relics)
-    var dmg = tpl.dmg ? (tpl.dmg + (up ? (tpl.upDmg || 0) : 0)) : 0;
+    var dmg = tpl.dmgFromBlock
+      ? ((p.block || 0) + (up ? (tpl.upDmg || 4) : 0))
+      : (tpl.dmg ? (tpl.dmg + (up ? (tpl.upDmg || 0) : 0)) : 0);
     if (dmg > 0) {
       if (tpl.type === 'spell') {
         var spMult = reqMults.spellDmgMult || reqMults.dmgMult || 0;
@@ -251,11 +326,14 @@ window.DF = window.DF || {};
         if (p.buffs.spellBoost) {
           dmg = Math.round(dmg * 1.5);
         }
-      } else if (reqMults.dmgMult) {
+      } else if (!tpl.dmgFromBlock && reqMults.dmgMult) {
         dmg = Math.round(dmg * reqMults.dmgMult);
       }
       if (p.buffs.powerStrikeReady && tpl.type === 'attack') {
         dmg = Math.round(dmg * 1.45);
+      }
+      if (p.buffs.battleCry && (tpl.type === 'attack' || tpl.type === 'spell')) {
+        dmg = Math.round(dmg * 1.5);
       }
       if (magic.damageMult > 1) {
         dmg = Math.round(dmg * magic.damageMult);
@@ -276,12 +354,14 @@ window.DF = window.DF || {};
 
     var heal = tpl.heal ? (tpl.heal + (up ? (tpl.upHeal || 0) : 0)) : 0;
     var gainMana = tpl.gainMana ? (tpl.gainMana + (up ? (tpl.upMana || 0) : 0)) : 0;
+    var draw = tpl.draw ? (tpl.draw + (up ? (tpl.upDraw || 0) : 0)) : 0;
 
     var desc = (tpl.desc || '')
       .replace(/\{dmg\}/g, String(dmg))
       .replace(/\{block\}/g, String(block))
       .replace(/\{heal\}/g, String(heal))
-      .replace(/\{gainMana\}/g, String(gainMana));
+      .replace(/\{gainMana\}/g, String(gainMana))
+      .replace(/\{draw\}/g, String(draw));
 
     return {
       uid: cardInst.uid,
@@ -292,22 +372,31 @@ window.DF = window.DF || {};
       manaCost: tpl.manaCost || 0,
       range: tpl.range || 0,
       requires: tpl.requires || null,
+      raceOnly: tpl.raceOnly || null,
       reqStatus: reqStatus,
       dmg: dmg,
       hits: tpl.hits || 1,
       block: block,
       heal: heal,
       gainMana: gainMana,
-      draw: tpl.draw || 0,
+      draw: draw,
       selfDmg: tpl.selfDmg || 0,
       thorns: tpl.thorns || 0,
       lightTurns: tpl.lightTurns || 0,
       spellBoost: !!tpl.spellBoost,
+      nextDmgBoost: !!tpl.nextDmgBoost,
+      repairAll: tpl.repairAll || 0,
+      lowHpBonus: tpl.lowHpBonus || 0,
       pierceArmor: !!tpl.pierceArmor,
       bleedBonus: tpl.bleedBonus || 0,
+      debuffBonus: tpl.debuffBonus || 0,
+      debuffDraw: tpl.debuffDraw || 0,
+      dmgFromBlock: !!tpl.dmgFromBlock,
       damageType: tpl.damageType || 'physical',
       inflict: tpl.inflict || null,
       pushToDist: tpl.pushToDist || 0,
+      stepBack: tpl.stepBack || 0,
+      dashToEnemy: !!tpl.dashToEnemy,
       critMult: reqMults.critMult || 1.0,
       weaponItem: reqStatus.item || null,
       shieldItem: reqStatus.item || null,
@@ -335,10 +424,19 @@ window.DF = window.DF || {};
       enemy.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
       return enemy.intent;
     }
+
+    // Telegraph spider spawning a mini spider every 3rd turn!
+    if (enemy.spawnInterval > 0 && (enemy.spawnCounter || 0) >= enemy.spawnInterval - 1) {
+      enemy.intent = { type: 'spawn', dmg: 0, block: 0, label: '🕷 Synnyttää!' };
+      return enemy.intent;
+    }
+
     var r = Math.random();
     var armMult = (enemy.wounds && enemy.wounds.crippled_arms > 0) ? 0.6 : 1.0;
     var isRanged = (enemy.attackRange || 1) > 1;
-    var atkIcon = isRanged ? '🏹 ' : '⚔ ';
+    var isVenom = (enemy.poisonTurns || 0) > 0;
+    var isGhost = (enemy.manaDrain || 0) > 0;
+    var atkIcon = isRanged ? '🏹 ' : (isVenom ? '☠ ' : (isGhost ? '👻 ' : '⚔ '));
 
     if (r < 0.50) {
       var d1 = Math.max(1, Math.round((enemy.dmgMin + Math.random() * (enemy.dmgMax - enemy.dmgMin)) * armMult));
@@ -358,6 +456,7 @@ window.DF = window.DF || {};
 
   DF.Deck = {
     HAND_SIZE: HAND_SIZE,
+    MIN_DECK_SIZE: MIN_DECK_SIZE,
     createInitial: createInitial,
     drawCards: drawCards,
     drawCardIntoSlot: drawCardIntoSlot,
@@ -365,6 +464,9 @@ window.DF = window.DF || {};
     addCardToMaster: addCardToMaster,
     upgradeCard: upgradeCard,
     removeCard: removeCard,
+    moveToReserve: moveToReserve,
+    moveToActive: moveToActive,
+    deleteFromReserve: deleteFromReserve,
     checkRequirement: checkRequirement,
     getCardStats: getCardStats,
     rollDraftChoices: rollDraftChoices,
