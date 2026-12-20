@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Syvyyden Holvi — Daggerfall-henkinen Roguelike (v1 Prototyyppi)</title>
+  <link rel="stylesheet" href="css/style.css?v=10" />
+</head>
+<body>
+
+  <!-- ===================== CHARACTER CREATION SCREEN ===================== -->
+  <div id="screen-create" class="screen active">
+    <div class="create-panel">
+      <header class="title-header">
+        <h1>SYVYYDEN HOLVI</h1>
+        <p class="title-lore">Kuolema ei tuonut rauhaa.</p>
+      </header>
+
+      <div class="create-grid">
+        <section class="create-box">
+          <h2>1. Valitse rotu</h2>
+          <div id="race-list" class="choice-list"></div>
+        </section>
+
+        <section class="create-box">
+          <h2>2. Valitse hahmoluokka</h2>
+          <div id="class-list" class="choice-list"></div>
+        </section>
+
+        <section class="create-box summary-box">
+          <h2>Hahmon yhteenveto</h2>
+          <div id="create-summary"></div>
+          <button id="btn-start-game" class="btn-primary btn-large">LASKEUDU LUOLASTOON</button>
+        </section>
+      </div>
+
+      <footer class="controls-hint">
+        <span><strong>WASD/QE</strong> Liiku</span>
+        <span><strong>1–5</strong> Kortit</span>
+        <span><strong>Space</strong> Lopeta vuoro</span>
+        <span><strong>F</strong> Tutki</span>
+        <span><strong>I</strong> Reppu</span>
+        <span><strong>K</strong> Pakka</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ===================== MAIN GAME SCREEN ===================== -->
+  <div id="screen-game" class="screen">
+    <header class="top-bar">
+      <div class="top-left">
+        <span id="hud-char-title" class="gold-text">Ihminen Soturi</span>
+        <span class="sep">|</span>
+        <span>T<strong id="hud-level">1</strong> (<span id="hud-xp">0/100</span>)</span>
+        <span class="sep">|</span>
+        <span class="depth-badge">Kerros <strong id="hud-depth">1</strong></span>
+        <span class="sep">|</span>
+        <span>☠ <strong id="hud-kills">0</strong></span>
+        <span id="hud-turns" class="hidden">0</span>
+      </div>
+      <div class="top-right">
+        <button id="btn-open-inv" class="btn-hud">[I] Reppu <span id="hud-relic-badge" class="relic-pill">★ 0</span></button>
+        <button id="btn-open-talents" class="btn-hud">[K] Pakka <span id="hud-tp-badge" class="tp-pill hidden">0</span></button>
+        <button id="btn-racial" class="btn-hud">[G] Kyky</button>
+      </div>
+    </header>
+
+    <main class="game-layout">
+      <!-- LEFT / CENTER: FIRST-PERSON VIEWPORT + HOTBAR -->
+      <section class="viewport-column">
+        <div class="viewport-frame">
+          <canvas id="game-canvas" width="288" height="180"></canvas>
+          <div id="viewport-compass" class="viewport-overlay top-center">Pohjoinen</div>
+          <div class="minimap-box" title="Kartta">
+            <canvas id="minimap-canvas" width="160" height="160"></canvas>
+          </div>
+          <div id="viewport-prompt" class="viewport-overlay bottom-center hidden"></div>
+        </div>
+
+        <div class="deck-tray">
+          <div class="deck-tray-side">
+            <div class="deck-status-strip">
+              <span class="block-badge">🛡 <strong id="hud-block">0</strong></span>
+              <span class="pile-badge">Nosto <strong id="hud-draw-cnt">0</strong> • Poisto <strong id="hud-discard-cnt">0</strong></span>
+            </div>
+            <button id="btn-end-turn" class="btn-primary btn-end-turn">[SPACE] LOPETA</button>
+            <div class="nav-pad nav-compact">
+              <button class="nav-btn" data-act="strafeL">↖ Q</button>
+              <button class="nav-btn" data-act="forward">▲ W</button>
+              <button class="nav-btn" data-act="strafeR">E ↗</button>
+              <button class="nav-btn" data-act="turnL">↺ A</button>
+              <button class="nav-btn" data-act="backward">▼ S</button>
+              <button class="nav-btn" data-act="turnR">D ↻</button>
+            </div>
+          </div>
+
+          <div class="card-hand-wrap">
+            <div id="card-hand" class="card-hand"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT SIDEBAR: VITALS, HANDS, RELICS, LOG -->
+      <aside class="sidebar-column">
+        <div class="hud-box">
+          <div class="box-title">Tila</div>
+          <div class="bar-row">
+            <label>HP</label>
+            <div class="bar-track"><div id="bar-hp" class="bar-fill fill-hp"></div><span id="val-hp"></span></div>
+          </div>
+          <div class="bar-row">
+            <label>Mana</label>
+            <div class="bar-track"><div id="bar-mana" class="bar-fill fill-mana"></div><span id="val-mana"></span></div>
+          </div>
+          <div class="bar-row">
+            <label>Stamina</label>
+            <div class="bar-track"><div id="bar-stamina" class="bar-fill fill-stamina"></div><span id="val-stamina"></span></div>
+          </div>
+          <div class="bar-row">
+            <label>Nälkä</label>
+            <div class="bar-track"><div id="bar-hunger" class="bar-fill fill-hunger"></div><span id="val-hunger"></span></div>
+          </div>
+          <div class="bar-row">
+            <label>Jano</label>
+            <div class="bar-track"><div id="bar-thirst" class="bar-fill fill-thirst"></div><span id="val-thirst"></span></div>
+          </div>
+          <div class="stats-strip">
+            <span>Panssari: <strong id="stat-armor">0</strong></span>
+            <span>VOI: <strong id="stat-str">10</strong></span>
+            <span>KET: <strong id="stat-dex">10</strong></span>
+            <span>ÄLY: <strong id="stat-int">10</strong></span>
+          </div>
+          <div id="active-buffs" class="buffs-row"></div>
+        </div>
+
+        <div class="hud-box">
+          <div class="box-title">Kädet</div>
+          <div class="hands-grid">
+            <div id="hud-left-hand" class="hand-card"></div>
+            <div id="hud-right-hand" class="hand-card"></div>
+          </div>
+        </div>
+
+        <div class="hud-box">
+          <div class="box-title">Reliikit</div>
+          <div id="hud-relics-list" class="relics-summary"></div>
+        </div>
+
+        <div class="hud-box log-box">
+          <div class="box-title">Loki</div>
+          <div id="combat-log" class="combat-log"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ===================== MODAL: DAYZ INVENTORY & LOOT ===================== -->
+  <div id="modal-inventory" class="modal hidden">
+    <div class="modal-card inv-modal">
+      <div class="modal-header">
+        <div>
+          <h2>Reppu</h2>
+          <div class="meta-sub">Vedä &amp; pudota • <strong>Space</strong> kääntää</div>
+        </div>
+        <div class="header-actions">
+          <span id="inv-carrying-badge" class="carrying-badge hidden"></span>
+          <button id="btn-inv-rotate" class="btn-secondary">[Space] Käännä</button>
+          <button id="btn-inv-close" class="btn-close">✕ [I]</button>
+        </div>
+      </div>
+
+      <div class="inv-layout">
+        <!-- Column 1: Equipped gear -->
+        <div class="inv-col inv-equip-col">
+          <div class="section-label">Varusteet</div>
+          <div id="inv-equip-slots" class="equip-slots"></div>
+
+          <div class="section-label" style="margin-top: 12px;">Tiedot</div>
+          <div id="inv-inspector" class="inspector-box">
+            <p class="muted">—</p>
+          </div>
+        </div>
+
+        <!-- Column 2: Physical DayZ grids -->
+        <div class="inv-col inv-grids-col">
+          <div id="inv-containers-area" class="containers-area"></div>
+        </div>
+
+        <!-- Column 3: Nearby Loot / Chest -->
+        <div id="inv-loot-col" class="inv-col inv-loot-col">
+          <div class="section-label" id="inv-loot-title">Saalis</div>
+          <div id="inv-loot-list" class="loot-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: DECK VIEWER ===================== -->
+  <div id="modal-talents" class="modal hidden">
+    <div class="modal-card talents-modal">
+      <div class="modal-header">
+        <div>
+          <h2>Pakka (<span id="talents-points" class="gold-text">0</span>)</h2>
+        </div>
+        <button id="btn-talents-close" class="btn-close">✕ [K]</button>
+      </div>
+      <div id="talents-body" class="deck-viewer-grid"></div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: CARD DRAFT REWARD ===================== -->
+  <div id="modal-draft" class="modal hidden">
+    <div class="modal-card draft-modal">
+      <div class="modal-header">
+        <h2>Valitse kortti</h2>
+        <button id="btn-draft-skip" class="btn-secondary">Ohita [Esc]</button>
+      </div>
+      <div id="draft-cards" class="draft-cards-row"></div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: PERMADEATH ===================== -->
+  <div id="modal-death" class="modal hidden">
+    <div class="modal-card death-modal">
+      <div class="skull-icon">☠</div>
+      <h1>OLET KUOLLUT</h1>
+      <p id="death-reason" class="death-reason"></p>
+      <div id="death-stats" class="death-stats"></div>
+      <button id="btn-restart" class="btn-primary btn-large">ALOITA ALUSTA (UUSI HAHMO)</button>
+    </div>
+  </div>
+
+  <!-- FLOATING DRAG & DROP GHOST -->
+  <div id="drag-ghost" class="drag-ghost hidden"></div>
+
+  <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
+  <script src="js/data.js?v=10"></script>
+  <script src="js/textures.js?v=10"></script>
+  <script src="js/inventory.js?v=10"></script>
+  <script src="js/dungeon.js?v=10"></script>
+  <script src="js/deck.js?v=10"></script>
+  <script src="js/combat.js?v=10"></script>
+  <script src="js/raycaster.js?v=10"></script>
+  <script src="js/main.js?v=10"></script>
+</body>
+</html>
