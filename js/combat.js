@@ -127,6 +127,7 @@ window.DF = window.DF || {};
           powerStrikeReady: false,
           lightTurns: 0,
           blocking: 0,
+          blockBoost: false,
           thorns: 0,
           spellBoost: false,
           battleCry: false,
@@ -484,6 +485,23 @@ window.DF = window.DF || {};
     };
   }
 
+  function checkBossPhaseTransition(state, enemy, events) {
+    if (!enemy || !enemy.isBoss || enemy.hp <= 0) return false;
+    if ((enemy.bossPhase || 1) >= 2) return false;
+    if (enemy.hp > enemy.maxHp * 0.5) return false;
+
+    enemy.bossPhase = 2;
+    enemy.block = (enemy.block || 0) + 14;
+    enemy.attackTimer = 0.85;
+    addLog(
+      state,
+      'VAIHE II — VERIRAIVO! ' + enemy.name + ' karjuu raivosta (+14 Torjunta, +30% vahinko, tiheämpi rynnäkkö)!',
+      'danger'
+    );
+    if (events) events.push({ type: 'boss_phase2', enemyId: enemy.id });
+    return true;
+  }
+
   function handleEnemyDeath(state, enemy, events) {
     if (!enemy || enemy._deathHandled) return;
     enemy._deathHandled = true;
@@ -495,6 +513,18 @@ window.DF = window.DF || {};
 
     addLog(state, enemy.name + ' kaatuu maahan! (+' + enemy.xp + ' XP)', 'combat');
     if (events) events.push({ type: 'enemy_died', enemyId: enemy.id, xp: enemy.xp });
+
+    if (enemy.isBoss) {
+      var prevBossHp = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + 20);
+      p.mana = p.maxMana;
+      addLog(
+        state,
+        'VOITTO! ' + enemy.name + ' on kukistettu! Portaat syvyyksiin avautuvat (+' + (p.hp - prevBossHp) + ' HP & täysi Mana)!',
+        'system'
+      );
+      if (events) events.push({ type: 'boss_died', enemyId: enemy.id });
+    }
 
     // Level-up progression
     while (p.xp >= p.xpToNext) {
@@ -1005,7 +1035,7 @@ window.DF = window.DF || {};
       addLog(state, 'Seisot alaspäin vievien portaiden äärellä. Laskeutuminen on yksisuuntainen!', 'system');
     }
 
-    var turnResult = advanceTurn(state, { prevX: prevX, prevY: prevY });
+    var turnResult = advanceTurn(state, { prevX: prevX, prevY: prevY, isMove: true });
     return {
       ok: true,
       moved: true,
@@ -1023,6 +1053,17 @@ window.DF = window.DF || {};
     var dist = DF.Dungeon.tileDist(p.x, p.y, d.stairs.x, d.stairs.y);
     if (dist > 1) {
       return { ok: false, msg: 'Mene portaiden luo laskeutuaksesi.' };
+    }
+
+    // Seal stairs while a Boss is still alive on this floor!
+    if (d.enemies) {
+      for (var bi = 0; bi < d.enemies.length; bi++) {
+        if (d.enemies[bi] && d.enemies[bi].isBoss && d.enemies[bi].hp > 0) {
+          var sealMsg = d.enemies[bi].name + ' sinetöi portaat — kukista pomo ensin!';
+          addLog(state, sealMsg, 'danger');
+          return { ok: false, msg: sealMsg };
+        }
+      }
     }
 
     var nextDepth = d.depth + 1;
@@ -1046,8 +1087,10 @@ window.DF = window.DF || {};
 
     addLog(
       state,
-      'Laskeudut kivisiä portaita syvemmälle kerrokseen ' + nextDepth + '. Kiviovi sulkeutuu takanasi – paluuta ylös ei ole!',
-      'system'
+      state.dungeon.isBossFloor
+        ? ('Laskeudut kerrokseen ' + nextDepth + '. Kaukaa käytävistä kaikuu syvä härän karjahdus — Kryptan Minotauri vaeltaa tässä kerroksessa!')
+        : ('Laskeudut kivisiä portaita syvemmälle kerrokseen ' + nextDepth + '. Kiviovi sulkeutuu takanasi – paluuta ylös ei ole!'),
+      state.dungeon.isBossFloor ? 'danger' : 'system'
     );
 
     return { ok: true, depth: nextDepth };
@@ -1081,6 +1124,16 @@ window.DF = window.DF || {};
       }
     }
     return best;
+  }
+
+  function countEnemyWounds(enemy) {
+    if (!enemy || !enemy.wounds) return 0;
+    var count = 0;
+    if (enemy.wounds.bleeding > 0) count++;
+    if (enemy.wounds.stunned > 0) count++;
+    if (enemy.wounds.crippled_legs > 0) count++;
+    if (enemy.wounds.crippled_arms > 0) count++;
+    return count;
   }
 
   function playCard(state, cardUid, explicitTarget) {
@@ -1153,6 +1206,17 @@ window.DF = window.DF || {};
     // --- EXECUTE CARD! ---
     var events = [];
     var magic = DF.Inventory.getMagicSummary(inv);
+    var playerBlockAtStart = (p.block || 0) + (p.buffs.blocking || 0);
+    var playerHadBlock = playerBlockAtStart > 0;
+    var targetDistAtStart = target ? DF.Dungeon.tileDist(p.x, p.y, target.x, target.y) : 0;
+    var isLit = getPlayerLightRadius(state) >= 5.5;
+    var targetWoundsBefore = (target && target.wounds) ? {
+      bleeding: target.wounds.bleeding || 0,
+      stunned: target.wounds.stunned || 0,
+      crippled_legs: target.wounds.crippled_legs || 0,
+      crippled_arms: target.wounds.crippled_arms || 0
+    } : {};
+    var targetWoundMatched = !!(cs.ifTargetWound && target && targetWoundsBefore[cs.ifTargetWound.wound] > 0);
 
     if (!p.godMode) {
       p.mana = Math.max(0, p.mana - cs.manaCost);
@@ -1173,9 +1237,43 @@ window.DF = window.DF || {};
     }
 
     if (cs.block > 0) {
+      if (p.buffs.blockBoost) p.buffs.blockBoost = false;
       p.block = (p.block || 0) + cs.block;
       addLog(state, cs.name + ': +' + cs.block + ' Torjuntaa (yht. ' + p.block + ').', 'combat');
       events.push({ type: 'block', amount: cs.block });
+    }
+
+    if (cs.nextBlockBoost) {
+      p.buffs.blockBoost = true;
+      addLog(state, cs.name + ': seuraava Torjunta-korttisi antaa +50% Torjuntaa!', 'combat');
+    }
+
+    if (cs.manaPerBlock && cs.manaPerBlock.per > 0) {
+      var blkMana = Math.floor(playerBlockAtStart / cs.manaPerBlock.per);
+      if (cs.manaPerBlock.max > 0) blkMana = Math.min(cs.manaPerBlock.max, blkMana);
+      if (blkMana > 0) {
+        p.mana = Math.min(p.maxMana, p.mana + blkMana);
+        addLog(state, cs.name + ': ' + playerBlockAtStart + ' Torjuntaa → +' + blkMana + ' Manaa!', 'magic');
+      } else {
+        addLog(state, cs.name + ': ei tarpeeksi Torjuntaa manabonukseen.', 'info');
+      }
+    }
+
+    if (cs.ifHasBlock && playerHadBlock && cs.ifHasBlock.gainMana > 0) {
+      p.mana = Math.min(p.maxMana, p.mana + cs.ifHasBlock.gainMana);
+      addLog(state, cs.name + ': Torjunta aktivoi +' + cs.ifHasBlock.gainMana + ' Manaa!', 'magic');
+    }
+
+    if (cs.ifMinDist && target && targetDistAtStart >= cs.ifMinDist.dist && cs.ifMinDist.gainMana > 0) {
+      target.alerted = true;
+      p.mana = Math.min(p.maxMana, p.mana + cs.ifMinDist.gainMana);
+      addLog(state, cs.name + ': etäisyys ' + targetDistAtStart + ' → +' + cs.ifMinDist.gainMana + ' Manaa!', 'magic');
+    }
+
+    if (targetWoundMatched && cs.ifTargetWound.block > 0) {
+      p.block = (p.block || 0) + cs.ifTargetWound.block;
+      addLog(state, cs.name + ': haava-ehto antaa +' + cs.ifTargetWound.block + ' Torjuntaa!', 'combat');
+      events.push({ type: 'block', amount: cs.ifTargetWound.block });
     }
 
     if (cs.thorns > 0) {
@@ -1249,12 +1347,19 @@ window.DF = window.DF || {};
     }
 
     // Offensive hits
-    var targetHadDebuff = !!(target && target.wounds && (
-      target.wounds.bleeding > 0 ||
-      target.wounds.stunned > 0 ||
-      target.wounds.crippled_legs > 0 ||
-      target.wounds.crippled_arms > 0
-    ));
+    var targetWoundCount = countEnemyWounds(target);
+    var targetHadDebuff = targetWoundCount > 0;
+
+    if (cs.manaPerWound > 0 && target) {
+      target.alerted = true;
+      var woundMana = targetWoundCount * cs.manaPerWound;
+      if (woundMana > 0) {
+        p.mana = Math.min(p.maxMana, p.mana + woundMana);
+        addLog(state, cs.name + ': ' + targetWoundCount + ' haavaa → +' + woundMana + ' Manaa!', 'magic');
+      } else {
+        addLog(state, cs.name + ': kohteella ei ole haavoja (+0 Manaa).', 'info');
+      }
+    }
 
     if (cs.dmgFromBlock && cs.dmg <= 0 && target) {
       target.alerted = true;
@@ -1267,8 +1372,9 @@ window.DF = window.DF || {};
 
       var baseCrit = 0.08 + (magic.critBonus || 0) + ((magic.counts.bone_dice || 0) * 0.15) + (p.buffs.focusTurns > 0 ? 0.25 : 0);
       var critChance = Math.min(0.95, baseCrit * (cs.critMult || 1.0));
+      var totalHits = cs.hits + (cs.bonusHitsPerWound > 0 ? targetWoundCount * cs.bonusHitsPerWound : 0);
 
-      for (var h = 0; h < cs.hits; h++) {
+      for (var h = 0; h < totalHits; h++) {
         if (target.hp <= 0) break;
         p.attackCounter += 1;
 
@@ -1278,6 +1384,24 @@ window.DF = window.DF || {};
         }
         if (cs.debuffBonus > 0 && targetHadDebuff) {
           raw += cs.debuffBonus;
+        }
+        if (cs.dmgPerWound > 0 && targetWoundCount > 0) {
+          raw += targetWoundCount * cs.dmgPerWound;
+        }
+        if (cs.ifLitBonusDmg > 0 && isLit) {
+          raw += cs.ifLitBonusDmg;
+        }
+        if (cs.thornsDmgMult > 0 && (p.buffs.thorns || 0) > 0) {
+          raw += (p.buffs.thorns || 0) * cs.thornsDmgMult;
+        }
+        if (cs.ifHasBlock && playerHadBlock && cs.ifHasBlock.bonusDmg > 0) {
+          raw += cs.ifHasBlock.bonusDmg;
+        }
+        if (cs.ifMinDist && targetDistAtStart >= cs.ifMinDist.dist && cs.ifMinDist.bonusDmg > 0) {
+          raw += cs.ifMinDist.bonusDmg;
+        }
+        if (targetWoundMatched && cs.ifTargetWound.bonusDmg > 0) {
+          raw += cs.ifTargetWound.bonusDmg;
         }
         if (cs.lowHpBonus > 0 && p.hp <= p.maxHp * 0.5) {
           raw += cs.lowHpBonus;
@@ -1335,29 +1459,75 @@ window.DF = window.DF || {};
 
       if (target.hp <= 0) {
         handleEnemyDeath(state, target, events);
+      } else {
+        checkBossPhaseTransition(state, target, events);
       }
     }
 
-    // Apply card status / wounds (works for both damage cards and 0-damage debuff cards like Hiekan Heitto!)
-    if (target && target.hp > 0 && cs.inflict) {
+    // Apply card status / wounds (works for both damage cards, 0-damage debuff cards, and conditional ifHasBlock inflict!)
+    var mergedInflict = null;
+    if (cs.inflict) {
+      mergedInflict = {};
+      var baseWKeys = Object.keys(cs.inflict);
+      for (var bwk = 0; bwk < baseWKeys.length; bwk++) {
+        mergedInflict[baseWKeys[bwk]] = cs.inflict[baseWKeys[bwk]];
+      }
+    }
+    if (cs.ifHasBlock && playerHadBlock && cs.ifHasBlock.inflict) {
+      if (!mergedInflict) mergedInflict = {};
+      var condWKeys = Object.keys(cs.ifHasBlock.inflict);
+      for (var cwk = 0; cwk < condWKeys.length; cwk++) {
+        var cwId = condWKeys[cwk];
+        mergedInflict[cwId] = Math.max(mergedInflict[cwId] || 0, cs.ifHasBlock.inflict[cwId]);
+      }
+    }
+    if (cs.ifMinBlock && playerBlockAtStart >= cs.ifMinBlock.min && cs.ifMinBlock.inflict) {
+      if (!mergedInflict) mergedInflict = {};
+      var mbKeys = Object.keys(cs.ifMinBlock.inflict);
+      for (var mbk = 0; mbk < mbKeys.length; mbk++) {
+        var mbId = mbKeys[mbk];
+        mergedInflict[mbId] = Math.max(mergedInflict[mbId] || 0, cs.ifMinBlock.inflict[mbId]);
+      }
+    }
+    if (targetWoundMatched && cs.ifTargetWound.inflict) {
+      if (!mergedInflict) mergedInflict = {};
+      var twKeys = Object.keys(cs.ifTargetWound.inflict);
+      for (var twk = 0; twk < twKeys.length; twk++) {
+        var twId = twKeys[twk];
+        mergedInflict[twId] = Math.max(mergedInflict[twId] || 0, cs.ifTargetWound.inflict[twId]);
+      }
+    }
+
+    if (target && target.hp > 0 && mergedInflict) {
       target.alerted = true;
       var appliedAny = false;
-      var wKeys = Object.keys(cs.inflict);
+      var wKeys = Object.keys(mergedInflict);
       for (var wk = 0; wk < wKeys.length; wk++) {
         var wId = wKeys[wk];
-        var dur = cs.inflict[wId];
+        var dur = mergedInflict[wId];
         target.wounds[wId] = Math.max(target.wounds[wId] || 0, dur);
         appliedAny = true;
       }
       if (appliedAny) {
         if (cs.dmg <= 0) target.hurtTimer = 0.45;
-        if (cs.inflict.stunned) {
+        if (mergedInflict.stunned) {
+          var brokeCharge = !!target.charged;
+          target.charged = false;
+          target.chargeDirX = 0;
+          target.chargeDirY = 0;
+          if (target.bullChargeInterval > 0) target.chargeCounter = 0;
           target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
-          addLog(state, target.name + ' on TAINNOKSISSA!', 'combat');
+          addLog(
+            state,
+            brokeCharge
+              ? (target.name + ' on TAINNOKSISSA — rynnäkkö/lataus katkesi!')
+              : (target.name + ' on TAINNOKSISSA!'),
+            'combat'
+          );
         }
-        if (cs.inflict.bleeding) addLog(state, target.name + ' vuotaa verta / palaa!', 'combat');
-        if (cs.inflict.crippled_legs) addLog(state, target.name + ' on RAMPA (liikkuu hitaammin)!', 'combat');
-        if (cs.inflict.crippled_arms) {
+        if (mergedInflict.bleeding) addLog(state, target.name + ' vuotaa verta / palaa!', 'combat');
+        if (mergedInflict.crippled_legs) addLog(state, target.name + ' on RAMPA (liikkuu hitaammin)!', 'combat');
+        if (mergedInflict.crippled_arms) {
           addLog(state, target.name + ' on heikentynyt (-40% iskuvahinko)!', 'combat');
           if (target.intent && target.intent.dmg > 0) {
             target.intent.dmg = Math.max(1, Math.round(target.intent.dmg * 0.6));
@@ -1409,28 +1579,89 @@ window.DF = window.DF || {};
       }
     }
 
-    // Pushback effect (e.g., Työntö pushes enemy back to distance 2!)
-    if (cs.pushToDist > 0 && target && target.hp > 0) {
+    // Pushback effect (pushToDist or pushSteps + optional wallSlam damage/inflict!)
+    if ((cs.pushToDist > 0 || cs.pushSteps > 0) && target && target.hp > 0) {
       target.alerted = true;
-      var pdx = target.x > p.x ? 1 : (target.x < p.x ? -1 : 0);
-      var pdy = target.y > p.y ? 1 : (target.y < p.y ? -1 : 0);
+      var diffX = target.x - p.x;
+      var diffY = target.y - p.y;
+      var pdx = 0;
+      var pdy = 0;
+      if (Math.abs(diffX) > Math.abs(diffY)) {
+        pdx = diffX > 0 ? 1 : -1;
+      } else if (Math.abs(diffY) > Math.abs(diffX)) {
+        pdy = diffY > 0 ? 1 : -1;
+      } else {
+        pdx = diffX > 0 ? 1 : (diffX < 0 ? -1 : 0);
+        pdy = diffY > 0 ? 1 : (diffY < 0 ? -1 : 0);
+      }
+
       var pushedSteps = 0;
-      while (DF.Dungeon.tileDist(p.x, p.y, target.x, target.y) < cs.pushToDist) {
+      var hitWall = false;
+      var maxSteps = cs.pushSteps > 0 ? cs.pushSteps : 6;
+      while (pushedSteps < maxSteps) {
+        if (cs.pushToDist > 0 && cs.pushSteps <= 0 && DF.Dungeon.tileDist(p.x, p.y, target.x, target.y) >= cs.pushToDist) {
+          break;
+        }
         var nx = target.x + pdx;
         var ny = target.y + pdy;
         if (!DF.Dungeon.isWalkable(state.dungeon, nx, ny) || DF.Dungeon.getEnemyAt(state.dungeon, nx, ny)) {
+          hitWall = true;
           break;
         }
         target.x = nx;
         target.y = ny;
         pushedSteps++;
       }
+
       target.hurtTimer = 0.55;
       if (pushedSteps > 0) {
         var newDist = DF.Dungeon.tileDist(p.x, p.y, target.x, target.y);
         addLog(state, cs.name + ' sysää kohteen ' + target.name + ' ' + newDist + ' ruudun päähän!', 'combat');
         events.push({ type: 'push', enemyId: target.id, steps: pushedSteps });
-      } else {
+      }
+      if (hitWall && cs.wallSlam && target.hp > 0) {
+        var slamDmg = cs.wallSlam.dmg || 0;
+        if (slamDmg > 0) {
+          var slamAbs = 0;
+          if (target.block > 0) {
+            slamAbs = Math.min(target.block, slamDmg);
+            target.block -= slamAbs;
+            slamDmg -= slamAbs;
+          }
+          target.hp = Math.max(0, target.hp - slamDmg);
+          target.hurtTimer = 1.0;
+          addLog(state, 'SEINÄTÖRMÄYS! ' + target.name + ' iskeytyy seinään: ' + slamDmg + ' vahinkoa!', 'combat');
+          events.push({ type: 'card_hit', cardId: cs.cardId, damageType: 'physical', dmg: slamDmg, crit: false });
+          if (target.hp <= 0) {
+            handleEnemyDeath(state, target, events);
+          } else {
+            checkBossPhaseTransition(state, target, events);
+          }
+        }
+        if (target.hp > 0 && cs.wallSlam.inflict) {
+          var wsKeys = Object.keys(cs.wallSlam.inflict);
+          for (var wsk = 0; wsk < wsKeys.length; wsk++) {
+            var wsId = wsKeys[wsk];
+            target.wounds[wsId] = Math.max(target.wounds[wsId] || 0, cs.wallSlam.inflict[wsId]);
+          }
+          if (cs.wallSlam.inflict.stunned) {
+            var brokeWsCharge = !!target.charged;
+            target.charged = false;
+            target.chargeDirX = 0;
+            target.chargeDirY = 0;
+            if (target.bullChargeInterval > 0) target.chargeCounter = 0;
+            target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
+            addLog(
+              state,
+              brokeWsCharge
+                ? (target.name + ' on TAINNOKSISSA seinätörmäyksestä — rynnäkkö/lataus katkesi!')
+                : (target.name + ' on TAINNOKSISSA seinätörmäyksestä!'),
+              'combat'
+            );
+          }
+          triggerBloodChalice(state, magic, events);
+        }
+      } else if (pushedSteps === 0) {
         addLog(state, cs.name + ': seinä estää kohdetta ' + target.name + ' liikkumasta taaksepäin!', 'info');
       }
     }
@@ -1478,6 +1709,10 @@ window.DF = window.DF || {};
 
   function upgradeDeckCard(state, uid) {
     if (!state || !state.player || !state.deck || state.player.talentPoints <= 0) return false;
+    if (isInCombat(state)) {
+      addLog(state, 'Pakkaa ei voi muokata taistelun aikana!', 'info');
+      return false;
+    }
     if (DF.Deck.upgradeCard(state.deck, uid)) {
       state.player.talentPoints -= 1;
       addLog(state, 'Päivitit kortin (+) pakassasi!', 'magic');
@@ -1488,6 +1723,10 @@ window.DF = window.DF || {};
 
   function removeDeckCard(state, uid) {
     if (!state || !state.player || !state.deck || state.player.talentPoints <= 0) return false;
+    if (isInCombat(state)) {
+      addLog(state, 'Pakkaa ei voi muokata taistelun aikana!', 'info');
+      return false;
+    }
     if (DF.Deck.removeCard(state.deck, uid)) {
       state.player.talentPoints -= 1;
       addLog(state, 'Poistit kortin pysyvästi pakastasi!', 'system');
@@ -1671,12 +1910,15 @@ window.DF = window.DF || {};
         if (enemy.hp <= 0) {
           handleEnemyDeath(state, enemy, events);
           continue;
+        } else {
+          checkBossPhaseTransition(state, enemy, events);
         }
       }
 
-      // Stunned enemy skips turn
+      // Stunned enemy skips turn (also interrupts any charged smash!)
       if (enemy.wounds.stunned > 0) {
         enemy.wounds.stunned -= 1;
+        enemy.charged = false;
         if (enemy.wounds.crippled_arms > 0) enemy.wounds.crippled_arms -= 1;
         if (enemy.wounds.crippled_legs > 0) enemy.wounds.crippled_legs -= 1;
         addLog(state, enemy.name + ' horjuu tainnoksissa ja menettää vuoronsa!', 'combat');
@@ -1752,21 +1994,154 @@ window.DF = window.DF || {};
         var isOpportunity = !!(opts && opts.prevX != null &&
           DF.Dungeon.tileDist(enemy.x, enemy.y, opts.prevX, opts.prevY) === 1 &&
           dist > 1 &&
-          intent.type !== 'defend' && intent.type !== 'spawn');
+          intent.type !== 'defend' && intent.type !== 'spawn' && intent.type !== 'charge' && intent.type !== 'bull_charge' && intent.type !== 'bull_rush');
 
         var canAttackNow = !didSpawnThisTurn && (
           isOpportunity ||
           (dist <= atkRange && (dist === 1 || DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)))
         );
 
-        if (didSpawnThisTurn) {
-          // Spawn consumed this turn's action
+        var didChargeThisTurn = false;
+        var didBullRushThisTurn = false;
+
+        // Minotaur Boss Bull Charge windup (locks cardinal line toward player!)
+        if (!didSpawnThisTurn && intent.type === 'bull_charge' && dist <= (enemy.chargeRange || 4) && DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)) {
+          var bdx = p.x - enemy.x;
+          var bdy = p.y - enemy.y;
+          if (Math.abs(bdx) >= Math.abs(bdy)) {
+            enemy.chargeDirX = bdx >= 0 ? 1 : -1;
+            enemy.chargeDirY = 0;
+          } else {
+            enemy.chargeDirX = 0;
+            enemy.chargeDirY = bdy >= 0 ? 1 : -1;
+          }
+          enemy.block = intent.block || enemy.chargeBlock || 10;
+          enemy.charged = true;
+          enemy.chargeCounter = 0;
+          enemy.attackTimer = 0.7;
+          didChargeThisTurn = true;
+          var cDirName = enemy.chargeDirX > 0 ? 'itään' : (enemy.chargeDirX < 0 ? 'länteen' : (enemy.chargeDirY > 0 ? 'etelään' : 'pohjoiseen'));
+          addLog(state, enemy.name + ' kuopii kiveä ja lukitsee rynnäkön ' + cDirName + ' (+' + enemy.block + ' Torjunta) — VÄISTÄ SIVUUN!', 'danger');
+          events.push({ type: 'minotaur_charge', enemyId: enemy.id });
+        }
+
+        // Minotaur Boss Bull Rush execution (charges straight along locked line; crashes into walls if sidestepped!)
+        if (!didSpawnThisTurn && !didChargeThisTurn && intent.type === 'bull_rush') {
+          didBullRushThisTurn = true;
+          enemy.charged = false;
+          enemy.chargeCounter = 0;
+          var rdx = enemy.chargeDirX || 0;
+          var rdy = enemy.chargeDirY || 0;
+          if (rdx === 0 && rdy === 0) {
+            var fdx = p.x - enemy.x;
+            var fdy = p.y - enemy.y;
+            if (Math.abs(fdx) >= Math.abs(fdy)) { rdx = fdx >= 0 ? 1 : -1; rdy = 0; }
+            else { rdx = 0; rdy = fdy >= 0 ? 1 : -1; }
+          }
+          enemy.chargeDirX = 0;
+          enemy.chargeDirY = 0;
+
+          var rushLimit = enemy.chargeRange || 4;
+          var hitPlayer = false;
+          var crashedWall = false;
+          for (var rs = 0; rs < rushLimit; rs++) {
+            var rx = enemy.x + rdx;
+            var ry = enemy.y + rdy;
+            if (rx === p.x && ry === p.y) {
+              hitPlayer = true;
+              break;
+            }
+            if (!DF.Dungeon.isWalkable(dungeon, rx, ry) || DF.Dungeon.getEnemyAt(dungeon, rx, ry)) {
+              crashedWall = true;
+              break;
+            }
+            enemy.x = rx;
+            enemy.y = ry;
+          }
+
+          if (hitPlayer) {
+            enemyAttacked = true;
+            enemy.attackTimer = 1.0;
+            var rushRaw = intent.dmg || Math.round(enemy.dmgMax * (enemy.chargeMult || 1.9));
+            var rArmor = getPlayerArmor(state);
+            var rAfterArmor = Math.max(1, rushRaw - Math.floor(rArmor * 0.45));
+            var rCurBlock = (p.block || 0) + (p.buffs.blocking || 0);
+            var rBlocked = Math.min(rCurBlock, rAfterArmor);
+            p.block = Math.max(0, (p.block || 0) - rBlocked);
+            var rFinal = p.godMode ? 0 : Math.max(0, rAfterArmor - rBlocked);
+            p.hp = Math.max(p.godMode ? 1 : 0, p.hp - rFinal);
+            playerDamaged += rFinal;
+
+            addLog(
+              state,
+              enemy.name + ' RYNNÄKÖI PÄÄLLESI: ' + rFinal + ' vahinkoa' +
+                (rBlocked > 0 ? ' (' + rBlocked + ' torjuttu!)' : '') + '!',
+              rFinal > 0 ? 'danger' : 'combat'
+            );
+            events.push({ type: 'enemy_attack', enemyId: enemy.id, dmg: rFinal, blocked: rBlocked > 0 });
+
+            // Knock player 1 tile backward if open!
+            var knX = p.x + rdx;
+            var knY = p.y + rdy;
+            if (p.hp > 0 && DF.Dungeon.isWalkable(dungeon, knX, knY) && !DF.Dungeon.getEnemyAt(dungeon, knX, knY)) {
+              p.x = knX;
+              p.y = knY;
+              if (!dungeon.visited) dungeon.visited = {};
+              dungeon.visited[knX + ',' + knY] = true;
+              addLog(state, 'Rynnäkön voima lennättää sinut taaksepäin!', 'danger');
+            }
+
+            if ((p.buffs.thorns || 0) > 0 && enemy.hp > 0) {
+              enemy.hp = Math.max(0, enemy.hp - p.buffs.thorns);
+              enemy.hurtTimer = 1.0;
+              addLog(state, 'Vastaisku iskee takaisin: ' + p.buffs.thorns + ' vahinkoa!', 'combat');
+              if (enemy.hp <= 0) handleEnemyDeath(state, enemy, events);
+              else checkBossPhaseTransition(state, enemy, events);
+            }
+            if (magic.reflectRatio > 0 && rushRaw > 0 && enemy.hp > 0) {
+              var rRefl = Math.max(1, Math.round(rushRaw * magic.reflectRatio));
+              enemy.hp = Math.max(0, enemy.hp - rRefl);
+              enemy.hurtTimer = 1.0;
+              addLog(state, 'Peilikiven Siru heijastaa ' + rRefl + ' vahinkoa takaisin kohteeseen ' + enemy.name + '!', 'magic');
+              events.push({ type: 'reflect', enemyId: enemy.id, dmg: rRefl });
+              if (enemy.hp <= 0) handleEnemyDeath(state, enemy, events);
+              else checkBossPhaseTransition(state, enemy, events);
+            }
+            if (p.hp <= 0) {
+              p.dead = true;
+              p.deathReason = enemy.name + ' murskasi sinut rynnäköllään kerroksessa ' + dungeon.depth + '.';
+              addLog(state, 'KUOLIT! ' + p.deathReason, 'danger');
+              events.push({ type: 'player_died', killer: enemy.name });
+              break;
+            }
+          } else if (crashedWall) {
+            var crashDmg = enemy.wallCrashDmg || 12;
+            enemy.hp = Math.max(0, enemy.hp - crashDmg);
+            enemy.hurtTimer = 1.0;
+            enemy.wounds.stunned = Math.max(enemy.wounds.stunned || 0, 1);
+            addLog(state, 'KOLAUS! Väistit rynnäkön — ' + enemy.name + ' törmää kiviseinään (-' + crashDmg + ' HP & TAINNOKSISSA)!', 'combat');
+            events.push({ type: 'minotaur_crash', enemyId: enemy.id, dmg: crashDmg });
+            if (enemy.hp <= 0) {
+              handleEnemyDeath(state, enemy, events);
+            } else {
+              checkBossPhaseTransition(state, enemy, events);
+            }
+          } else {
+            addLog(state, 'Väistit kohteen ' + enemy.name + ' rynnäkön!', 'combat');
+          }
+        }
+
+        if (didSpawnThisTurn || didChargeThisTurn || didBullRushThisTurn) {
+          // Spawn, charge, or bull rush consumed this turn's action
         } else if (canAttackNow) {
           if (intent.type === 'defend') {
             enemy.block = intent.block || 7;
             addLog(state, enemy.name + ' nostaa suojauksen (+' + enemy.block + ' Torjunta)!', 'combat');
           } else {
             // Enemy executes its telegraphed attack (melee, venom bite, or ranged bow!)
+            if (enemy.bullChargeInterval > 0) {
+              enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
+            }
             enemyAttacked = true;
             enemy.attackTimer = 1.0;
 
@@ -1814,12 +2189,13 @@ window.DF = window.DF || {};
               events.push({ type: 'mana_drain', enemyId: enemy.id, amount: drained });
             }
 
-            // Thorns (from Iron Fortress card)
+            // Thorns (from Rautamuuri / Vastaterä)
             if ((p.buffs.thorns || 0) > 0 && enemy.hp > 0) {
               enemy.hp = Math.max(0, enemy.hp - p.buffs.thorns);
               enemy.hurtTimer = 1.0;
-              addLog(state, 'Rautamuuri iskee takaisin: ' + p.buffs.thorns + ' vahinkoa!', 'combat');
+              addLog(state, 'Vastaisku iskee takaisin: ' + p.buffs.thorns + ' vahinkoa!', 'combat');
               if (enemy.hp <= 0) handleEnemyDeath(state, enemy, events);
+              else checkBossPhaseTransition(state, enemy, events);
             }
 
             // Mirror Shard reflection back to attacker
@@ -1831,6 +2207,8 @@ window.DF = window.DF || {};
               events.push({ type: 'reflect', enemyId: enemy.id, dmg: reflected });
               if (enemy.hp <= 0) {
                 handleEnemyDeath(state, enemy, events);
+              } else {
+                checkBossPhaseTransition(state, enemy, events);
               }
             }
 
@@ -1867,6 +2245,9 @@ window.DF = window.DF || {};
             }
           }
         } else {
+          if (enemy.bullChargeInterval > 0 && intent.type !== 'bull_charge') {
+            enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
+          }
           // Move 1 tile closer (skipping every other turn if crippled_legs > 0)
           var canMove = true;
           if (enemy.wounds.crippled_legs > 0) {
@@ -1910,8 +2291,8 @@ window.DF = window.DF || {};
       }
     }
 
-    // Refill played card slots back up to 5 at end of turn (never discards kept cards!)
-    if (!p.dead && DF.Deck && state.deck) {
+    // End of turn: discard old hand and deal 5 new cards (movement never swaps cards, even in combat!)
+    if (!p.dead && DF.Deck && state.deck && !(opts && opts.isMove)) {
       DF.Deck.endTurnCycle(state.deck);
     }
 

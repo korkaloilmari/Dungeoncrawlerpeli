@@ -174,9 +174,33 @@ window.DF = window.DF || {};
     if (DF.Audio) {
       var sfx = templateId === 'skeleton' ? 'enemyAlertSkeleton'
         : ((templateId === 'spider' || templateId === 'mini_spider') ? 'enemyAlertSpider'
-          : (templateId === 'ghost' ? 'enemyAlertGhost' : 'enemyAlertOrc'));
+          : (templateId === 'ghost' ? 'enemyAlertGhost'
+            : (templateId === 'boss_minotaur' ? 'enemyAlertBoss' : 'enemyAlertOrc')));
       DF.Audio.play(sfx);
     }
+    syncUi();
+  }
+
+  function warpToBossFloor() {
+    var st = getState();
+    if (!st) return;
+    var targetDepth = Math.max(3, Math.ceil((st.dungeon.depth + 1) / 3) * 3);
+    if (st.dungeon.depth < 3) targetDepth = 3;
+    st.dungeon = DF.Dungeon.generate(targetDepth);
+    st.player.x = st.dungeon.startPos.x;
+    st.player.y = st.dungeon.startPos.y;
+    st.player.dir = st.dungeon.startDir;
+    st.player.block = 0;
+    st.player.mana = st.player.maxMana;
+    if (DF.Deck && st.dungeon.enemies) {
+      for (var ei = 0; ei < st.dungeon.enemies.length; ei++) {
+        st.dungeon.enemies[ei].block = 0;
+        DF.Deck.rollEnemyIntent(st.dungeon.enemies[ei]);
+      }
+    }
+    if (DF.Main && DF.Main.snapCamera) DF.Main.snapCamera();
+    DF.Combat.addLog(st, 'DEV: Siirryttiin kerrokseen ' + targetDepth + ' — Kryptan Minotauri vaeltaa käytävissä!', 'danger');
+    if (DF.Audio) DF.Audio.play('enemyAlertBoss');
     syncUi();
   }
 
@@ -612,9 +636,10 @@ window.DF = window.DF || {};
         row.innerHTML =
           '<div class="dev-row-meta">' +
             '<div class="gold-text">' + escapeHtml(m.name) + '</div>' +
-            '<div class="muted">HP ~' + m.baseHp + ' • Kantama ' + (m.attackRange || 1) +
+            '<div class="muted">' + (m.isBoss ? 'POMO • ' : '') + 'HP ~' + m.baseHp + ' • Panssari ' + (m.baseArmor || 0) + ' • Kantama ' + (m.attackRange || 1) +
               (m.poisonTurns ? ' • Myrkky' : '') +
               (m.spawnInterval ? ' • Synnyttää /' + m.spawnInterval + 'v' : '') +
+              (m.bullChargeInterval ? ' • Rynnäkkö /' + m.bullChargeInterval + 'v' : '') +
               (m.invisibleBeyond ? ' • Näkymätön >' + m.invisibleBeyond + 'r' : '') +
               (m.manaDrain ? ' • -' + m.manaDrain + ' Mana' : '') +
             '</div>' +
@@ -630,9 +655,10 @@ window.DF = window.DF || {};
 
     var grid = document.createElement('div');
     grid.className = 'dev-btn-grid';
-    grid.appendChild(makeBtn('📦 Arkku eteen', spawnChestInFront));
-    grid.appendChild(makeBtn('☠ Tapa lähin', killNearestEnemy));
-    grid.appendChild(makeBtn('💥 Tapa kaikki', killAllEnemies, 'btn-close'));
+    grid.appendChild(makeBtn('Kerros 3 (Minotauri)', warpToBossFloor, 'btn-primary'));
+    grid.appendChild(makeBtn('Arkku eteen', spawnChestInFront));
+    grid.appendChild(makeBtn('Tapa lähin', killNearestEnemy));
+    grid.appendChild(makeBtn('Tapa kaikki', killAllEnemies, 'btn-close'));
     body.appendChild(grid);
   }
 
@@ -678,6 +704,11 @@ window.DF = window.DF || {};
       ['bowShot', 'Jousi'],
       ['enemyAlertSpider', 'Hämähäkki'],
       ['enemyAlertGhost', 'Haamu'],
+      ['enemyAlertBoss', 'Minotauri'],
+      ['minotaurCharge', 'Rynnäkkö'],
+      ['minotaurCrash', 'Seinätörmäys'],
+      ['bossPhase2', 'Veriraivo'],
+      ['enemyDieBoss', 'Pomo kaatuu'],
       ['manaDrain', 'Manan imu'],
       ['spiderSpawn', 'Poikanen'],
       ['poisonTick', 'Myrkky'],

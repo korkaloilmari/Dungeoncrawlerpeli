@@ -402,6 +402,8 @@ window.DF = window.DF || {};
     if (p.thirst <= 20) bHtml += '<span class="buff-tag warn">JANO!</span>';
     if (p.buffs.powerStrikeReady) bHtml += '<span class="buff-tag">Murskaava Isku valmis</span>';
     if (p.buffs.battleCry) bHtml += '<span class="buff-tag">Taisteluhuuto (+50%)</span>';
+    if (p.buffs.spellBoost) bHtml += '<span class="buff-tag">Loitsuboosti (+50%)</span>';
+    if (p.buffs.blockBoost) bHtml += '<span class="buff-tag">Suoja-asento (+50%)</span>';
     if (p.buffs.shieldWallTurns > 0) bHtml += '<span class="buff-tag">Kilpimuuri (' + p.buffs.shieldWallTurns + ')</span>';
     if (p.buffs.focusTurns > 0) bHtml += '<span class="buff-tag">Ikiaikainen Näky (' + p.buffs.focusTurns + ')</span>';
     if (p.buffs.stoneTurns > 0) bHtml += '<span class="buff-tag">Kivennahka (' + p.buffs.stoneTurns + ')</span>';
@@ -453,6 +455,7 @@ window.DF = window.DF || {};
 
     // Contextual prompt (stairs / chest / loot in front or under feet)
     updateContextualPrompt();
+    updateBossHudBar();
 
     // Open Draft Reward modal if Orc just died and dropped a card pick!
     if (!p.dead && st.deck && st.deck.pendingDraft && app.activeModal !== 'draft' && app.activeModal !== 'death') {
@@ -595,42 +598,445 @@ window.DF = window.DF || {};
     skill: 'Taito'
   };
 
+  // ===================== PROCEDURAL TATTERED ANTIQUE SCROLL TEXTURE =====================
+  var SCROLL_TEX_CACHE = {};
+  var SCROLL_TYPE_PAL = {
+    attack:  { ink: [118, 26, 20],  ribbon: [138, 32, 24], ribbonHi: [184, 58, 44],  stain: [120, 22, 18] },
+    defense: { ink: [28, 66, 108],  ribbon: [34, 74, 118], ribbonHi: [74, 128, 178], stain: [40, 62, 86] },
+    spell:   { ink: [78, 36, 124],  ribbon: [88, 40, 138], ribbonHi: [146, 86, 206], stain: [74, 34, 108] },
+    skill:   { ink: [108, 78, 22],  ribbon: [118, 86, 26], ribbonHi: [186, 144, 58], stain: [92, 66, 24] }
+  };
+
+  function hashScrollSeed(str) {
+    var h = 2166136261;
+    var s = String(str || 'scroll');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % 9973 + 11;
+  }
+
+  function scrollHash2(x, y, seed) {
+    var h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) & 0xffff) / 65535;
+  }
+
+  function scrollVNoise(x, y, seed) {
+    var ix = Math.floor(x);
+    var iy = Math.floor(y);
+    var fx = x - ix;
+    var fy = y - iy;
+    var u = fx * fx * (3 - 2 * fx);
+    var v = fy * fy * (3 - 2 * fy);
+    var a = scrollHash2(ix, iy, seed);
+    var b = scrollHash2(ix + 1, iy, seed);
+    var c = scrollHash2(ix, iy + 1, seed);
+    var d = scrollHash2(ix + 1, iy + 1, seed);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+
+  function scrollFbm(x, y, seed) {
+    return (
+      scrollVNoise(x, y, seed) * 0.55 +
+      scrollVNoise(x * 2.1 + 7.3, y * 2.1 + 3.1, seed + 17) * 0.30 +
+      scrollVNoise(x * 4.3 + 1.9, y * 4.3 + 11.4, seed + 53) * 0.15
+    );
+  }
+
+  function getScrollBackdropUrl(cardType, cardId) {
+    var key = (cardType || 'skill') + '_' + (cardId || 'default');
+    if (SCROLL_TEX_CACHE[key]) return SCROLL_TEX_CACHE[key];
+
+    var W = 96;
+    var H = 140;
+    var seed = hashScrollSeed(key);
+    var tp = SCROLL_TYPE_PAL[cardType] || SCROLL_TYPE_PAL.skill;
+    var bayerMat = (typeof DEATH_BAYER4 !== 'undefined' && DEATH_BAYER4)
+      ? DEATH_BAYER4
+      : [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var img = ctx.createImageData(W, H);
+    var out = img.data;
+
+    function putPx(x, y, r, g, b, a) {
+      var o = (y * W + x) * 4;
+      out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = a;
+    }
+    function clampN(v, lo, hi) {
+      return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    // Deeper characterful rips in upper zone (beside art/header), tiny gentle nicks in text zone (y=64..118)
+    var ripsL = [
+      [22 + Math.floor(scrollHash2(1, 0, seed) * 18), 3.2 + scrollHash2(2, 0, seed) * 2.2, 2.2 + scrollHash2(3, 0, seed) * 1.8],
+      [46 + Math.floor(scrollHash2(4, 0, seed) * 14), 2.8 + scrollHash2(5, 0, seed) * 2.0, 2.0 + scrollHash2(6, 0, seed) * 1.8],
+      [74 + Math.floor(scrollHash2(7, 0, seed) * 18), 1.3 + scrollHash2(8, 0, seed) * 0.9, 1.5 + scrollHash2(9, 0, seed) * 1.2],
+      [100 + Math.floor(scrollHash2(19, 0, seed) * 14), 1.2 + scrollHash2(20, 0, seed) * 0.9, 1.4 + scrollHash2(21, 0, seed) * 1.2]
+    ];
+    var ripsR = [
+      [24 + Math.floor(scrollHash2(10, 0, seed) * 18), 3.2 + scrollHash2(11, 0, seed) * 2.2, 2.2 + scrollHash2(12, 0, seed) * 1.8],
+      [48 + Math.floor(scrollHash2(13, 0, seed) * 14), 2.8 + scrollHash2(14, 0, seed) * 2.0, 2.0 + scrollHash2(15, 0, seed) * 1.8],
+      [76 + Math.floor(scrollHash2(16, 0, seed) * 18), 1.3 + scrollHash2(17, 0, seed) * 0.9, 1.5 + scrollHash2(18, 0, seed) * 1.2],
+      [102 + Math.floor(scrollHash2(22, 0, seed) * 14), 1.2 + scrollHash2(23, 0, seed) * 0.9, 1.4 + scrollHash2(24, 0, seed) * 1.2]
+    ];
+
+    var leftEdge = new Int16Array(H);
+    var rightEdge = new Int16Array(H);
+    for (var y0 = 0; y0 < H; y0++) {
+      var inText0 = (y0 >= 64 && y0 <= 118);
+      var wobble = inText0 ? 1.6 : 2.6;
+      var jitter = inText0 ? 0.9 : 1.2;
+      var jl = (scrollVNoise(0.5, y0 * 0.24, seed + 101) - 0.5) * wobble + (scrollHash2(y0, 1, seed) - 0.5) * jitter;
+      var jr = (scrollVNoise(1.5, y0 * 0.24, seed + 202) - 0.5) * wobble + (scrollHash2(y0, 2, seed) - 0.5) * jitter;
+      for (var ri = 0; ri < ripsL.length; ri++) {
+        var dl = Math.abs(y0 - ripsL[ri][0]);
+        if (dl < ripsL[ri][2]) jl += (1 - dl / ripsL[ri][2]) * ripsL[ri][1];
+      }
+      for (var rj = 0; rj < ripsR.length; rj++) {
+        var dr = Math.abs(y0 - ripsR[rj][0]);
+        if (dr < ripsR[rj][2]) jr += (1 - dr / ripsR[rj][2]) * ripsR[rj][1];
+      }
+      if (y0 < 16) {
+        var tt = Math.max(0, (y0 - 11) / 5);
+        jl *= tt; jr *= tt;
+      } else if (y0 > H - 17) {
+        var tb = Math.max(0, (H - 12 - y0) / 5);
+        jl *= tb; jr *= tb;
+      }
+      var maxIn = inText0 ? 9 : 11;
+      leftEdge[y0] = Math.round(clampN(6.8 + jl, 5, maxIn));
+      rightEdge[y0] = Math.round(clampN(W - 7.8 - jr, W - 1 - maxIn, W - 6));
+    }
+
+    // Organic damp stains (warped with noise so they look like real aged water blotches)
+    var stains = [
+      [18 + scrollHash2(21, 1, seed) * 18, 26 + scrollHash2(22, 1, seed) * 26, 8 + scrollHash2(23, 1, seed) * 6],
+      [W - 20 - scrollHash2(24, 1, seed) * 18, 86 + scrollHash2(25, 1, seed) * 28, 8 + scrollHash2(26, 1, seed) * 7]
+    ];
+
+    // Two aged fold creases
+    var crease1Y = 44 + Math.floor(scrollHash2(30, 1, seed) * 14);
+    var crease1S = (scrollHash2(31, 1, seed) - 0.5) * 0.14;
+    var crease2Y = 92 + Math.floor(scrollHash2(32, 1, seed) * 18);
+    var crease2S = (scrollHash2(33, 1, seed) - 0.5) * 0.16;
+
+    // Tiny wormholes kept strictly in upper margins away from text
+    var holes = [
+      [9 + Math.floor(scrollHash2(40, 1, seed) * 2), 26 + Math.floor(scrollHash2(41, 1, seed) * 16)],
+      [W - 10 - Math.floor(scrollHash2(42, 1, seed) * 2), 40 + Math.floor(scrollHash2(43, 1, seed) * 18)]
+    ];
+
+    // Foxing / dried ink / blood specks
+    var specks = [];
+    for (var si = 0; si < 8; si++) {
+      specks.push([
+        12 + Math.floor(scrollHash2(50 + si, 2, seed) * (W - 24)),
+        16 + Math.floor(scrollHash2(50 + si, 3, seed) * (H - 32)),
+        0.7 + scrollHash2(50 + si, 4, seed) * 1.1,
+        (si % 3 === 0)
+      ]);
+    }
+
+    // ---- 1. WEATHERED PARCHMENT SHEET ----
+    var bx0 = 11, bx1 = W - 12, by0 = 16, by1 = H - 17;
+    for (var y = 11; y < H - 11; y++) {
+      var le = leftEdge[y];
+      var re = rightEdge[y];
+      var bRow = bayerMat[y & 3];
+      var inTextZone = (y >= 64 && y <= 118);
+      for (var x = le; x <= re; x++) {
+        var isHole = false;
+        var holeRim = false;
+        for (var hi = 0; hi < holes.length; hi++) {
+          var hd = Math.hypot(x - holes[hi][0], y - holes[hi][1]);
+          if (hd < 1.1) isHole = true;
+          else if (hd < 2.0) holeRim = true;
+        }
+        if (isHole) continue;
+
+        var distL = x - le;
+        var distR = re - x;
+        var distEdge = distL < distR ? distL : distR;
+        if (distEdge === 0) {
+          putPx(x, y, 22, 13, 6, 255);
+          continue;
+        }
+
+        var n = scrollFbm(x * 0.085, y * 0.085, seed);
+        var fine = scrollHash2(x, y, seed + 77) * 0.065;
+        var fiber = (y % 3 === 0) ? 0.026 : -0.013;
+
+        var edgeSpan = inTextZone ? 6.5 : 8.5;
+        var notchBurn = (distL < 5 ? Math.max(0, (le - 7) * 0.05) : 0) +
+                        (distR < 5 ? Math.max(0, ((W - 8) - re) * 0.05) : 0);
+        var edgeAge = Math.max(0, 1 - distEdge / edgeSpan) * (0.28 + notchBurn);
+
+        var rollShadow = 0;
+        if (y < 19) rollShadow = (1 - (y - 11) / 8) * 0.44;
+        else if (y > H - 20) rollShadow = (1 - (H - 12 - y) / 8) * 0.46;
+
+        // Organic noise-warped water stains (lighter over text for crisp legibility)
+        var stainDark = 0;
+        for (var sti = 0; sti < stains.length; sti++) {
+          var stp = stains[sti];
+          var warp = (scrollVNoise(x * 0.16, y * 0.16, seed + 600 + sti * 31) - 0.5) * 4.2;
+          var sd = Math.hypot(x - stp[0], y - stp[1]) + warp;
+          if (sd < stp[2] + 1.4) {
+            var stMult = inTextZone ? 0.65 : 1.0;
+            stainDark += (Math.abs(sd - stp[2]) < 1.5 ? 0.14 : 0.055) * stMult;
+          }
+        }
+
+        // Paper fold creases
+        var creaseMod = 0;
+        var cy1 = crease1Y + (x - W * 0.5) * crease1S;
+        var cy2 = crease2Y + (x - W * 0.5) * crease2S;
+        if (Math.abs(y - cy1) < 0.7) creaseMod -= 0.14;
+        else if (Math.abs(y - (cy1 + 1.1)) < 0.7) creaseMod += 0.09;
+        if (Math.abs(y - cy2) < 0.7) creaseMod -= 0.10;
+        else if (Math.abs(y - (cy2 + 1.1)) < 0.7) creaseMod += 0.07;
+
+        // Hairline micro-tears only on upper rips (never cutting across text!)
+        var tearCrack = 0;
+        if (!inTextZone) {
+          for (var tl = 0; tl < 2; tl++) {
+            if (Math.abs(y - ripsL[tl][0]) < 0.7 && distL < ripsL[tl][1] + 2.5) {
+              tearCrack = Math.max(tearCrack, (1 - distL / (ripsL[tl][1] + 2.5)) * 0.34);
+            }
+          }
+          for (var tr = 0; tr < 2; tr++) {
+            if (Math.abs(y - ripsR[tr][0]) < 0.7 && distR < ripsR[tr][1] + 2.5) {
+              tearCrack = Math.max(tearCrack, (1 - distR / (ripsR[tr][1] + 2.5)) * 0.34);
+            }
+          }
+        }
+
+        var frayHi = (distEdge === 1 && scrollHash2(x, y, seed + 33) > 0.35) ? 0.09 : 0;
+        var val = 0.74 + (n - 0.5) * 0.28 + fine + fiber + creaseMod + frayHi - edgeAge - rollShadow - stainDark - tearCrack;
+        if (holeRim) val -= 0.25;
+
+        var bBias = ((bRow[x & 3] / 16) - 0.5) * 0.08;
+        var v = clampN(val + bBias, 0, 1);
+
+        var r, g, b;
+        if (v > 0.80)      { r = 224; g = 202; b = 154; }
+        else if (v > 0.68) { r = 208; g = 182; b = 132; }
+        else if (v > 0.55) { r = 188; g = 158; b = 108; }
+        else if (v > 0.42) { r = 158; g = 126; b = 80; }
+        else if (v > 0.28) { r = 122; g = 91;  b = 53; }
+        else if (v > 0.16) { r = 86;  g = 60;  b = 34; }
+        else               { r = 52;  g = 34;  b = 18; }
+
+        for (var pk = 0; pk < specks.length; pk++) {
+          var sp = specks[pk];
+          if (Math.hypot(x - sp[0], y - sp[1]) <= sp[2]) {
+            var sc = sp[3] ? tp.stain : [78, 52, 26];
+            var wSp = inTextZone ? 0.26 : 0.42;
+            r = (r * (1 - wSp) + sc[0] * wSp) | 0;
+            g = (g * (1 - wSp) + sc[1] * wSp) | 0;
+            b = (b * (1 - wSp) + sc[2] * wSp) | 0;
+          }
+        }
+
+        // Worn illuminated manuscript double-border & corner filigree diamonds
+        var inOuter = ((x === bx0 || x === bx1) && y >= by0 && y <= by1) || ((y === by0 || y === by1) && x >= bx0 && x <= bx1);
+        var inInner = ((x === bx0 + 2 || x === bx1 - 2) && y >= by0 + 2 && y <= by1 - 2) || ((y === by0 + 2 || y === by1 - 2) && x >= bx0 + 2 && x <= bx1 - 2);
+        var inCorner =
+          (Math.abs(x - (bx0 + 3)) + Math.abs(y - (by0 + 3)) === 2) ||
+          (Math.abs(x - (bx1 - 3)) + Math.abs(y - (by0 + 3)) === 2) ||
+          (Math.abs(x - (bx0 + 3)) + Math.abs(y - (by1 - 3)) === 2) ||
+          (Math.abs(x - (bx1 - 3)) + Math.abs(y - (by1 - 3)) === 2);
+
+        if ((inOuter || inInner || inCorner) && distEdge >= 1) {
+          var wear = scrollHash2(x, y, seed + 909);
+          if (inCorner || (inOuter && wear > 0.16) || (inInner && wear > 0.34)) {
+            var aInk = inCorner ? 0.72 : (inOuter ? 0.56 : 0.32);
+            r = (r * (1 - aInk) + tp.ink[0] * aInk) | 0;
+            g = (g * (1 - aInk) + tp.ink[1] * aInk) | 0;
+            b = (b * (1 - aInk) + tp.ink[2] * aInk) | 0;
+          }
+        }
+
+        putPx(x, y, r, g, b, 255);
+      }
+    }
+
+    // ---- 2. CARVED WOODEN ROLLERS & COILED PARCHMENT CYLINDERS (TOP & BOTTOM) ----
+    function drawRoller(yTop, isBottom) {
+      var barH = 11;
+      for (var ry = 0; ry < barH; ry++) {
+        var yy = yTop + ry;
+        var ny = (ry / (barH - 1)) * 2 - 1;
+        var cyl = Math.cos((ny + 0.18) * 1.25);
+        var bRowR = bayerMat[yy & 3];
+        for (var xx = 0; xx < W; xx++) {
+          if (xx < 8 || xx >= W - 8) {
+            var fx = xx < 8 ? xx : (W - 1 - xx);
+            var halfH = fx >= 5 ? 2.6 : (fx >= 2 ? 4.2 : (fx === 1 ? 3.2 : 1.8));
+            var dy = Math.abs(ry - (barH - 1) * 0.5);
+            if (dy <= halfH) {
+              if (dy > halfH - 1.0 || fx === 0) {
+                putPx(xx, yy, 14, 8, 4, 255);
+              } else if (fx === 5 || fx === 6) {
+                var bc = 0.72 + (cyl - 0.5) * 0.55;
+                putPx(xx, yy, clampN(198 * bc, 40, 235) | 0, clampN(156 * bc, 30, 195) | 0, clampN(74 * bc, 15, 110) | 0, 255);
+              } else {
+                var grain = (scrollHash2(xx, yy, seed + 404) - 0.5) * 0.18;
+                var wc = clampN(0.45 + cyl * 0.52 + grain, 0.15, 1.0);
+                putPx(xx, yy, (128 * wc) | 0, (80 * wc) | 0, (42 * wc) | 0, 255);
+              }
+            }
+            continue;
+          }
+
+          if (ry === 0 || ry === barH - 1 || xx === 8 || xx === W - 9) {
+            putPx(xx, yy, 20, 11, 5, 255);
+            continue;
+          }
+
+          if (xx <= 11 || xx >= W - 12) {
+            var sc = ((xx + ry) % 2 === 0) ? 0.42 : 0.72;
+            putPx(xx, yy, (175 * sc) | 0, (142 * sc) | 0, (94 * sc) | 0, 255);
+            continue;
+          }
+
+          if ((xx >= 14 && xx <= 17) || (xx >= W - 18 && xx <= W - 15)) {
+            var rb = (cyl > 0.72 && (xx === 15 || xx === W - 16)) ? tp.ribbonHi : tp.ribbon;
+            var rf = clampN(0.45 + cyl * 0.60, 0.25, 1.08);
+            putPx(xx, yy, clampN(rb[0] * rf, 0, 255) | 0, clampN(rb[1] * rf, 0, 255) | 0, clampN(rb[2] * rf, 0, 255) | 0, 255);
+            continue;
+          }
+
+          var wrinkle = (scrollVNoise(xx * 0.28, ry * 0.5, seed + (isBottom ? 800 : 700)) - 0.5) * 0.22;
+          var rBias = ((bRowR[xx & 3] / 16) - 0.5) * 0.08;
+          var rv = clampN(0.28 + cyl * 0.62 + wrinkle + rBias, 0.10, 1.0);
+          if (rv > 0.78)      putPx(xx, yy, 232, 210, 162, 255);
+          else if (rv > 0.62) putPx(xx, yy, 206, 178, 128, 255);
+          else if (rv > 0.46) putPx(xx, yy, 172, 140, 92, 255);
+          else if (rv > 0.30) putPx(xx, yy, 128, 98, 58, 255);
+          else                putPx(xx, yy, 82, 58, 32, 255);
+        }
+      }
+    }
+
+    drawRoller(1, false);
+    drawRoller(H - 12, true);
+
+    ctx.putImageData(img, 0, 0);
+    var url = canvas.toDataURL('image/png');
+    SCROLL_TEX_CACHE[key] = url;
+    return url;
+  }
+
+  function formatCardDescHtml(rawDesc) {
+    var safe = escapeHtml(rawDesc || '');
+    return safe.replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
+      var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
+      return meta ? escapeHtml(meta.label) : match;
+    });
+  }
+
+  function formatCardDescPlain(rawDesc) {
+    return String(rawDesc || '').replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
+      var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
+      return meta ? (' ' + meta.label) : match;
+    }).replace(/\s+/g, ' ').trim();
+  }
+
   function buildPlayingCardInnerHtml(cs, hotkeyNum, showDraftHint) {
     var enoughMana = app.state ? (app.state.player.mana >= cs.manaCost) : true;
     var reqOk = cs.reqStatus.ok;
     var manaCls = cs.manaCost === 0 ? 'free' : (!enoughMana && !showDraftHint ? 'no-mana' : '');
     var artUrl = DF.Textures.getCardArtDataUrl(cs.cardId);
+    var scrollBgUrl = getScrollBackdropUrl(cs.type, cs.cardId);
 
     var reqHtml = '';
     if (cs.requires) {
       reqHtml = reqOk
-        ? '<div class="sc-req ok">✓ ' + escapeHtml(cs.reqStatus.label) + '</div>'
-        : '<div class="sc-req missing">✕ ' + escapeHtml(cs.reqStatus.label) + (cs.reqStatus.broken ? ' (RIKKI)' : '') + '</div>';
+        ? '<div class="sc-req ok">' + escapeHtml(cs.reqStatus.label) + '</div>'
+        : '<div class="sc-req missing">' + escapeHtml(cs.reqStatus.label) + (cs.reqStatus.broken ? ' (RIKKI)' : '') + '</div>';
     } else if (cs.raceOnly && DF.RACES[cs.raceOnly]) {
-      reqHtml = '<div class="sc-req racial">★ ' + escapeHtml(DF.RACES[cs.raceOnly].name.toUpperCase()) + '</div>';
+      reqHtml = '<div class="sc-req racial">' + escapeHtml(DF.RACES[cs.raceOnly].name.toUpperCase()) + '</div>';
     } else {
       reqHtml = '<div class="sc-req any">YLEINEN</div>';
     }
 
+    var typeLabels = { attack: 'HYÖKKÄYS', defense: 'TORJUNTA', spell: 'LOITSU', skill: 'TAITO' };
+    var footerRightHtml = showDraftHint === 'codex'
+      ? '<span class="sc-key">' + escapeHtml(typeLabels[cs.type] || 'KORTTI') + '</span>'
+      : (showDraftHint
+        ? '<span class="sc-key gold-text">VALITSE</span>'
+        : '<span class="sc-key">[' + hotkeyNum + ']</span>');
+
     return (
+      '<img class="sc-bg" src="' + scrollBgUrl + '" alt="" aria-hidden="true" />' +
       '<div class="sc-mana ' + manaCls + '" title="Manahinta">' + cs.manaCost + '</div>' +
-      '<div class="sc-header">' +
-        '<div class="sc-title">' + escapeHtml(cs.name) + '</div>' +
-      '</div>' +
-      '<div class="sc-art-frame">' +
-        '<img class="sc-art" src="' + artUrl + '" alt="" />' +
-        reqHtml +
-      '</div>' +
-      '<div class="sc-parchment">' +
-        '<div class="sc-desc">' + escapeHtml(cs.desc) + '</div>' +
-      '</div>' +
-      '<div class="sc-footer">' +
-        '<span class="sc-type">ETÄISYYS: ' + (cs.range || 0) + '</span>' +
-        (showDraftHint
-          ? '<span class="sc-key gold-text">VALITSE</span>'
-          : '<span class="sc-key">[' + hotkeyNum + ']</span>') +
+      '<div class="sc-scroll-content">' +
+        '<div class="sc-header">' +
+          '<div class="sc-title">' + escapeHtml(cs.name) + '</div>' +
+        '</div>' +
+        '<div class="sc-art-frame">' +
+          '<img class="sc-art" src="' + artUrl + '" alt="" />' +
+          reqHtml +
+        '</div>' +
+        '<div class="sc-parchment">' +
+          '<div class="sc-desc">' + formatCardDescHtml(cs.desc) + '</div>' +
+        '</div>' +
+        '<div class="sc-footer">' +
+          '<span class="sc-type">ETÄ: ' + (cs.range || 0) + '</span>' +
+          footerRightHtml +
+        '</div>' +
       '</div>'
     );
+  }
+
+  var handAnimState = {
+    deckRef: null,
+    cycleSeq: -1,
+    uids: {}
+  };
+
+  function spawnDiscardGhosts(handEl) {
+    if (!handEl) return;
+    var wrap = handEl.closest('.card-hand-wrap');
+    if (!wrap) return;
+
+    var oldCards = handEl.querySelectorAll('.spell-card');
+    if (!oldCards || oldCards.length === 0) return;
+
+    var wrapRect = wrap.getBoundingClientRect();
+    var ghostLayer = document.createElement('div');
+    ghostLayer.className = 'discard-ghost-layer';
+    ghostLayer.setAttribute('aria-hidden', 'true');
+
+    for (var g = 0; g < oldCards.length; g++) {
+      var src = oldCards[g];
+      var rect = src.getBoundingClientRect();
+      var cx = rect.left + rect.width * 0.5 - wrapRect.left;
+      var cy = rect.top + rect.height * 0.5 - wrapRect.top;
+      var clone = src.cloneNode(true);
+      clone.disabled = true;
+      clone.classList.remove('is-drawing');
+      clone.classList.add('is-discarding');
+      clone.style.position = 'absolute';
+      clone.style.left = (cx - src.offsetWidth * 0.5) + 'px';
+      clone.style.top = (cy - src.offsetHeight * 0.5) + 'px';
+      clone.style.transformOrigin = '50% 50%';
+      clone.style.marginLeft = '0px';
+      clone.style.setProperty('--discard-delay', (g * 26) + 'ms');
+      ghostLayer.appendChild(clone);
+    }
+
+    wrap.appendChild(ghostLayer);
+    setTimeout(function () {
+      if (ghostLayer.parentNode) ghostLayer.parentNode.removeChild(ghostLayer);
+    }, 380);
   }
 
   function renderCardHand() {
@@ -644,41 +1050,121 @@ window.DF = window.DF || {};
     $('hud-discard-cnt').textContent = deck.discardPile.length;
 
     var handEl = $('card-hand');
+    var curCycleSeq = deck.cycleSeq || 0;
+    var isNewDeck = (handAnimState.deckRef !== deck);
+    var isFullCycle = (!isNewDeck && curCycleSeq !== handAnimState.cycleSeq);
+
+    if (isFullCycle) {
+      spawnDiscardGhosts(handEl);
+    }
+
     handEl.innerHTML = '';
 
-    if (deck.hand.length === 0) {
-      handEl.innerHTML = '<div class="muted" style="padding:14px;font-size:11.5px;">Ei kortteja kädessä.</div>';
+    var count = deck.hand.length;
+    if (count === 0) {
+      handAnimState.deckRef = deck;
+      handAnimState.cycleSeq = curCycleSeq;
+      handAnimState.uids = {};
+      handEl.innerHTML = '<div class="muted hand-empty-msg">Ei kääröjä kädessä.</div>';
       return;
     }
 
-    for (var i = 0; i < deck.hand.length; i++) {
+    // Dynamic overlap so 1..8 tattered scrolls stay neatly fanned in hand without clipping
+    var overlapPx = count <= 3 ? -10
+      : (count === 4 ? -16
+        : (count === 5 ? -24
+          : (count === 6 ? -38
+            : (count === 7 ? -50 : -60))));
+    handEl.style.setProperty('--hand-overlap', overlapPx + 'px');
+
+    var maxAngle = count <= 1 ? 0 : Math.min(15, 3.4 * (count - 1));
+    var maxDrop = count <= 1 ? 0 : Math.min(22, 4.8 * (count - 1));
+    var cardNodes = [];
+    var drawOrder = 0;
+    var baseDelayMs = isFullCycle ? 70 : 0;
+    var nextUids = {};
+
+    function applyHoverSpread(hoveredIdx) {
+      for (var k = 0; k < cardNodes.length; k++) {
+        var shift = 0;
+        if (hoveredIdx >= 0 && k !== hoveredIdx) {
+          var delta = k - hoveredIdx;
+          if (Math.abs(delta) === 1) shift = delta < 0 ? -16 : 16;
+          else shift = delta < 0 ? -8 : 8;
+        }
+        cardNodes[k].style.setProperty('--fan-shift', shift + 'px');
+      }
+    }
+
+    for (var i = 0; i < count; i++) {
       (function (cardInst, idx) {
         var cs = DF.Deck.getCardStats(st, cardInst);
         if (!cs) return;
+
+        nextUids[cardInst.uid] = true;
+        var shouldAnimateDraw = isNewDeck || isFullCycle || !handAnimState.uids[cardInst.uid];
 
         var enoughMana = p.mana >= cs.manaCost;
         var reqOk = cs.reqStatus.ok;
         var inRangeTarget = cs.range > 0 ? DF.Combat.findBestEnemyInRange(st, cs.range) : true;
         var playable = enoughMana && reqOk && !!inRangeTarget;
 
+        var t = count > 1 ? ((idx / (count - 1)) * 2 - 1) : 0; // -1 .. +1
+        var rotDeg = (t * maxAngle).toFixed(2);
+        var dropPx = (Math.pow(Math.abs(t), 1.8) * maxDrop).toFixed(1);
+
         var card = document.createElement('button');
         card.className = 'spell-card type-' + cs.type +
           (cs.upgraded ? ' upgraded' : '') +
-          (!playable ? ' locked' : '');
+          (!playable ? ' locked' : '') +
+          (shouldAnimateDraw ? ' is-drawing' : '');
+        card.style.setProperty('--fan-rot', rotDeg + 'deg');
+        card.style.setProperty('--fan-y', dropPx + 'px');
+        card.style.setProperty('--fan-z', String(5 + idx));
+        card.style.setProperty('--fan-shift', '0px');
+
+        if (shouldAnimateDraw) {
+          card.style.setProperty('--draw-delay', (baseDelayMs + drawOrder * 58) + 'ms');
+          drawOrder++;
+          card.addEventListener('animationend', function () {
+            card.classList.remove('is-drawing');
+          }, { once: true });
+        }
 
         card.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
 
         card.title = !reqOk
           ? ('Vaatii ehjän varusteen käteen: ' + cs.reqStatus.label + ' (avaa [I] Reppu vaihtaaksesi)')
           : (!enoughMana ? ('Ei tarpeeksi manaa (' + cs.manaCost + ')')
-            : (!inRangeTarget ? ('Ei vihollista ' + cs.range + ' ruudun sisällä') : cs.desc));
+            : (!inRangeTarget ? ('Ei vihollista ' + cs.range + ' ruudun sisällä') : formatCardDescPlain(cs.desc)));
 
+        card.addEventListener('mouseenter', function () {
+          applyHoverSpread(idx);
+        });
+        card.addEventListener('mouseleave', function () {
+          applyHoverSpread(-1);
+        });
         card.onclick = function () {
           tryPlayCard(cardInst.uid, null);
         };
+
+        cardNodes.push(card);
         handEl.appendChild(card);
       })(deck.hand[i], i);
     }
+
+    if (drawOrder > 0) {
+      var pileEl = document.querySelector('.pile-badge');
+      if (pileEl) {
+        pileEl.classList.remove('is-pulsing');
+        void pileEl.offsetWidth;
+        pileEl.classList.add('is-pulsing');
+      }
+    }
+
+    handAnimState.deckRef = deck;
+    handAnimState.cycleSeq = curCycleSeq;
+    handAnimState.uids = nextUids;
   }
 
   function tryPlayCard(cardUid, explicitEnemy) {
@@ -707,14 +1193,14 @@ window.DF = window.DF || {};
             app.raycaster.triggerFlash('rgba(255, 110, 20, 1)', 0.34);
           }
         }
-      } else if (res.card.pushToDist > 0) {
+      } else if (res.card.pushToDist > 0 || res.card.pushSteps > 0) {
         app.raycaster.triggerSwing('both');
         app.raycaster.triggerFlash('rgba(230, 215, 170, 1)', 0.16);
       } else if (res.card.selfDmg > 0) {
         app.raycaster.triggerFlash('rgba(165, 22, 48, 1)', 0.28);
-      } else if (res.card.gainMana > 0 || res.card.spellBoost || res.card.draw > 0) {
+      } else if (res.card.gainMana > 0 || res.card.manaPerBlock || res.card.manaPerWound > 0 || res.card.spellBoost || res.card.draw > 0) {
         app.raycaster.triggerFlash('rgba(75, 150, 255, 1)', 0.22);
-      } else if (res.card.nextDmgBoost) {
+      } else if (res.card.nextDmgBoost || res.card.nextBlockBoost) {
         app.raycaster.triggerFlash('rgba(245, 175, 55, 0.95)', 0.24);
       } else if (res.card.inflict && res.card.range > 0) {
         app.raycaster.triggerSwing('right');
@@ -723,6 +1209,13 @@ window.DF = window.DF || {};
         app.raycaster.triggerSwing('left');
       } else if (res.card.heal > 0) {
         app.raycaster.triggerFlash('rgba(235, 205, 110, 1)', 0.22);
+      }
+      for (var bi2 = 0; bi2 < res.events.length; bi2++) {
+        if (res.events[bi2].type === 'boss_phase2') {
+          app.raycaster.triggerFlash('rgba(235, 45, 20, 1)', 0.48);
+        } else if (res.events[bi2].type === 'boss_died') {
+          app.raycaster.triggerFlash('rgba(255, 220, 110, 0.95)', 0.55);
+        }
       }
     }
 
@@ -775,6 +1268,53 @@ window.DF = window.DF || {};
     }
   }
 
+  function updateBossHudBar() {
+    var barEl = $('boss-hud-bar');
+    if (!barEl) return;
+    if (!app.state || !app.state.dungeon || !app.state.dungeon.enemies || app.state.player.dead) {
+      barEl.classList.add('hidden');
+      return;
+    }
+    var p = app.state.player;
+    var enemies = app.state.dungeon.enemies;
+    var activeBoss = null;
+    for (var i = 0; i < enemies.length; i++) {
+      var en = enemies[i];
+      if (!en || !en.isBoss || en.hp <= 0) continue;
+      var d = DF.Dungeon.tileDist(p.x, p.y, en.x, en.y);
+      if (en.alerted || d <= 6) {
+        activeBoss = en;
+        break;
+      }
+    }
+    if (!activeBoss) {
+      barEl.classList.add('hidden');
+      return;
+    }
+
+    barEl.classList.remove('hidden');
+    barEl.classList.toggle('phase-2', (activeBoss.bossPhase || 1) >= 2);
+    $('boss-hud-name').textContent = activeBoss.name;
+    $('boss-hud-phase').textContent = (activeBoss.bossPhase || 1) >= 2 ? 'VAIHE II: VERIRAIVO' : 'VAIHE I';
+    var pct = Math.max(0, Math.min(100, Math.round((activeBoss.hp / activeBoss.maxHp) * 100)));
+    $('boss-hp-fill').style.width = pct + '%';
+    $('boss-hp-text').textContent = activeBoss.hp + ' / ' + activeBoss.maxHp + ' HP' +
+      (activeBoss.block > 0 ? ('  |  Torjunta ' + activeBoss.block) : '');
+
+    var metaParts = [];
+    if (activeBoss.intent && activeBoss.intent.label) {
+      metaParts.push('<span class="boss-meta-tag intent">Aie: ' + escapeHtml(activeBoss.intent.label) + '</span>');
+    }
+    if (activeBoss.armor > 0) metaParts.push('<span class="boss-meta-tag">Panssari ' + activeBoss.armor + '</span>');
+    if (activeBoss.wounds) {
+      if (activeBoss.wounds.stunned > 0) metaParts.push('<span class="boss-meta-tag">Tainnoksissa (' + activeBoss.wounds.stunned + 'v)</span>');
+      if (activeBoss.wounds.bleeding > 0) metaParts.push('<span class="boss-meta-tag">Verenvuoto (' + activeBoss.wounds.bleeding + 'v)</span>');
+      if (activeBoss.wounds.crippled_legs > 0) metaParts.push('<span class="boss-meta-tag">Rampa (' + activeBoss.wounds.crippled_legs + 'v)</span>');
+      if (activeBoss.wounds.crippled_arms > 0) metaParts.push('<span class="boss-meta-tag">Heikentynyt (' + activeBoss.wounds.crippled_arms + 'v)</span>');
+    }
+    $('boss-hud-meta').innerHTML = metaParts.join('');
+  }
+
   function applyTurnVisualFeedback(turnResult) {
     if (DF.Audio && app.state) {
       DF.Audio.handleTurnResult(app.state, turnResult);
@@ -782,6 +1322,9 @@ window.DF = window.DF || {};
     if (!turnResult || !app.raycaster) return;
     var hadPoison = false;
     var hadManaDrain = false;
+    var hadBossPhase2 = false;
+    var hadMinotaurCrash = false;
+    var hadBossDied = false;
     var evs = turnResult.events || [];
     for (var i = 0; i < evs.length; i++) {
       if (evs[i].type === 'poison_dmg' || evs[i].type === 'player_poisoned') {
@@ -790,8 +1333,23 @@ window.DF = window.DF || {};
       if (evs[i].type === 'mana_drain') {
         hadManaDrain = true;
       }
+      if (evs[i].type === 'boss_phase2') {
+        hadBossPhase2 = true;
+      }
+      if (evs[i].type === 'minotaur_crash') {
+        hadMinotaurCrash = true;
+      }
+      if (evs[i].type === 'boss_died') {
+        hadBossDied = true;
+      }
     }
-    if (hadPoison && !turnResult.enemyAttacked) {
+    if (hadBossDied) {
+      app.raycaster.triggerFlash('rgba(255, 220, 110, 0.95)', 0.55);
+    } else if (hadBossPhase2) {
+      app.raycaster.triggerFlash('rgba(235, 45, 20, 1)', 0.48);
+    } else if (hadMinotaurCrash) {
+      app.raycaster.triggerFlash('rgba(245, 200, 95, 0.85)', 0.32);
+    } else if (hadPoison && !turnResult.enemyAttacked) {
       app.raycaster.triggerFlash('rgba(48, 195, 58, 0.92)', 0.36);
     } else if (hadManaDrain) {
       app.raycaster.triggerFlash('rgba(70, 210, 245, 0.92)', 0.42);
@@ -1738,6 +2296,121 @@ window.DF = window.DF || {};
   }
 
   // ===================== DECK VIEWER MODAL =====================
+  // ===================== CARD CODEX (ALL CARDS VIEWER) =====================
+  var codexFilter = 'all';
+
+  var CODEX_GROUPS = [
+    { key: 'sword', label: 'Miekka', match: function (c) { return c.requires === 'sword'; } },
+    { key: 'shield', label: 'Kilpi', match: function (c) { return c.requires === 'shield'; } },
+    { key: 'staff', label: 'Sauva', match: function (c) { return c.requires === 'staff'; } },
+    { key: 'bow', label: 'Jousi', match: function (c) { return c.requires === 'bow'; } },
+    { key: 'general', label: 'Yleinen', match: function (c) { return !c.requires && !c.raceOnly; } },
+    { key: 'racial', label: 'Rotukortit', match: function (c) { return !!c.raceOnly; } }
+  ];
+
+  function openCodexModal() {
+    if (app.activeModal === 'codex') {
+      closeAllModals(!app.state);
+      return;
+    }
+    if (app.activeModal === 'death' || app.activeModal === 'draft') return;
+    if (DF.Audio) DF.Audio.play('cardPlay');
+    renderCodexModal(codexFilter);
+    openModal('codex');
+  }
+
+  function renderCodexModal(activeKey) {
+    codexFilter = activeKey || 'all';
+    var allIds = Object.keys(DF.CARDS);
+    var countEl = $('codex-count');
+    if (countEl) countEl.textContent = allIds.length;
+
+    var filtersEl = $('codex-filters');
+    if (filtersEl) {
+      filtersEl.innerHTML = '';
+      var filterDefs = [{ key: 'all', label: 'Kaikki (' + allIds.length + ')' }];
+      for (var fi = 0; fi < CODEX_GROUPS.length; fi++) {
+        var g = CODEX_GROUPS[fi];
+        var gCount = 0;
+        for (var ci = 0; ci < allIds.length; ci++) {
+          if (g.match(DF.CARDS[allIds[ci]])) gCount++;
+        }
+        filterDefs.push({ key: g.key, label: g.label + ' (' + gCount + ')' });
+      }
+      for (var j = 0; j < filterDefs.length; j++) {
+        (function (fd) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'codex-filter-btn' + (codexFilter === fd.key ? ' active' : '');
+          btn.textContent = fd.label;
+          btn.onclick = function () {
+            if (DF.Audio) DF.Audio.play('uiClick');
+            renderCodexModal(fd.key);
+          };
+          filtersEl.appendChild(btn);
+        })(filterDefs[j]);
+      }
+    }
+
+    var legendEl = $('codex-legend');
+    if (legendEl && DF.KEYWORD_META) {
+      legendEl.innerHTML = '';
+      var glossKeys = ['pierce', 'bleed', 'cripple_legs', 'cripple_arms', 'stun', 'thorns', 'light', 'wall'];
+      for (var li = 0; li < glossKeys.length; li++) {
+        var kw = glossKeys[li];
+        var meta = DF.KEYWORD_META[kw];
+        if (!meta) continue;
+        var chip = document.createElement('span');
+        chip.className = 'codex-legend-item';
+        chip.title = meta.label + ': ' + meta.tip;
+        chip.innerHTML = '<span>' + escapeHtml(meta.label) + '</span>';
+        legendEl.appendChild(chip);
+      }
+    }
+
+    var bodyEl = $('codex-body');
+    if (!bodyEl) return;
+    bodyEl.innerHTML = '';
+
+    for (var gi = 0; gi < CODEX_GROUPS.length; gi++) {
+      var grp = CODEX_GROUPS[gi];
+      if (codexFilter !== 'all' && codexFilter !== grp.key) continue;
+
+      var groupIds = [];
+      for (var k = 0; k < allIds.length; k++) {
+        if (grp.match(DF.CARDS[allIds[k]])) groupIds.push(allIds[k]);
+      }
+      if (groupIds.length === 0) continue;
+
+      var sec = document.createElement('div');
+      sec.className = 'codex-group';
+
+      var head = document.createElement('div');
+      head.className = 'codex-group-head';
+      head.innerHTML = '<span>' + escapeHtml(grp.label) + '</span><span>' + groupIds.length + ' korttia</span>';
+      sec.appendChild(head);
+
+      var grid = document.createElement('div');
+      grid.className = 'deck-viewer-grid';
+
+      for (var m = 0; m < groupIds.length; m++) {
+        var cs = DF.Deck.getTemplateCardStats(groupIds[m]);
+        if (!cs) continue;
+        var box = document.createElement('div');
+        box.className = 'deck-card-box';
+
+        var cardEl = document.createElement('div');
+        cardEl.className = 'spell-card viewer-card type-' + cs.type;
+        cardEl.innerHTML = buildPlayingCardInnerHtml(cs, m + 1, 'codex');
+        box.appendChild(cardEl);
+        grid.appendChild(box);
+      }
+
+      sec.appendChild(grid);
+      bodyEl.appendChild(sec);
+    }
+  }
+
   function openTalentsModal() {
     if (!app.state || app.state.player.dead) return;
     if (DF.Audio) DF.Audio.play('cardPlay');
@@ -1748,16 +2421,30 @@ window.DF = window.DF || {};
   function renderTalentsModal() {
     var st = app.state;
     var deck = st.deck;
-    var minSize = (DF.Deck && DF.Deck.MIN_DECK_SIZE) ? DF.Deck.MIN_DECK_SIZE : 10;
+    var minSize = (DF.Deck && DF.Deck.MIN_DECK_SIZE) ? DF.Deck.MIN_DECK_SIZE : 15;
+    var inCombat = !!(DF.Combat && DF.Combat.isInCombat && DF.Combat.isInCombat(st));
 
     $('talents-points').textContent = (deck && deck.master) ? deck.master.length : 0;
+    var subEl = $('talents-subtitle');
+    if (subEl) {
+      subEl.innerHTML = inCombat
+        ? '<span class="combat-lock-text">⚔ Taistelu käynnissä — pakan muokkaaminen on estetty!</span> • vähintään <strong>' + minSize + '</strong> korttia aktiivisessa pakassa'
+        : 'Muokkaa pakkaa vapaasti • vähintään <strong>' + minSize + '</strong> korttia aktiivisessa pakassa';
+    }
     var body = $('talents-body');
     body.innerHTML = '';
 
     if (!deck || !deck.master) return;
     if (!deck.reserve) deck.reserve = [];
 
-    var canRemove = deck.master.length > minSize;
+    if (inCombat) {
+      var lockBanner = document.createElement('div');
+      lockBanner.className = 'deck-combat-lock-banner';
+      lockBanner.textContent = '⚔ Taistelussa — pakan muokkaaminen ei ole mahdollista! Voit tarkastella korttejasi, mutta muutokset avautuvat taistelun päätyttyä.';
+      body.appendChild(lockBanner);
+    }
+
+    var canRemove = !inCombat && deck.master.length > minSize;
 
     // --- SECTION 1: ACTIVE DECK ---
     var activeSec = document.createElement('div');
@@ -1768,9 +2455,11 @@ window.DF = window.DF || {};
     activeHead.innerHTML =
       '<span><strong>Aktiivinen pakka</strong> (' + deck.master.length + ' korttia • vähintään ' + minSize + ')</span>' +
       '<span class="muted">' +
-        (canRemove
-          ? 'Voit siirtää ylimääräisiä kortteja vapaasti sivupakkaan.'
-          : 'Lisää kortti sivupakasta tai draftista voidaksesi siirtää kortteja sivuun.') +
+        (inCombat
+          ? 'Pakan muokkaaminen on lukittu taistelun ajaksi.'
+          : (canRemove
+            ? 'Voit siirtää ylimääräisiä kortteja vapaasti sivupakkaan.'
+            : 'Lisää kortti sivupakasta tai draftista voidaksesi siirtää kortteja sivuun.')) +
       '</span>';
     activeSec.appendChild(activeHead);
 
@@ -1796,10 +2485,17 @@ window.DF = window.DF || {};
         btnBench.className = 'btn-secondary';
         btnBench.textContent = '↓ Sivuun';
         btnBench.disabled = !canRemove;
-        btnBench.title = canRemove
-          ? 'Siirrä kortti pois aktiivisesta pakasta sivupakkaan'
-          : ('Aktiivisessa pakassa täytyy olla vähintään ' + minSize + ' korttia!');
+        btnBench.title = inCombat
+          ? 'Pakkaa ei voi muokata taistelun aikana!'
+          : (canRemove
+            ? 'Siirrä kortti pois aktiivisesta pakasta sivupakkaan'
+            : ('Aktiivisessa pakassa täytyy olla vähintään ' + minSize + ' korttia!'));
         btnBench.onclick = function () {
+          if (DF.Combat && DF.Combat.isInCombat && DF.Combat.isInCombat(st)) {
+            if (DF.Audio) DF.Audio.play('uiError');
+            renderTalentsModal();
+            return;
+          }
           if (DF.Deck.moveToReserve(deck, cardInst.uid)) {
             if (DF.Audio) DF.Audio.play('cardPlay');
             refreshHud();
@@ -1826,7 +2522,11 @@ window.DF = window.DF || {};
     resHead.className = 'deck-section-header';
     resHead.innerHTML =
       '<span><strong>Sivupakka / Varasto</strong> (' + deck.reserve.length + ' korttia)</span>' +
-      '<span class="muted">Kortit varastossa eivät tule käteen — voit palauttaa ne pakkaan milloin vain!</span>';
+      '<span class="muted">' +
+        (inCombat
+          ? 'Korttien siirtäminen ja poistaminen on estetty taistelun aikana.'
+          : 'Kortit varastossa eivät tule käteen — voit palauttaa ne pakkaan taistelun ulkopuolella!') +
+      '</span>';
     resSec.appendChild(resHead);
 
     if (deck.reserve.length === 0) {
@@ -1857,8 +2557,16 @@ window.DF = window.DF || {};
           btnAdd.type = 'button';
           btnAdd.className = 'btn-primary';
           btnAdd.textContent = '↑ Pakkaan';
-          btnAdd.title = 'Lisää kortti takaisin aktiiviseen pakkaan';
+          btnAdd.disabled = inCombat;
+          btnAdd.title = inCombat
+            ? 'Pakkaa ei voi muokata taistelun aikana!'
+            : 'Lisää kortti takaisin aktiiviseen pakkaan';
           btnAdd.onclick = function () {
+            if (DF.Combat && DF.Combat.isInCombat && DF.Combat.isInCombat(st)) {
+              if (DF.Audio) DF.Audio.play('uiError');
+              renderTalentsModal();
+              return;
+            }
             if (DF.Deck.moveToActive(deck, cardInst.uid)) {
               if (DF.Audio) DF.Audio.play('draftPick');
               refreshHud();
@@ -1871,8 +2579,16 @@ window.DF = window.DF || {};
           btnDel.type = 'button';
           btnDel.className = 'btn-close';
           btnDel.textContent = '✕';
-          btnDel.title = 'Poista kortti pysyvästi';
+          btnDel.disabled = inCombat;
+          btnDel.title = inCombat
+            ? 'Pakkaa ei voi muokata taistelun aikana!'
+            : 'Poista kortti pysyvästi';
           btnDel.onclick = function () {
+            if (DF.Combat && DF.Combat.isInCombat && DF.Combat.isInCombat(st)) {
+              if (DF.Audio) DF.Audio.play('uiError');
+              renderTalentsModal();
+              return;
+            }
             if (DF.Deck.deleteFromReserve(deck, cardInst.uid)) {
               if (DF.Audio) DF.Audio.play('uiClick');
               refreshHud();
@@ -3751,6 +4467,20 @@ window.DF = window.DF || {};
     $('btn-start-game').onclick = startNewRun;
     $('btn-open-inv').onclick = function () { openInventoryModal(); };
     $('btn-open-talents').onclick = openTalentsModal;
+    var codexBtns = document.querySelectorAll('.js-open-codex');
+    for (var cb = 0; cb < codexBtns.length; cb++) {
+      codexBtns[cb].onclick = function () { openCodexModal(); };
+    }
+    var btnCodexClose = $('btn-codex-close');
+    if (btnCodexClose) {
+      btnCodexClose.onclick = function () { closeAllModals(!app.state); };
+    }
+    var modalCodexEl = $('modal-codex');
+    if (modalCodexEl) {
+      modalCodexEl.addEventListener('click', function (e) {
+        if (e.target === modalCodexEl) closeAllModals(!app.state);
+      });
+    }
     $('btn-racial').onclick = triggerRacialSkill;
     $('btn-end-turn').onclick = doEndTurn;
     $('btn-draft-skip').onclick = function () {
@@ -3824,6 +4554,11 @@ window.DF = window.DF || {};
           closeAllModals(true);
           return;
         }
+        if (k === 'c') {
+          e.preventDefault();
+          openCodexModal();
+          return;
+        }
         if (app.activeModal) return;
         var titleScr = $('screen-title');
         if (titleScr && titleScr.classList.contains('active') && k === 'enter') {
@@ -3873,6 +4608,14 @@ window.DF = window.DF || {};
         return;
       }
 
+      if (app.activeModal === 'codex') {
+        if (k === 'c') {
+          e.preventDefault();
+          closeAllModals();
+        }
+        return;
+      }
+
       if (app.activeModal === 'draft' || app.activeModal === 'death') return;
 
       // In-world controls
@@ -3887,6 +4630,7 @@ window.DF = window.DF || {};
       else if (k === 'g') { e.preventDefault(); triggerRacialSkill(); }
       else if (k === 'i' || k === 'tab') { e.preventDefault(); openInventoryModal(); }
       else if (k === 'k') { e.preventDefault(); openTalentsModal(); }
+      else if (k === 'c') { e.preventDefault(); openCodexModal(); }
       else if (k >= '1' && k <= '8') {
         var idx = parseInt(k, 10) - 1;
         if (app.state.deck && app.state.deck.hand[idx]) {

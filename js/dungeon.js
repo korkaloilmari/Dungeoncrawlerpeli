@@ -251,6 +251,12 @@ window.DF = window.DF || {};
       if (items.length === 0) {
         items.push(DF.Inventory.createItem(pick(['oak_staff', 'mana_potion'])));
       }
+    } else if (source === 'boss_minotaur') {
+      // Boss hoard: guaranteed Magic Relic + top-tier gear + survival supplies!
+      items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
+      items.push(DF.Inventory.createItem(pick(['orc_cleaver', 'iron_shield', 'long_bow', 'oak_staff', 'chain_tunic', 'expedition_pack'])));
+      items.push(DF.Inventory.createItem('health_potion'));
+      items.push(DF.Inventory.createItem(pick(['whetstone', 'mana_potion', 'dried_meat'])));
     } else {
       // 'orc' drop
       if (Math.random() < 0.78) {
@@ -389,12 +395,16 @@ window.DF = window.DF || {};
       name = 'Myrkkyhämähäkki';
     } else if (tpl.id === 'ghost' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
       name = 'Kalmahaamu';
+    } else if (tpl.id === 'boss_minotaur' && depth >= 6) {
+      name = 'Veriminotauri';
     }
 
     return {
       id: tpl.id + '_' + depth + '_' + (idSuffix != null ? idSuffix : ('dyn_' + (nextDynamicEnemyId++))),
       templateId: tpl.id,
       name: name,
+      isBoss: !!tpl.isBoss,
+      bossPhase: 1,
       x: x,
       y: y,
       hp: maxHp,
@@ -409,6 +419,15 @@ window.DF = window.DF || {};
       spawnInterval: tpl.spawnInterval || 0,
       spawnTemplateId: tpl.spawnTemplateId || null,
       spawnCounter: 0,
+      bullChargeInterval: tpl.bullChargeInterval || 0,
+      chargeBlock: tpl.chargeBlock || 0,
+      chargeMult: tpl.chargeMult || 2.0,
+      chargeRange: tpl.chargeRange || 4,
+      wallCrashDmg: tpl.wallCrashDmg || 12,
+      chargeCounter: 0,
+      charged: false,
+      chargeDirX: 0,
+      chargeDirY: 0,
       invisibleBeyond: tpl.invisibleBeyond || 0,
       physicalResist: tpl.physicalResist || 0,
       manaDrain: tpl.manaDrain || 0,
@@ -659,6 +678,29 @@ window.DF = window.DF || {};
       enemies.push(createEnemy(pickTplId, depth, pos.x, pos.y, enemies.length + 1));
     }
 
+    // Spawn the Minotaur Boss inside the normal procedural dungeon on every 3rd floor (3, 6, 9...) near the stairs!
+    var isBossFloor = (depth % 3 === 0);
+    if (isBossFloor) {
+      var bestBossTile = null;
+      var bestBossScore = 99999;
+      for (var bt = 0; bt < reachableTiles.length; bt++) {
+        var candB = reachableTiles[bt];
+        var bKey = candB.x + ',' + candB.y;
+        if (occupied[bKey]) continue;
+        if (candB.dist < 4) continue;
+        var dToStairs = manhattan(candB.x, candB.y, stairs.x, stairs.y);
+        if (dToStairs < 1) continue;
+        if (dToStairs < bestBossScore) {
+          bestBossScore = dToStairs;
+          bestBossTile = candB;
+        }
+      }
+      if (bestBossTile) {
+        occupied[bestBossTile.x + ',' + bestBossTile.y] = true;
+        enemies.push(createEnemy('boss_minotaur', depth, bestBossTile.x, bestBossTile.y, 'boss'));
+      }
+    }
+
     // Spawn random atmospheric wall torches mounted on dungeon walls
     var torchCandidates = [];
     for (var ty = 1; ty < height - 1; ty++) {
@@ -713,6 +755,7 @@ window.DF = window.DF || {};
 
     return {
       depth: depth,
+      isBossFloor: isBossFloor,
       width: width,
       height: height,
       grid: grid,

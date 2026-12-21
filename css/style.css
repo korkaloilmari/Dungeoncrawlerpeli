@@ -276,6 +276,9 @@ button:disabled {
   top: 14px;
   right: 18px;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .title-stage {
@@ -888,7 +891,7 @@ button:disabled {
   image-rendering: crisp-edges;
 }
 .viewport-overlay.bottom-center {
-  bottom: 12px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   color: #e8d8ba;
@@ -897,9 +900,10 @@ button:disabled {
   box-shadow: inset 1px 1px 0 var(--gold-dim), inset -1px -1px 0 #14100c;
 }
 
-/* ===================== SLAY-THE-SPIRE 1994 DOS PLAYING CARD TRAY ===================== */
+/* ===================== FIRST-PERSON HAND & ANTIQUE SCROLL TRAY ===================== */
 .deck-tray {
   position: relative;
+  z-index: 15;
   background-color: var(--bg-stone);
   background-image: var(--dither-fine), var(--stone-wall-ui);
   background-size: 2px 2px, 48px 48px;
@@ -913,12 +917,14 @@ button:disabled {
   display: grid;
   grid-template-columns: 186px 1fr;
   gap: 10px;
-  height: 224px;
+  height: 228px;
   flex-shrink: 0;
   overflow: visible;
 }
 
 .deck-tray-side {
+  position: relative;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -960,125 +966,248 @@ button:disabled {
   font-size: 10px;
 }
 
+/* Deep shadowed dungeon alcove behind the player's fanned scroll hand */
 .card-hand-wrap {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: flex-end;
+  justify-content: center;
   min-width: 0;
   overflow: visible;
+  background:
+    radial-gradient(ellipse 72% 90% at 50% 100%, rgba(48, 30, 14, 0.28) 0%, rgba(10, 7, 5, 0.86) 62%, rgba(4, 3, 3, 0.96) 100%),
+    var(--dither-heavy);
+  border: 2px solid #000;
+  box-shadow:
+    inset 3px 3px 0 #020202,
+    inset -2px -2px 0 #2e241b;
 }
 
 .card-hand {
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  gap: 9px;
+  width: 100%;
   flex: 1;
-  overflow-x: auto;
-  overflow-y: visible;
-  padding: 12px 6px 4px;
+  overflow: visible;
+  padding: 0 12px 6px;
+  animation: handSway 4.2s steps(4, end) infinite;
+}
+.card-hand:hover {
+  animation-play-state: paused;
 }
 
-/* AUTHENTIC PORTRAIT 1994 FANTASY PLAYING CARD */
+@keyframes handSway {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+
+.hand-empty-msg {
+  padding: 14px 18px 24px;
+  font-size: 11.5px;
+  text-shadow: 1px 1px 0 #000;
+}
+
+/* ===================== TATTERED AGED MEDIEVAL PARCHMENT SCROLL CARD ===================== */
 .spell-card {
+  --scroll-accent: #6e4f24;
+  --scroll-accent-hi: #b88b42;
+
   position: relative;
-  width: 132px;
-  min-width: 126px;
-  max-width: 138px;
-  height: 184px;
+  width: 148px;
+  min-width: 142px;
+  max-width: 152px;
+  height: 208px;
   flex: 0 0 auto;
-  background-color: #241b13;
-  background-image: var(--dither-fine);
-  border: 2px solid #000;
-  box-shadow:
-    inset 2px 2px 0 #7a6343,
-    inset -2px -2px 0 #140f0a,
-    inset 0 0 0 4px #302418,
-    3px 4px 0 rgba(0, 0, 0, 0.85);
-  padding: 6px;
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   text-align: left;
   text-transform: none;
   font-weight: normal;
+  letter-spacing: 0;
+  text-shadow: none;
+  color: #1c1108;
   cursor: pointer;
-  transition: transform 0.1s ease-out;
+  overflow: visible;
+  transition: transform 0.14s cubic-bezier(0.2, 0.85, 0.25, 1), filter 0.14s ease-out;
 }
 
-/* Card-type colored ornate inner frames */
+/* Override generic <button> hover/active chrome cleanly */
+.spell-card:hover:not(:disabled),
+.spell-card:active:not(:disabled) {
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  color: #1c1108;
+}
+
+/* Card-type illuminated ink accents */
 .spell-card.type-attack {
-  background-color: #2b1511;
-  box-shadow:
-    inset 2px 2px 0 #a34733,
-    inset -2px -2px 0 #170806,
-    inset 0 0 0 4px #3d1912,
-    3px 4px 0 rgba(0, 0, 0, 0.85);
+  --scroll-accent: #7a1b14;
+  --scroll-accent-hi: #b53428;
 }
 .spell-card.type-defense {
-  background-color: #131e2b;
-  box-shadow:
-    inset 2px 2px 0 #4d7eb3,
-    inset -2px -2px 0 #070d14,
-    inset 0 0 0 4px #182a40,
-    3px 4px 0 rgba(0, 0, 0, 0.85);
+  --scroll-accent: #1c426b;
+  --scroll-accent-hi: #3f76ad;
 }
 .spell-card.type-spell {
-  background-color: #201430;
-  box-shadow:
-    inset 2px 2px 0 #9562db,
-    inset -2px -2px 0 #0d0617,
-    inset 0 0 0 4px #2d1a47,
-    3px 4px 0 rgba(0, 0, 0, 0.85);
+  --scroll-accent: #4c2178;
+  --scroll-accent-hi: #8a4fd1;
 }
 .spell-card.type-skill {
-  background-color: #261f12;
-  box-shadow:
-    inset 2px 2px 0 #b89146,
-    inset -2px -2px 0 #120e07,
-    inset 0 0 0 4px #382c17,
-    3px 4px 0 rgba(0, 0, 0, 0.85);
+  --scroll-accent: #694d15;
+  --scroll-accent-hi: #b38932;
 }
 
-.spell-card:hover:not(.locked) {
-  transform: translateY(-16px) scale(1.06);
-  box-shadow:
-    inset 2px 2px 0 var(--gold-bright),
-    inset -2px -2px 0 #2b1d0f,
-    inset 0 0 0 4px #6b522c,
-    0 10px 0 rgba(0, 0, 0, 0.9);
-  z-index: 20;
+/* Procedurally generated pixel-art tattered antique scroll backdrop */
+.sc-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
 }
-.spell-card:active:not(.locked) {
-  transform: translateY(-8px) scale(1.02);
-  padding: 6px;
+
+/* Inner manuscript content cleanly inset inside the ornate torn scroll borders & wooden rollers */
+.sc-scroll-content {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  padding: 24px 20px 23px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* FANNED HELD-IN-HAND PERSPECTIVE ARC IN #card-hand */
+.card-hand .spell-card {
+  margin-left: var(--hand-overlap, -22px);
+  transform-origin: 50% 128%;
+  transform: translateX(var(--fan-shift, 0px)) translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+  z-index: var(--fan-z, 6);
+  filter: drop-shadow(-4px 6px 0 rgba(0, 0, 0, 0.84));
+}
+.card-hand .spell-card:first-child {
+  margin-left: 0;
+}
+
+/* Lift scroll smoothly upright out of the hand fan on hover */
+.card-hand .spell-card:hover:not(.locked) {
+  transform: translateX(0px) translateY(-50px) rotate(0deg) scale(1.13);
+  z-index: 60;
+  filter: drop-shadow(0 14px 0 rgba(0, 0, 0, 0.88)) brightness(1.07);
+}
+.card-hand .spell-card:active:not(.locked) {
+  transform: translateX(0px) translateY(-60px) rotate(0deg) scale(1.08);
+  z-index: 60;
+}
+
+/* Staggered card-draw animation swooping from the draw pile into the fanned hand */
+.card-hand .spell-card.is-drawing {
+  animation: cardDrawIn 0.34s cubic-bezier(0.18, 0.88, 0.28, 1) var(--draw-delay, 0ms) backwards;
+}
+.card-hand .spell-card.is-drawing:hover {
+  animation: none;
+}
+
+@keyframes cardDrawIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-230px) translateY(78px) rotate(-30deg) scale(0.54);
+  }
+  65% {
+    opacity: 1;
+    transform: translateX(calc(var(--fan-shift, 0px) + 6px)) translateY(calc(var(--fan-y, 0px) - 12px)) rotate(calc(var(--fan-rot, 0deg) + 2.5deg)) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(var(--fan-shift, 0px)) translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg)) scale(1);
+  }
+}
+
+/* Non-blocking ghost layer for old scrolls sweeping off to discard at end of turn */
+.discard-ghost-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+.discard-ghost-layer .spell-card.is-discarding {
+  pointer-events: none;
+  animation: cardDiscardOut 0.24s cubic-bezier(0.45, 0.05, 0.85, 0.45) var(--discard-delay, 0ms) forwards;
+}
+
+@keyframes cardDiscardOut {
+  0% {
+    opacity: 0.92;
+    transform: translateX(0px) translateY(0px) rotate(var(--fan-rot, 0deg)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(195px) translateY(76px) rotate(calc(var(--fan-rot, 0deg) + 24deg)) scale(0.56);
+  }
+}
+
+.pile-badge.is-pulsing strong {
+  animation: pilePulse 0.32s ease-out;
+}
+@keyframes pilePulse {
+  0% { color: #fff4c2; }
+  100% { color: var(--gold); }
 }
 
 .spell-card.locked {
-  opacity: 0.48;
-  filter: grayscale(0.55) brightness(0.75);
+  filter: sepia(0.35) brightness(0.64) contrast(0.92);
 }
-.spell-card.locked:hover {
-  transform: translateY(-3px);
-  opacity: 0.72;
+.card-hand .spell-card.locked {
+  filter: drop-shadow(-4px 6px 0 rgba(0, 0, 0, 0.80)) sepia(0.35) brightness(0.62) contrast(0.92);
+}
+.card-hand .spell-card.locked:hover {
+  transform: translateX(0px) translateY(-28px) rotate(0deg) scale(1.06);
+  z-index: 55;
+  filter: drop-shadow(0 9px 0 rgba(0, 0, 0, 0.86)) sepia(0.18) brightness(0.84);
 }
 .spell-card.upgraded .sc-title {
-  color: #9cff8c;
+  color: #144d19;
 }
 
-/* Corner Mana Medallion */
+/* Stamped Irregular Melted-Wax Seal (Mana Cost) */
 .sc-mana {
   position: absolute;
-  top: -7px;
-  left: -7px;
-  width: 26px;
-  height: 26px;
-  z-index: 4;
-  background-color: #163a70;
-  background-image: var(--dither-fine);
-  border: 2px solid #000;
-  box-shadow: inset 2px 2px 0 #70b0ff, inset -2px -2px 0 #091b38, 2px 2px 0 #000;
-  color: #edf6ff;
+  top: 10px;
+  left: 4px;
+  width: 28px;
+  height: 28px;
+  z-index: 8;
+  background-color: #1a4078;
+  background-image:
+    radial-gradient(circle at 30% 28%, rgba(175, 218, 255, 0.48) 0%, transparent 50%),
+    var(--dither-fine);
+  border: 2px solid #081221;
+  box-shadow:
+    inset 2px 2px 0 #6ca9f5,
+    inset -2px -2px 0 #0a1b38,
+    2px 3px 0 rgba(0, 0, 0, 0.85);
+  clip-path: polygon(
+    22% 4%, 44% 0%, 72% 3%, 94% 20%, 100% 48%,
+    95% 76%, 76% 96%, 48% 100%, 20% 94%, 3% 74%,
+    0% 46%, 6% 20%
+  );
+  color: #f5f9ff;
   font-family: var(--font-pixel-ui);
   font-size: 13px;
   font-weight: bold;
@@ -1086,48 +1215,60 @@ button:disabled {
   align-items: center;
   justify-content: center;
   text-shadow: 1px 1px 0 #000;
+  pointer-events: none;
 }
 .sc-mana.free {
-  background-color: #214517;
-  box-shadow: inset 2px 2px 0 #7ee063, inset -2px -2px 0 #0c1f08, 2px 2px 0 #000;
-  color: #e4ffdb;
+  background-color: #214d1c;
+  border-color: #091a07;
+  box-shadow:
+    inset 2px 2px 0 #82db6b,
+    inset -2px -2px 0 #0d2409,
+    2px 3px 0 rgba(0, 0, 0, 0.85);
+  color: #eaffdf;
 }
 .sc-mana.no-mana {
-  background-color: #541212;
-  box-shadow: inset 2px 2px 0 #eb4b4b, inset -2px -2px 0 #240505, 2px 2px 0 #000;
-  color: #ffd1d1;
+  background-color: #6b1515;
+  border-color: #240505;
+  box-shadow:
+    inset 2px 2px 0 #eb5c52,
+    inset -2px -2px 0 #2e0606,
+    2px 3px 0 rgba(0, 0, 0, 0.85);
+  color: #ffd6d1;
 }
 
-/* Card Title Ribbon */
+/* Inked Medieval Calligraphy Title Header */
 .sc-header {
-  background: #0e0b08;
-  border: 1px solid #000;
-  box-shadow: inset 1px 1px 0 #524231;
-  padding: 3px 4px 3px 18px;
-  min-height: 21px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px double var(--scroll-accent);
+  box-shadow: none;
+  padding: 0 1px 2px 13px;
+  min-height: 18px;
   display: flex;
   align-items: center;
 }
 .sc-title {
   font-family: var(--font-pixel-ui);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: bold;
   text-transform: uppercase;
-  color: var(--gold-bright);
-  text-shadow: 1px 1px 0 #000;
+  color: #1d1007;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.42);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Recessed Pixel-Art Illustration Frame */
+/* Illuminated Woodcut Illustration Frame on Scroll */
 .sc-art-frame {
   position: relative;
   width: 100%;
-  height: 64px;
-  background: #050404;
-  border: 2px solid #000;
-  box-shadow: inset 1px 1px 0 #000, 0 0 0 1px #574634;
+  height: 54px;
+  background: #0a0705;
+  border: 2px solid #241509;
+  box-shadow:
+    inset 1px 1px 0 #000,
+    0 0 0 1px var(--scroll-accent);
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -1139,17 +1280,17 @@ button:disabled {
   display: block;
 }
 
-/* Equipment Requirement Ribbon across bottom of artwork */
+/* Equipment Requirement Ribbon across bottom of woodcut artwork */
 .sc-req {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: bold;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
-  padding: 1px 3px;
+  letter-spacing: 0.3px;
+  padding: 1px 2px;
   text-align: center;
   border-top: 1px solid #000;
   text-shadow: 1px 1px 0 #000;
@@ -1159,75 +1300,117 @@ button:disabled {
   color: #9ff08d;
 }
 .sc-req.missing {
-  background: rgba(64, 14, 14, 0.94);
+  background: rgba(68, 14, 14, 0.94);
   color: #ffb0b0;
 }
+.sc-req.racial {
+  background: rgba(48, 22, 68, 0.92);
+  color: #e4c2ff;
+}
 .sc-req.any {
-  background: rgba(14, 11, 8, 0.86);
-  color: #b8a688;
+  background: rgba(24, 16, 10, 0.88);
+  color: #d6c29e;
 }
 
-/* Aged Worn Parchment Card Text Box */
+/* Hand-Inked Ruled Manuscript Text Directly on the Tattered Scroll */
 .sc-parchment {
   flex: 1;
-  background-color: #b5a07a;
-  background-image: repeating-conic-gradient(rgba(60, 40, 15, 0.08) 0% 25%, transparent 0% 50%);
-  background-size: 4px 4px;
-  border: 2px solid #000;
-  box-shadow: inset 2px 2px 0 #d4c29e, inset -2px -2px 0 #7d6b4b;
-  padding: 4px 5px;
+  min-height: 0;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0px,
+    transparent 12px,
+    rgba(88, 58, 26, 0.22) 12px,
+    rgba(88, 58, 26, 0.22) 13px
+  );
+  border: none;
+  border-bottom: 1px solid rgba(74, 48, 20, 0.45);
+  box-shadow: none;
+  padding: 2px 2px;
   overflow: hidden;
   display: flex;
   align-items: center;
 }
 .sc-desc {
   font-family: var(--font-pixel-body);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: normal;
-  color: #171009;
+  color: #190e06;
   text-shadow: none;
   line-height: 1.05;
 }
+.kw-sym {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  vertical-align: -2px;
+  display: inline-block;
+  margin: 0 1px;
+}
+.spell-card.viewer-card .kw-sym {
+  width: 15px;
+  height: 15px;
+  vertical-align: -3px;
+}
+.draft-cards-row .kw-sym {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
 
-/* Card Footer (Type & Hotkey) */
+/* Inked Footer (Range & Hotkey Stamp) */
 .sc-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 2px;
-  font-size: 9px;
+  padding: 0 1px;
+  font-size: 8.5px;
+  font-weight: bold;
   text-transform: uppercase;
 }
 .sc-type {
-  color: #a6957b;
-  letter-spacing: 0.5px;
+  color: #462d16;
+  letter-spacing: 0.3px;
 }
 .sc-key {
-  color: var(--gold);
+  color: var(--scroll-accent);
   font-weight: bold;
 }
+.sc-key.gold-text {
+  color: #6b2b0e;
+  text-shadow: none;
+}
 
-/* Draft Modal & Deck Viewer */
+/* Draft Modal & Deck Viewer Tattered Scrolls */
 .draft-modal {
-  max-width: 720px;
+  max-width: 780px;
 }
 .draft-cards-row {
   display: flex;
   justify-content: center;
   gap: 20px;
-  padding: 14px 4px;
+  padding: 14px 6px;
   flex-wrap: wrap;
 }
 .draft-cards-row .spell-card {
-  width: 185px;
-  min-width: 185px;
-  max-width: 185px;
-  height: 256px;
-  padding: 8px;
+  width: 206px;
+  min-width: 206px;
+  max-width: 206px;
+  height: 290px;
+  filter: drop-shadow(3px 5px 0 rgba(0, 0, 0, 0.85));
 }
-.draft-cards-row .sc-art-frame { height: 92px; }
-.draft-cards-row .sc-title { font-size: 13px; }
-.draft-cards-row .sc-desc { font-size: 11px; line-height: 1.3; }
+.draft-cards-row .spell-card:hover {
+  transform: translateY(-10px) scale(1.05);
+  filter: drop-shadow(0 12px 0 rgba(0, 0, 0, 0.9)) brightness(1.06);
+}
+.draft-cards-row .sc-scroll-content { padding: 33px 28px 31px 28px; gap: 5px; }
+.draft-cards-row .sc-mana { top: 14px; left: 8px; width: 32px; height: 32px; font-size: 14px; }
+.draft-cards-row .sc-header { padding-left: 14px; }
+.draft-cards-row .sc-art-frame { height: 86px; }
+.draft-cards-row .sc-title { font-size: 12.5px; }
+.draft-cards-row .sc-desc { font-size: 16px; line-height: 1.08; }
+.draft-cards-row .sc-footer { font-size: 10px; }
 
 .talents-modal {
   max-width: 1080px;
@@ -1244,27 +1427,30 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .spell-card.viewer-card {
-  width: 158px;
-  min-width: 158px;
-  max-width: 158px;
-  height: 218px;
+  width: 174px;
+  min-width: 174px;
+  max-width: 174px;
+  height: 246px;
   cursor: default;
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.82));
 }
 .spell-card.viewer-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-5px);
 }
+.spell-card.viewer-card .sc-scroll-content { padding: 28px 24px 27px 24px; gap: 4px; }
+.spell-card.viewer-card .sc-mana { top: 12px; left: 6px; }
 .spell-card.viewer-card .sc-art-frame {
-  height: 76px;
+  height: 70px;
 }
 .spell-card.viewer-card .sc-title {
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .spell-card.viewer-card .sc-desc {
-  font-size: 10.5px;
-  line-height: 1.26;
+  font-size: 15px;
+  line-height: 1.06;
 }
 .deck-card-btns {
   display: flex;
@@ -2296,6 +2482,24 @@ button:disabled {
   overflow-y: auto;
   padding-right: 4px;
 }
+.deck-combat-lock-banner {
+  background: #230d0d;
+  border: 2px solid #8a2c24;
+  box-shadow: inset 1px 1px 0 #4d1914;
+  color: #f0b6a8;
+  padding: 8px 12px;
+  font-size: 12px;
+  text-align: center;
+}
+.combat-lock-text {
+  color: #e67c6a;
+  font-weight: 700;
+}
+.deck-card-btns button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.65);
+}
 .deck-section {
   background: var(--bg-inset);
   border: 2px solid #000;
@@ -2403,4 +2607,198 @@ button:disabled {
   background: rgba(58, 40, 10, 0.92);
   border-color: #c99d44;
   color: #ffe294;
+}
+
+/* ===================== CARD CODEX MODAL ===================== */
+.title-top-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.codex-modal {
+  max-width: 1120px;
+  max-height: 90vh;
+}
+.codex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid #2b221a;
+}
+.codex-filter-btn {
+  background: #14100d;
+  border: 2px solid #000;
+  box-shadow: inset 1px 1px 0 #3a2d22, inset -1px -1px 0 #090705;
+  color: #bfb09a;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.codex-filter-btn:hover {
+  background: #211913;
+  color: #f0dfbe;
+}
+.codex-filter-btn.active {
+  background: #332414;
+  box-shadow: inset 1px 1px 0 #b89146, inset -1px -1px 0 #171008;
+  color: #ffe39e;
+}
+.codex-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 10px 4px 6px;
+}
+.codex-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.codex-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+  background: #120e0b;
+  border-left: 3px solid var(--gold);
+  font-size: 12.5px;
+  font-weight: bold;
+  color: var(--gold-bright);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+.codex-group .deck-viewer-grid {
+  overflow-y: visible;
+  padding: 6px 4px 4px;
+}
+.codex-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 7px 8px;
+  background: #100d0a;
+  border: 1px solid #2b221a;
+  margin-top: 6px;
+}
+.codex-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #d6c8b2;
+  background: #1a1510;
+  border: 1px solid #30261d;
+  padding: 2px 6px;
+  cursor: help;
+}
+.codex-legend-item .kw-sym {
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+  margin: 0;
+}
+
+/* ===================== BOSS HEALTH BAR OVERLAY ===================== */
+.boss-hud-bar {
+  position: absolute;
+  top: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, 54%);
+  z-index: 9;
+  background-color: rgba(12, 6, 6, 0.94);
+  background-image: var(--dither-heavy);
+  border: 2px solid #000;
+  box-shadow:
+    inset 1px 1px 0 #7a2a22,
+    inset -1px -1px 0 #1c0806,
+    0 3px 10px rgba(0, 0, 0, 0.85);
+  padding: 5px 10px 6px;
+  pointer-events: none;
+}
+.boss-hud-bar.phase-2 {
+  box-shadow:
+    inset 1px 1px 0 #d94426,
+    inset -1px -1px 0 #2b0806,
+    0 0 12px rgba(215, 42, 24, 0.55);
+}
+.boss-hud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.boss-hud-name {
+  font-family: var(--font-pixel-ui);
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: #f5d284;
+  text-shadow: 2px 2px 0 #000;
+}
+.boss-hud-phase {
+  font-size: 9.5px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  padding: 1px 6px;
+  background: #2b100d;
+  border: 1px solid #8a2c24;
+  color: #f5b3a2;
+}
+.boss-hud-bar.phase-2 .boss-hud-phase {
+  background: #52100a;
+  border-color: #ff6b3d;
+  color: #ffe285;
+}
+.boss-hp-track {
+  position: relative;
+  height: 15px;
+  background: #140808;
+  border: 2px solid #000;
+  box-shadow: inset 1px 1px 0 #2e1412;
+  overflow: hidden;
+}
+.boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #cf2822 0%, #8a1212 60%, #5c0a0a 100%);
+  transition: width 0.2s ease-out;
+}
+.boss-hud-bar.phase-2 .boss-hp-fill {
+  background: linear-gradient(180deg, #ff5424 0%, #b81414 60%, #6e0814 100%);
+}
+.boss-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: bold;
+  color: #fff2dc;
+  text-shadow: 1px 1px 0 #000;
+}
+.boss-hud-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #d9c4a3;
+}
+.boss-meta-tag {
+  background: #1c1310;
+  border: 1px solid #3d2c22;
+  padding: 0 5px;
+}
+.boss-meta-tag.intent {
+  border-color: #a83c24;
+  color: #ffd085;
+  font-weight: bold;
 }

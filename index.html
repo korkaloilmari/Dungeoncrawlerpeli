@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=MedievalSharp&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=34" />
+  <link rel="stylesheet" href="css/style.css?v=44" />
 </head>
 <body>
 
@@ -16,6 +16,7 @@
     <canvas id="title-bg-canvas" class="title-bg-canvas" width="192" height="108"></canvas>
 
     <div class="title-top-bar">
+      <button type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
       <div class="audio-control-wrap">
         <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
         <div class="audio-popover hidden">
@@ -69,21 +70,24 @@
     <div class="create-panel">
       <header class="title-header">
         <button id="btn-back-title" type="button" class="btn-hud create-back-btn">← Otsikko</button>
-        <div class="audio-control-wrap title-audio-wrap">
-          <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
-          <div class="audio-popover hidden">
-            <div class="audio-pop-title">Ääniasetukset</div>
-            <label class="audio-slider-row">
-              <span>Musiikki</span>
-              <input type="range" min="0" max="100" value="45" class="js-audio-music-vol" />
-              <span class="audio-val js-audio-music-lbl">45%</span>
-            </label>
-            <label class="audio-slider-row">
-              <span>Tehosteet</span>
-              <input type="range" min="0" max="100" value="72" class="js-audio-sfx-vol" />
-              <span class="audio-val js-audio-sfx-lbl">72%</span>
-            </label>
-            <button type="button" class="btn-secondary js-audio-toggle-btn">[M] Ääni: PÄÄLLÄ</button>
+        <div class="title-top-actions">
+          <button type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
+          <div class="audio-control-wrap">
+            <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
+            <div class="audio-popover hidden">
+              <div class="audio-pop-title">Ääniasetukset</div>
+              <label class="audio-slider-row">
+                <span>Musiikki</span>
+                <input type="range" min="0" max="100" value="45" class="js-audio-music-vol" />
+                <span class="audio-val js-audio-music-lbl">45%</span>
+              </label>
+              <label class="audio-slider-row">
+                <span>Tehosteet</span>
+                <input type="range" min="0" max="100" value="72" class="js-audio-sfx-vol" />
+                <span class="audio-val js-audio-sfx-lbl">72%</span>
+              </label>
+              <button type="button" class="btn-secondary js-audio-toggle-btn">[M] Ääni: PÄÄLLÄ</button>
+            </div>
           </div>
         </div>
         <h1>KRYPTBLIGHT</h1>
@@ -137,6 +141,7 @@
       <div class="top-right">
         <button id="btn-open-inv" class="btn-hud">[I] Reppu <span id="hud-relic-badge" class="relic-pill">★ 0</span></button>
         <button id="btn-open-talents" class="btn-hud">[K] Pakka <span id="hud-tp-badge" class="tp-pill hidden">0</span></button>
+        <button id="btn-open-codex" type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
         <button id="btn-racial" class="btn-hud">[G] Kyky</button>
         <button id="btn-open-saves" class="btn-hud" title="Tallennukset &amp; Päävalikko">Tall.</button>
         <div class="audio-control-wrap">
@@ -166,6 +171,17 @@
         <div class="viewport-frame">
           <canvas id="game-canvas" width="288" height="180"></canvas>
           <div id="viewport-compass" class="viewport-overlay top-center">Pohjoinen</div>
+          <div id="boss-hud-bar" class="boss-hud-bar hidden">
+            <div class="boss-hud-head">
+              <span id="boss-hud-name" class="boss-hud-name">Kryptan Minotauri</span>
+              <span id="boss-hud-phase" class="boss-hud-phase">VAIHE I</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="boss-hp-fill" class="boss-hp-fill"></div>
+              <span id="boss-hp-text" class="boss-hp-text"></span>
+            </div>
+            <div id="boss-hud-meta" class="boss-hud-meta"></div>
+          </div>
           <div class="minimap-box" title="Kartta">
             <canvas id="minimap-canvas" width="160" height="160"></canvas>
           </div>
@@ -295,12 +311,28 @@
     <div class="modal-card talents-modal">
       <div class="modal-header">
         <div>
-          <h2>Pakka (<span id="talents-points" class="gold-text">10</span>)</h2>
-          <div class="meta-sub">Muokkaa pakkaa vapaasti • vähintään <strong>10</strong> korttia aktiivisessa pakassa</div>
+          <h2>Pakka (<span id="talents-points" class="gold-text">15</span>)</h2>
+          <div id="talents-subtitle" class="meta-sub">Muokkaa pakkaa vapaasti • vähintään <strong>15</strong> korttia aktiivisessa pakassa</div>
         </div>
         <button id="btn-talents-close" class="btn-close">✕ [K]</button>
       </div>
       <div id="talents-body" class="deck-editor-wrap"></div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: CARD CODEX (ALL CARDS) ===================== -->
+  <div id="modal-codex" class="modal hidden">
+    <div class="modal-card codex-modal">
+      <div class="modal-header">
+        <div>
+          <h2>Kaikki kortit (<span id="codex-count" class="gold-text">0</span>)</h2>
+          <div class="meta-sub">Selaa pelin kaikkia ase-, yleis- ja rotukortteja</div>
+        </div>
+        <button id="btn-codex-close" type="button" class="btn-close">✕ [C]</button>
+      </div>
+      <div id="codex-filters" class="codex-filters"></div>
+      <div id="codex-legend" class="codex-legend"></div>
+      <div id="codex-body" class="codex-body"></div>
     </div>
   </div>
 
@@ -366,15 +398,15 @@
   <div id="drag-ghost" class="drag-ghost hidden"></div>
 
   <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
-  <script src="js/data.js?v=34"></script>
-  <script src="js/textures.js?v=34"></script>
+  <script src="js/data.js?v=46"></script>
+  <script src="js/textures.js?v=46"></script>
   <script src="js/inventory.js?v=29"></script>
-  <script src="js/dungeon.js?v=19"></script>
-  <script src="js/deck.js?v=34"></script>
-  <script src="js/combat.js?v=34"></script>
-  <script src="js/raycaster.js?v=25"></script>
-  <script src="js/audio.js?v=35"></script>
-  <script src="js/main.js?v=34"></script>
-  <script src="js/devmode.js?v=27"></script>
+  <script src="js/dungeon.js?v=46"></script>
+  <script src="js/deck.js?v=46"></script>
+  <script src="js/combat.js?v=46"></script>
+  <script src="js/raycaster.js?v=46"></script>
+  <script src="js/audio.js?v=46"></script>
+  <script src="js/main.js?v=44"></script>
+  <script src="js/devmode.js?v=46"></script>
 </body>
 </html>

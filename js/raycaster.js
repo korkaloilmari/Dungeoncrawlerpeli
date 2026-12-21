@@ -1041,19 +1041,21 @@ window.DF = window.DF || {};
         var baseKey = en.templateId === 'skeleton' ? 'skeleton'
           : (en.templateId === 'spider' ? 'spider'
             : (en.templateId === 'mini_spider' ? 'mini_spider'
-              : (en.templateId === 'ghost' ? 'ghost' : 'orc')));
+              : (en.templateId === 'ghost' ? 'ghost'
+                : (en.templateId === 'boss_minotaur' ? 'boss_minotaur' : 'orc'))));
         var spriteKey = baseKey;
         if (en.hurtTimer && en.hurtTimer > 0) spriteKey = baseKey + '_hurt';
         else if (en.attackTimer && en.attackTimer > 0) spriteKey = baseKey + '_attack';
 
-        // Subtle idle menace bob (floating hover for ghost, faster skitter bob for spiders)
+        // Subtle idle menace bob (floating hover for ghost, skitter for spiders, heavy stomp for minotaur)
         var isGhost = baseKey === 'ghost';
-        var bobSpeed = isGhost ? 2.4 : ((baseKey === 'spider' || baseKey === 'mini_spider') ? 5.6 : 3.4);
-        var bobAmp = isGhost ? 0.042 : 0.015;
+        var isMinotaur = baseKey === 'boss_minotaur';
+        var bobSpeed = isGhost ? 2.4 : (isMinotaur ? (en.bossPhase >= 2 ? 3.8 : 2.5) : ((baseKey === 'spider' || baseKey === 'mini_spider') ? 5.6 : 3.4));
+        var bobAmp = isGhost ? 0.042 : (isMinotaur ? 0.014 : 0.015);
         var enBob = Math.sin(rc.time * bobSpeed + ei * 1.7) * bobAmp;
-        var eScaleW = baseKey === 'skeleton' ? 0.80 : (baseKey === 'spider' ? 0.92 : (baseKey === 'mini_spider' ? 0.48 : (isGhost ? 0.84 : 0.78)));
-        var eScaleH = baseKey === 'skeleton' ? 0.96 : (baseKey === 'spider' ? 0.78 : (baseKey === 'mini_spider' ? 0.44 : (isGhost ? 0.96 : 0.94)));
-        var eVMove  = baseKey === 'spider' ? 0.14 : (baseKey === 'mini_spider' ? 0.30 : (isGhost ? -0.02 : 0.04));
+        var eScaleW = baseKey === 'skeleton' ? 0.80 : (baseKey === 'spider' ? 0.92 : (baseKey === 'mini_spider' ? 0.48 : (isGhost ? 0.84 : (isMinotaur ? 1.06 : 0.78))));
+        var eScaleH = baseKey === 'skeleton' ? 0.96 : (baseKey === 'spider' ? 0.78 : (baseKey === 'mini_spider' ? 0.44 : (isGhost ? 0.96 : (isMinotaur ? 1.12 : 0.94))));
+        var eVMove  = baseKey === 'spider' ? 0.14 : (baseKey === 'mini_spider' ? 0.30 : (isGhost ? -0.02 : (isMinotaur ? -0.03 : 0.04)));
         spriteList.push({
           type: 'enemy',
           id: en.id !== undefined ? en.id : eKey,
@@ -1065,7 +1067,8 @@ window.DF = window.DF || {};
           scaleH: eScaleH,
           vMove: eVMove + enBob,
           isHurt: spriteKey === baseKey + '_hurt',
-          isGhost: isGhost
+          isGhost: isGhost,
+          isMinotaur: isMinotaur
         });
       }
 
@@ -1243,6 +1246,7 @@ window.DF = window.DF || {};
               (sp.type === 'enemy' && pr > 205 && pg < 235 && pb < 105 && sty < spTexH * 0.28) ||
               (sp.type === 'enemy' && pg > 195 && pr < 165 && pb < 110 && sty > spTexH * 0.48) ||
               (sp.isGhost && pb > 155) ||
+              (sp.isMinotaur && pr > 200 && pg < 95 && pb < 80 && sty < spTexH * 0.32) ||
               (sp.type === 'stairs' && pb > 200 && sty < spTexH * 0.22);
 
             var outR, outG, outB;

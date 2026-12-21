@@ -7,7 +7,7 @@ window.DF = window.DF || {};
   var nextCardUid = 1;
   var HAND_SIZE = 5;
   var MAX_HAND = 8;
-  var MIN_DECK_SIZE = 10;
+  var MIN_DECK_SIZE = 15;
 
   function makeCardInstance(cardId, upgraded) {
     return {
@@ -43,7 +43,8 @@ window.DF = window.DF || {};
       drawPile: master.slice(),
       hand: [],
       discardPile: [],
-      pendingDraft: null
+      pendingDraft: null,
+      cycleSeq: 0
     };
 
     shuffle(deck.drawPile);
@@ -90,12 +91,21 @@ window.DF = window.DF || {};
     return 1;
   }
 
-  function endTurnCycle(deck) {
+  function refillHand(deck) {
     if (!deck) return;
-    // Persistent hand: never discard on walk/end-turn; only top up if under HAND_SIZE
     while (deck.hand.length < HAND_SIZE) {
       if (drawCards(deck, 1) === 0) break;
     }
+  }
+
+  function endTurnCycle(deck) {
+    if (!deck) return;
+    // Discard all remaining cards in hand and deal a fresh hand for the new turn
+    while (deck.hand.length > 0) {
+      deck.discardPile.push(deck.hand.pop());
+    }
+    deck.cycleSeq = (deck.cycleSeq || 0) + 1;
+    drawCards(deck, HAND_SIZE);
   }
 
   function addCardToMaster(deck, cardId) {
@@ -347,6 +357,9 @@ window.DF = window.DF || {};
       if (reqMults.blockMult) {
         block = Math.round(block * reqMults.blockMult);
       }
+      if (p.buffs.blockBoost) {
+        block = Math.round(block * 1.5);
+      }
       if (p.buffs.shieldWallTurns > 0) {
         block = Math.round(block * 1.25);
       }
@@ -376,9 +389,16 @@ window.DF = window.DF || {};
       reqStatus: reqStatus,
       dmg: dmg,
       hits: tpl.hits || 1,
+      bonusHitsPerWound: tpl.bonusHitsPerWound || 0,
+      dmgPerWound: tpl.dmgPerWound || 0,
+      ifLitBonusDmg: tpl.ifLitBonusDmg || 0,
+      thornsDmgMult: tpl.thornsDmgMult || 0,
       block: block,
+      nextBlockBoost: !!tpl.nextBlockBoost,
       heal: heal,
       gainMana: gainMana,
+      manaPerWound: tpl.manaPerWound || 0,
+      manaPerBlock: tpl.manaPerBlock || null,
       draw: draw,
       selfDmg: tpl.selfDmg || 0,
       thorns: tpl.thorns || 0,
@@ -391,15 +411,56 @@ window.DF = window.DF || {};
       bleedBonus: tpl.bleedBonus || 0,
       debuffBonus: tpl.debuffBonus || 0,
       debuffDraw: tpl.debuffDraw || 0,
+      ifHasBlock: tpl.ifHasBlock || null,
+      ifMinBlock: tpl.ifMinBlock || null,
+      ifTargetWound: tpl.ifTargetWound || null,
+      ifMinDist: tpl.ifMinDist || null,
       dmgFromBlock: !!tpl.dmgFromBlock,
       damageType: tpl.damageType || 'physical',
       inflict: tpl.inflict || null,
       pushToDist: tpl.pushToDist || 0,
+      pushSteps: tpl.pushSteps || 0,
+      wallSlam: tpl.wallSlam || null,
       stepBack: tpl.stepBack || 0,
       dashToEnemy: !!tpl.dashToEnemy,
       critMult: reqMults.critMult || 1.0,
       weaponItem: reqStatus.item || null,
       shieldItem: reqStatus.item || null,
+      desc: desc
+    };
+  }
+
+  function getTemplateCardStats(cardId) {
+    var tpl = DF.CARDS[cardId];
+    if (!tpl) return null;
+    var req = tpl.requires ? DF.CARD_REQUIREMENTS[tpl.requires] : null;
+    var dmg = tpl.dmgFromBlock ? 'X' : (tpl.dmg || 0);
+    var block = tpl.block || 0;
+    var heal = tpl.heal || 0;
+    var gainMana = tpl.gainMana || 0;
+    var draw = tpl.draw || 0;
+    var desc = (tpl.desc || '')
+      .replace(/\{dmg\}/g, String(dmg))
+      .replace(/\{block\}/g, String(block))
+      .replace(/\{heal\}/g, String(heal))
+      .replace(/\{gainMana\}/g, String(gainMana))
+      .replace(/\{draw\}/g, String(draw));
+    return {
+      uid: 'tpl_' + tpl.id,
+      cardId: tpl.id,
+      name: tpl.name,
+      upgraded: false,
+      type: tpl.type,
+      manaCost: tpl.manaCost || 0,
+      range: tpl.range || 0,
+      requires: tpl.requires || null,
+      raceOnly: tpl.raceOnly || null,
+      reqStatus: {
+        ok: true,
+        label: req ? req.label : null,
+        item: null,
+        broken: false
+      },
       desc: desc
     };
   }
@@ -421,8 +482,29 @@ window.DF = window.DF || {};
   function rollEnemyIntent(enemy) {
     if (!enemy) return null;
     if (enemy.wounds && enemy.wounds.stunned > 0) {
+      enemy.charged = false;
+      enemy.chargeDirX = 0;
+      enemy.chargeDirY = 0;
       enemy.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
       return enemy.intent;
+    }
+
+    var armMult = (enemy.wounds && enemy.wounds.crippled_arms > 0) ? 0.6 : 1.0;
+    var phaseMult = (enemy.isBoss && enemy.bossPhase >= 2) ? 1.3 : 1.0;
+
+    // Minotaur Boss Bull Rush (straight-line charge!)
+    if (enemy.bullChargeInterval > 0) {
+      if (enemy.charged) {
+        var rushDmg = Math.max(5, Math.round(enemy.dmgMax * (enemy.chargeMult || 1.9) * phaseMult * armMult));
+        enemy.intent = { type: 'bull_rush', dmg: rushDmg, block: 0, label: '⚔ RYNNÄKKÖ ' + rushDmg + '!!' };
+        return enemy.intent;
+      }
+      var effInterval = (enemy.bossPhase >= 2) ? Math.max(2, enemy.bullChargeInterval - 1) : enemy.bullChargeInterval;
+      if ((enemy.chargeCounter || 0) >= effInterval - 1) {
+        var bBlk = (enemy.chargeBlock || 10) + (enemy.bossPhase >= 2 ? 4 : 0);
+        enemy.intent = { type: 'bull_charge', dmg: 0, block: bBlk, label: '⚡ KUOPII +🛡' + bBlk };
+        return enemy.intent;
+      }
     }
 
     // Telegraph spider spawning a mini spider every 3rd turn!
@@ -432,23 +514,22 @@ window.DF = window.DF || {};
     }
 
     var r = Math.random();
-    var armMult = (enemy.wounds && enemy.wounds.crippled_arms > 0) ? 0.6 : 1.0;
     var isRanged = (enemy.attackRange || 1) > 1;
     var isVenom = (enemy.poisonTurns || 0) > 0;
     var isGhost = (enemy.manaDrain || 0) > 0;
     var atkIcon = isRanged ? '🏹 ' : (isVenom ? '☠ ' : (isGhost ? '👻 ' : '⚔ '));
 
     if (r < 0.50) {
-      var d1 = Math.max(1, Math.round((enemy.dmgMin + Math.random() * (enemy.dmgMax - enemy.dmgMin)) * armMult));
+      var d1 = Math.max(1, Math.round((enemy.dmgMin + Math.random() * (enemy.dmgMax - enemy.dmgMin)) * phaseMult * armMult));
       enemy.intent = { type: 'attack', dmg: d1, block: 0, label: atkIcon + d1 };
     } else if (r < 0.76) {
-      var d2 = Math.max(2, Math.round(enemy.dmgMax * 1.42 * armMult));
+      var d2 = Math.max(2, Math.round(enemy.dmgMax * 1.42 * phaseMult * armMult));
       enemy.intent = { type: 'heavy', dmg: d2, block: 0, label: atkIcon + d2 + '!' };
     } else if (r < 0.90) {
       var blk = 6 + Math.floor(enemy.armor * 1.5);
       enemy.intent = { type: 'defend', dmg: 0, block: blk, label: '🛡 +' + blk };
     } else {
-      var d3 = Math.max(2, Math.round(enemy.dmgMin * 0.95 * armMult));
+      var d3 = Math.max(2, Math.round(enemy.dmgMin * 0.95 * phaseMult * armMult));
       enemy.intent = { type: 'rend', dmg: d3, block: 4, label: atkIcon + d3 + ' + 🛡4' };
     }
     return enemy.intent;
@@ -460,6 +541,7 @@ window.DF = window.DF || {};
     createInitial: createInitial,
     drawCards: drawCards,
     drawCardIntoSlot: drawCardIntoSlot,
+    refillHand: refillHand,
     endTurnCycle: endTurnCycle,
     addCardToMaster: addCardToMaster,
     upgradeCard: upgradeCard,
@@ -469,6 +551,7 @@ window.DF = window.DF || {};
     deleteFromReserve: deleteFromReserve,
     checkRequirement: checkRequirement,
     getCardStats: getCardStats,
+    getTemplateCardStats: getTemplateCardStats,
     rollDraftChoices: rollDraftChoices,
     rollEnemyIntent: rollEnemyIntent
   };

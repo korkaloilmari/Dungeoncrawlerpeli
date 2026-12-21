@@ -13,6 +13,7 @@ window.DF = window.DF || {};
     viewmodels: {},
     icons: {},
     _iconDataUrls: {},
+    _keywordIconUrls: {},
     _orcPortraitDataUrl: null,
     _pixelCache: new WeakMap()
   };
@@ -2129,6 +2130,194 @@ window.DF = window.DF || {};
     return obj.canvas;
   }
 
+  function generateMinotaurSprite(pose) {
+    var obj = createCanvas(96, 112);
+    var ctx = obj.ctx;
+    var isHurt = pose === 'hurt';
+    var isAtk = pose === 'attack';
+    var rng = makeRng(isAtk ? 883 : (isHurt ? 882 : 881));
+
+    var sx = isHurt ? 3 : 0;
+    var sy = isAtk ? -5 : (isHurt ? 2 : 0);
+
+    // Brutal 1996 Daggerfall Minotaur palette: dark mahogany hide, weathered ivory horns, bloodstained iron!
+    var outline   = '#0d0806';
+    var hideDeep  = isHurt ? '#4a1714' : '#26140c';
+    var hideDark  = isHurt ? '#6e241d' : '#402214';
+    var hideMid   = isHurt ? '#94352a' : '#633721';
+    var hideHi    = isHurt ? '#bd5242' : '#8a5133';
+    var maneCol   = '#170d08';
+    var hornDark  = '#7a6c52';
+    var hornMid   = '#bfb08e';
+    var hornHi    = '#ede2c4';
+    var ironDark  = '#23272e';
+    var ironMid   = '#4f5763';
+    var ironHi    = '#9aa4b3';
+    var copper    = '#d99b38';
+    var bloodCol  = '#9e1515';
+    var bloodHi   = '#d92828';
+    var eyeGlow   = isHurt ? '#ff8866' : '#ff2414';
+    var eyeCore   = '#fff2b0';
+
+    // Heavy shadow under cloven hooves
+    ellipse(ctx, 48, 107, 30, 5, 'rgba(0,0,0,0.70)');
+
+    // --- MASSIVE MUSCULAR LEGS & CLOVEN HOOVES ---
+    poly(ctx, [[27 + sx, 72 + sy], [44 + sx, 72 + sy], [41 + sx, 102], [23 + sx, 102]], outline);
+    poly(ctx, [[29 + sx, 73 + sy], [42 + sx, 73 + sy], [39 + sx, 99], [25 + sx, 99]], hideDark);
+    poly(ctx, [[30 + sx, 74 + sy], [38 + sx, 74 + sy], [36 + sx, 92], [28 + sx, 92]], hideMid);
+    rect(ctx, 24 + sx, 99, 16, 7, ironDark);
+    rect(ctx, 26 + sx, 100, 5, 5, '#141210');
+    rect(ctx, 33 + sx, 100, 5, 5, '#141210');
+
+    poly(ctx, [[52 + sx, 72 + sy], [69 + sx, 72 + sy], [73 + sx, 102], [55 + sx, 102]], outline);
+    poly(ctx, [[54 + sx, 73 + sy], [67 + sx, 73 + sy], [71 + sx, 99], [57 + sx, 99]], hideDark);
+    poly(ctx, [[56 + sx, 74 + sy], [64 + sx, 74 + sy], [68 + sx, 92], [59 + sx, 92]], hideMid);
+    rect(ctx, 56 + sx, 99, 16, 7, ironDark);
+    rect(ctx, 58 + sx, 100, 5, 5, '#141210');
+    rect(ctx, 65 + sx, 100, 5, 5, '#141210');
+
+    // --- HUGE DOUBLE-HEADED GREATAXE (behind/beside body or swung overhead in attack!) ---
+    if (isAtk) {
+      // Colossal bloodstained battleaxe raised high overhead ready to cleave!
+      line(ctx, 18 + sx, 38 + sy, 78 + sx, 14 + sy, '#4a2d16', 5);
+      line(ctx, 19 + sx, 37 + sy, 77 + sx, 13 + sy, '#7a4d28', 2);
+      // Giant twin crescent blades at top-right
+      poly(ctx, [[58 + sx, 4 + sy], [86 + sx, 2 + sy], [90 + sx, 22 + sy], [68 + sx, 24 + sy]], outline);
+      poly(ctx, [[61 + sx, 6 + sy], [84 + sx, 4 + sy], [87 + sx, 20 + sy], [70 + sx, 22 + sy]], ironMid);
+      line(ctx, 84 + sx, 4 + sy, 87 + sx, 20 + sy, ironHi, 2);
+      line(ctx, 83 + sx, 6 + sy, 85 + sx, 17 + sy, bloodHi, 2);
+    } else {
+      // Heavy double-axe gripped diagonally across right side
+      line(ctx, 74 + sx, 16 + sy, 82 + sx, 98 + sy, '#4a2d16', 5);
+      line(ctx, 75 + sx, 17 + sy, 83 + sx, 97 + sy, '#784c26', 2);
+      // Double crescent axe blades
+      poly(ctx, [[60 + sx, 16 + sy], [92 + sx, 12 + sy], [94 + sx, 38 + sy], [62 + sx, 36 + sy]], outline);
+      poly(ctx, [[63 + sx, 18 + sy], [74 + sx, 22 + sy], [74 + sx, 30 + sy], [64 + sx, 34 + sy]], ironMid);
+      poly(ctx, [[80 + sx, 21 + sy], [90 + sx, 15 + sy], [91 + sx, 35 + sy], [81 + sx, 31 + sy]], ironMid);
+      line(ctx, 63 + sx, 18 + sy, 64 + sx, 34 + sy, ironHi, 2);
+      line(ctx, 90 + sx, 15 + sy, 91 + sx, 35 + sy, ironHi, 2);
+      line(ctx, 90 + sx, 18 + sy, 90 + sx, 28 + sy, bloodCol, 2);
+      px(ctx, 89 + sx, 24 + sy, bloodHi);
+    }
+
+    // --- BROAD HULKING TORSO, SHAGGY MANE & IRON HARNESS ---
+    poly(ctx, [
+      [20 + sx, 26 + sy], [76 + sx, 26 + sy],
+      [70 + sx, 60 + sy], [66 + sx, 76 + sy],
+      [30 + sx, 76 + sy], [26 + sx, 60 + sy]
+    ], outline);
+    poly(ctx, [
+      [22 + sx, 28 + sy], [74 + sx, 28 + sy],
+      [68 + sx, 59 + sy], [64 + sx, 74 + sy],
+      [32 + sx, 74 + sy], [28 + sx, 59 + sy]
+    ], hideDark);
+
+    // Massive pectoral muscles & battle scars
+    ellipse(ctx, 38 + sx, 43 + sy, 12, 9, hideMid);
+    ellipse(ctx, 58 + sx, 43 + sy, 12, 9, hideMid);
+    ellipse(ctx, 37 + sx, 40 + sy, 8, 4, hideHi);
+    ellipse(ctx, 59 + sx, 40 + sy, 8, 4, hideHi);
+    ellipse(ctx, 48 + sx, 56 + sy, 13, 8, hideMid);
+    // Diagonal chest scar
+    line(ctx, 34 + sx, 39 + sy, 46 + sx, 52 + sy, '#2e0d0b', 2);
+    line(ctx, 35 + sx, 39 + sy, 45 + sx, 50 + sy, '#a83c32', 1);
+
+    // Crossed iron chest straps, skull buckle & tattered battle kilt
+    line(ctx, 25 + sx, 32 + sy, 68 + sx, 62 + sy, ironDark, 4);
+    line(ctx, 26 + sx, 31 + sy, 67 + sx, 61 + sy, ironHi, 1);
+    line(ctx, 71 + sx, 32 + sy, 28 + sx, 62 + sy, ironDark, 4);
+    line(ctx, 70 + sx, 31 + sy, 29 + sx, 61 + sy, ironHi, 1);
+    ellipse(ctx, 48 + sx, 47 + sy, 5, 5, ironMid);
+    ellipse(ctx, 48 + sx, 47 + sy, 2, 2, copper);
+
+    // Studded iron belt & loincloth
+    rect(ctx, 27 + sx, 62 + sy, 42, 7, ironDark);
+    rect(ctx, 28 + sx, 63 + sy, 40, 2, ironMid);
+    for (var stx = 31; stx <= 63; stx += 8) rect(ctx, stx + sx, 64 + sy, 3, 3, copper);
+    poly(ctx, [[36 + sx, 69 + sy], [60 + sx, 69 + sy], [56 + sx, 88 + sy], [40 + sx, 88 + sy]], '#3d1313');
+    line(ctx, 41 + sx, 70 + sy, 43 + sx, 86 + sy, '#6e2020', 2);
+    line(ctx, 55 + sx, 70 + sy, 53 + sx, 86 + sy, '#6e2020', 2);
+
+    // --- MASSIVE MUSCULAR ARMS & SPIKED IRON PAULDRONS ---
+    // Left arm
+    poly(ctx, [[9 + sx, 30 + sy], [27 + sx, 28 + sy], [25 + sx, 66 + sy], [7 + sx, 64 + sy]], outline);
+    poly(ctx, [[11 + sx, 32 + sy], [25 + sx, 30 + sy], [23 + sx, 64 + sy], [9 + sx, 62 + sy]], hideDark);
+    poly(ctx, [[12 + sx, 34 + sy], [21 + sx, 32 + sy], [19 + sx, 56 + sy], [11 + sx, 55 + sy]], hideMid);
+    // Left spiked pauldron
+    poly(ctx, [[8 + sx, 24 + sy], [28 + sx, 21 + sy], [26 + sx, 38 + sy], [9 + sx, 38 + sy]], ironDark);
+    poly(ctx, [[10 + sx, 25 + sy], [26 + sx, 23 + sy], [24 + sx, 32 + sy], [11 + sx, 33 + sy]], ironMid);
+    poly(ctx, [[12 + sx, 24 + sy], [8 + sx, 16 + sy], [18 + sx, 23 + sy]], ironHi);
+    // Left iron bracer & fist
+    rect(ctx, 9 + sx, 54 + sy, 14, 11, ironDark);
+    rect(ctx, 10 + sx, 55 + sy, 12, 2, ironHi);
+
+    // Right arm
+    poly(ctx, [[69 + sx, 28 + sy], [87 + sx, 30 + sy], [89 + sx, 64 + sy], [71 + sx, 66 + sy]], outline);
+    poly(ctx, [[71 + sx, 30 + sy], [85 + sx, 32 + sy], [87 + sx, 62 + sy], [73 + sx, 64 + sy]], hideDark);
+    poly(ctx, [[75 + sx, 32 + sy], [84 + sx, 34 + sy], [85 + sx, 55 + sy], [77 + sx, 56 + sy]], hideMid);
+    // Right spiked pauldron
+    poly(ctx, [[68 + sx, 21 + sy], [88 + sx, 24 + sy], [87 + sx, 38 + sy], [70 + sx, 38 + sy]], ironDark);
+    poly(ctx, [[70 + sx, 23 + sy], [86 + sx, 25 + sy], [85 + sx, 33 + sy], [72 + sx, 32 + sy]], ironMid);
+    poly(ctx, [[84 + sx, 24 + sy], [88 + sx, 16 + sy], [78 + sx, 23 + sy]], ironHi);
+    rect(ctx, 73 + sx, 54 + sy, 14, 11, ironDark);
+    rect(ctx, 74 + sx, 55 + sy, 12, 2, ironHi);
+
+    // --- SHAGGY NECK MANE & FEARSOME BULL HEAD ---
+    ellipse(ctx, 48 + sx, 26 + sy, 20, 12, maneCol);
+
+    // Sweeping curved ivory horns (left & right!)
+    poly(ctx, [[34 + sx, 18 + sy], [18 + sx, 14 + sy], [10 + sx, 4 + sy], [16 + sx, 1 + sy], [25 + sx, 10 + sy], [37 + sx, 12 + sy]], outline);
+    poly(ctx, [[35 + sx, 16 + sy], [20 + sx, 12 + sy], [12 + sx, 4 + sy], [16 + sx, 3 + sy], [24 + sx, 10 + sy], [36 + sx, 13 + sy]], hornMid);
+    line(ctx, 14 + sx, 4 + sy, 24 + sx, 10 + sy, hornHi, 2);
+    line(ctx, 25 + sx, 11 + sy, 33 + sx, 14 + sy, hornDark, 2);
+
+    poly(ctx, [[62 + sx, 18 + sy], [78 + sx, 14 + sy], [86 + sx, 4 + sy], [80 + sx, 1 + sy], [71 + sx, 10 + sy], [59 + sx, 12 + sy]], outline);
+    poly(ctx, [[61 + sx, 16 + sy], [76 + sx, 12 + sy], [84 + sx, 4 + sy], [80 + sx, 3 + sy], [72 + sx, 10 + sy], [60 + sx, 13 + sy]], hornMid);
+    line(ctx, 82 + sx, 4 + sy, 72 + sx, 10 + sy, hornHi, 2);
+    line(ctx, 71 + sx, 11 + sy, 63 + sx, 14 + sy, hornDark, 2);
+
+    // Bull head & heavy snout
+    poly(ctx, [
+      [35 + sx, 11 + sy], [61 + sx, 11 + sy],
+      [63 + sx, 24 + sy], [57 + sx, 36 + sy],
+      [39 + sx, 36 + sy], [33 + sx, 24 + sy]
+    ], outline);
+    poly(ctx, [
+      [37 + sx, 13 + sy], [59 + sx, 13 + sy],
+      [61 + sx, 23 + sy], [55 + sx, 34 + sy],
+      [41 + sx, 34 + sy], [35 + sx, 23 + sy]
+    ], hideDark);
+    poly(ctx, [[41 + sx, 14 + sy], [55 + sx, 14 + sy], [53 + sx, 30 + sy], [43 + sx, 30 + sy]], hideMid);
+    // Broad snout muzzle & flared nostrils
+    ellipse(ctx, 48 + sx, 30 + sy, 8, 5, hideDeep);
+    rect(ctx, 43 + sx, 28 + sy, 3, 2, '#080404');
+    rect(ctx, 50 + sx, 28 + sy, 3, 2, '#080404');
+    // Gleaming copper nose ring!
+    ellipse(ctx, 48 + sx, 34 + sy, 4, 3, copper);
+    ellipse(ctx, 48 + sx, 34 + sy, 2, 1.5, hideDeep);
+    px(ctx, 46 + sx, 36 + sy, '#ffe699');
+
+    // Deep furrowed brow & blazing crimson eyes (self-luminous in darkness!)
+    line(ctx, 37 + sx, 18 + sy, 46 + sx, 21 + sy, outline, 3);
+    line(ctx, 59 + sx, 18 + sy, 50 + sx, 21 + sy, outline, 3);
+    rect(ctx, 39 + sx, 20 + sy, 5, 3, eyeGlow);
+    rect(ctx, 41 + sx, 20 + sy, 2, 2, eyeCore);
+    rect(ctx, 52 + sx, 20 + sy, 5, 3, eyeGlow);
+    rect(ctx, 53 + sx, 20 + sy, 2, 2, eyeCore);
+
+    // Fur & hide grit texture
+    for (var mi = 0; mi < 45; mi++) {
+      var mx = 16 + Math.floor(rng() * 64) + sx;
+      var my = 16 + Math.floor(rng() * 82) + sy;
+      if (ctx.getImageData(Math.max(0, Math.min(95, mx)), Math.max(0, Math.min(111, my)), 1, 1).data[3] > 200) {
+        px(ctx, mx, my, mi % 2 === 0 ? hideDeep : hideHi);
+      }
+    }
+
+    return obj.canvas;
+  }
+
   function generateGhostSprite(pose) {
     var obj = createCanvas(80, 100);
     var ctx = obj.ctx;
@@ -2468,6 +2657,9 @@ window.DF = window.DF || {};
       ghost: generateGhostSprite('idle'),
       ghost_hurt: generateGhostSprite('hurt'),
       ghost_attack: generateGhostSprite('attack'),
+      boss_minotaur: applyGrimDarkPass(generateMinotaurSprite('idle'), 0.92, 1.18, 10, 931),
+      boss_minotaur_hurt: applyGrimDarkPass(generateMinotaurSprite('hurt'), 0.98, 1.16, 10, 932),
+      boss_minotaur_attack: applyGrimDarkPass(generateMinotaurSprite('attack'), 0.95, 1.18, 10, 933),
       chest_closed: applyGrimDarkPass(generateChestSprite(false), 0.78, 1.18, 12, 914),
       chest_open: applyGrimDarkPass(generateChestSprite(true), 0.78, 1.18, 12, 915),
       stairs: applyGrimDarkPass(generateStairsSprite(), 0.74, 1.24, 14, 916),
@@ -2530,13 +2722,13 @@ window.DF = window.DF || {};
     // Mood background per card category/theme
     var bgTop = '#140f0c', bgBot = '#080605';
     if (cardId === 'tulipallo' || cardId === 'fireball' || cardId === 'torch_sweep') { bgTop = '#290d07'; bgBot = '#0e0503'; }
-    else if (cardId === 'jaapiikki' || cardId === 'frost_shard') { bgTop = '#0c1f2e'; bgBot = '#050b12'; }
-    else if (cardId === 'sielun_virta' || cardId === 'taikakilpi' || cardId === 'taikavasama' || cardId === 'keskittyminen' || cardId === 'arcane_shield' || cardId === 'focus' || cardId === 'staff_surge') { bgTop = '#121830'; bgBot = '#060812'; }
-    else if (cardId === 'valon_kosketus' || cardId === 'arcane_mend') { bgTop = '#2b220e'; bgBot = '#0c0905'; }
-    else if (cardId === 'viilto' || cardId === 'pisto' || cardId === 'kaksoisviilto' || cardId === 'teloitus' || cardId === 'armoton_isku' || cardId === 'epaatoivoinen_isku' || cardId === 'veriuhri' || cardId === 'blood_pact' || cardId === 'execute_cut' || cardId === 'blade_slash') { bgTop = '#260909'; bgBot = '#0a0404'; }
+    else if (cardId === 'jaapiikki' || cardId === 'frost_shard' || cardId === 'huurreloukku') { bgTop = '#0c1f2e'; bgBot = '#050b12'; }
+    else if (cardId === 'sielun_virta' || cardId === 'taikakilpi' || cardId === 'taikavasama' || cardId === 'riimupurkaus' || cardId === 'taikavirtaus' || cardId === 'keskittyminen' || cardId === 'arcane_shield' || cardId === 'focus' || cardId === 'staff_surge') { bgTop = '#121830'; bgBot = '#060812'; }
+    else if (cardId === 'valon_kosketus' || cardId === 'valonleimahdus' || cardId === 'arcane_mend') { bgTop = '#2b220e'; bgBot = '#0c0905'; }
+    else if (cardId === 'viilto' || cardId === 'pisto' || cardId === 'kaksoisviilto' || cardId === 'teloitus' || cardId === 'armoton_isku' || cardId === 'janneviilto' || cardId === 'veriloyly' || cardId === 'vastatera' || cardId === 'verenjano' || cardId === 'epaatoivoinen_isku' || cardId === 'veriuhri' || cardId === 'blood_pact' || cardId === 'execute_cut' || cardId === 'blade_slash') { bgTop = '#260909'; bgBot = '#0a0404'; }
     else if (cardId === 'tyonto' || cardId === 'syoksy' || cardId === 'hiekan_heitto' || cardId === 'taisteluhuuto' || cardId === 'kenttapaikkaus' || cardId === 'sinnikkyys' || cardId === 'taktinen_veto') { bgTop = '#241c0f'; bgBot = '#0a0805'; }
-    else if (cardId === 'nuoli' || cardId === 'tarkkalaukaus' || cardId === 'polvilaukaus' || cardId === 'pikasarja' || cardId === 'vetaytymislaukaus') { bgTop = '#122114'; bgBot = '#060b07'; }
-    else if (cardId === 'torjuminen' || cardId === 'kilpi_isku' || cardId === 'rautamuuri' || cardId === 'kilpipuskuri' || cardId === 'kilpisyoksy' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') { bgTop = '#161b21'; bgBot = '#08090b'; }
+    else if (cardId === 'nuoli' || cardId === 'tarkkalaukaus' || cardId === 'polvilaukaus' || cardId === 'pikasarja' || cardId === 'vetaytymislaukaus' || cardId === 'vakanuoli' || cardId === 'metsastajan_laukaus' || cardId === 'seinaannaulaus' || cardId === 'nopea_veto') { bgTop = '#122114'; bgBot = '#060b07'; }
+    else if (cardId === 'torjuminen' || cardId === 'kilpi_isku' || cardId === 'rautamuuri' || cardId === 'kilpipuskuri' || cardId === 'kilpisyoksy' || cardId === 'suoja_asento' || cardId === 'piikkimurska' || cardId === 'kilpityonto' || cardId === 'suojavirta' || cardId === 'shield_raise' || cardId === 'shield_bash' || cardId === 'iron_fortress') { bgTop = '#161b21'; bgBot = '#08090b'; }
 
     // Dithered retro gradient sky/backdrop
     for (var y = 0; y < H; y++) {
@@ -2844,6 +3036,179 @@ window.DF = window.DF || {};
         rect(ctx, 56, 12, 8, 12, '#3a5d94');
         rect(ctx, 57, 13, 6, 10, '#8ec8ff');
       }
+    } else if (cardId === 'janneviilto') {
+      // Low sweeping crimson hamstring slash severing tendons
+      rect(ctx, 32, 7, 10, 29, '#3d332c');
+      rect(ctx, 34, 9, 6, 25, '#665448');
+      line(ctx, 10, 32, 60, 18, '#cfd8e3', 4);
+      line(ctx, 12, 31, 59, 18, '#ffffff', 1);
+      line(ctx, 14, 24, 58, 28, '#d92626', 3);
+      line(ctx, 26, 22, 48, 30, '#ff6e42', 1);
+      px(ctx, 42, 31, '#e82525');
+      px(ctx, 31, 33, '#e82525');
+      px(ctx, 48, 22, '#ff5436');
+    } else if (cardId === 'veriloyly') {
+      // Frenzy of crisscrossing crimson blade arcs exploding from center
+      ellipse(ctx, 36, 22, 16, 13, '#4f0808');
+      line(ctx, 10, 34, 62, 10, '#d2dce8', 3);
+      line(ctx, 10, 10, 62, 34, '#d2dce8', 3);
+      line(ctx, 18, 6, 54, 38, '#e62e2e', 3);
+      line(ctx, 18, 38, 54, 6, '#ff6838', 2);
+      line(ctx, 12, 33, 60, 11, '#ffffff', 1);
+      line(ctx, 12, 11, 60, 33, '#ffffff', 1);
+      for (var vli = 0; vli < 10; vli++) px(ctx, 16 + rng() * 40, 6 + rng() * 30, vli % 2 === 0 ? '#ff3838' : '#ffb84d');
+    } else if (cardId === 'vastatera') {
+      // Iron guard rim deflecting a blow into a razor riposte counter-slash
+      poly(ctx, [[12, 11], [32, 11], [32, 26], [22, 36], [12, 26]], '#4f5661');
+      poly(ctx, [[15, 14], [29, 14], [29, 25], [22, 32], [15, 25]], '#292e36');
+      line(ctx, 24, 34, 60, 9, '#d6e0eb', 4);
+      line(ctx, 25, 33, 59, 9, '#ffffff', 1);
+      // Counter-riposte golden sparks + blood glint
+      line(ctx, 33, 14, 42, 8, '#ffe078', 2);
+      line(ctx, 34, 24, 46, 28, '#e02424', 2);
+      px(ctx, 52, 19, '#ff3b3b');
+      px(ctx, 56, 24, '#ff3b3b');
+    } else if (cardId === 'verenjano') {
+      // Swirling crimson blood droplets transforming into glowing blue mana sparks
+      ellipse(ctx, 24, 24, 9, 11, '#7a0d0d');
+      ellipse(ctx, 24, 25, 6, 8, '#c91e1e');
+      ellipse(ctx, 22, 22, 2, 3, '#ff7866');
+      // Siphoning arc from blood into mana crystal
+      line(ctx, 28, 17, 46, 17, '#a83279', 2);
+      line(ctx, 30, 26, 46, 24, '#5e56c9', 2);
+      poly(ctx, [[52, 9], [62, 22], [52, 35], [42, 22]], '#2c6bd1');
+      poly(ctx, [[52, 14], [58, 22], [52, 30], [46, 22]], '#9ed8ff');
+      px(ctx, 52, 22, '#ffffff');
+      for (var vji = 0; vji < 8; vji++) px(ctx, 26 + rng() * 30, 8 + rng() * 28, vji % 2 === 0 ? '#7ec8ff' : '#ff4d4d');
+    } else if (cardId === 'suoja_asento') {
+      // Braced iron shield glowing with upward golden reinforcement chevrons
+      ellipse(ctx, 36, 22, 18, 15, '#2b2514');
+      poly(ctx, [[22, 9], [50, 9], [50, 26], [36, 39], [22, 26]], '#5d6673');
+      poly(ctx, [[25, 12], [47, 12], [47, 25], [36, 35], [25, 25]], '#2c333d');
+      line(ctx, 30, 24, 36, 17, '#ffe078', 2);
+      line(ctx, 36, 17, 42, 24, '#ffe078', 2);
+      line(ctx, 30, 30, 36, 23, '#c99b3b', 2);
+      line(ctx, 36, 23, 42, 30, '#c99b3b', 2);
+    } else if (cardId === 'piikkimurska') {
+      // Spiked tower shield slamming forward with dizzying stun stars
+      poly(ctx, [[18, 8], [46, 8], [46, 26], [32, 39], [18, 26]], '#4a525e');
+      poly(ctx, [[21, 11], [43, 11], [43, 25], [32, 35], [21, 25]], '#272c33');
+      // Heavy iron spikes
+      poly(ctx, [[45, 11], [59, 13], [45, 17]], '#dbe5f2');
+      poly(ctx, [[45, 20], [62, 22], [45, 26]], '#ffffff');
+      poly(ctx, [[42, 28], [55, 32], [40, 34]], '#dbe5f2');
+      // Golden stun impact burst
+      line(ctx, 56, 8, 66, 16, '#ffd24d', 2);
+      line(ctx, 64, 8, 56, 16, '#ffd24d', 2);
+      px(ctx, 63, 27, '#fff2ad');
+    } else if (cardId === 'kilpityonto') {
+      // Shield slamming force wave into a cracked stone dungeon wall
+      rect(ctx, 54, 4, 14, 34, '#36322e');
+      rect(ctx, 56, 6, 10, 8, '#4f4942');
+      rect(ctx, 56, 16, 10, 8, '#47423c');
+      rect(ctx, 56, 26, 10, 10, '#4f4942');
+      line(ctx, 54, 15, 62, 21, '#0c0908', 2);
+      line(ctx, 54, 25, 60, 21, '#0c0908', 1);
+      // Shield + shockwaves
+      poly(ctx, [[10, 10], [32, 10], [32, 26], [21, 37], [10, 26]], '#59616e');
+      poly(ctx, [[13, 13], [29, 13], [29, 25], [21, 33], [13, 25]], '#333942');
+      line(ctx, 36, 13, 48, 21, '#ffe082', 2);
+      line(ctx, 48, 21, 36, 29, '#ffe082', 2);
+      line(ctx, 44, 10, 53, 21, '#ff9436', 2);
+      line(ctx, 53, 21, 44, 32, '#ff9436', 2);
+    } else if (cardId === 'suojavirta') {
+      // Steel shield channeling blue mana currents into a glowing gem
+      poly(ctx, [[12, 10], [34, 10], [34, 26], [23, 37], [12, 26]], '#4f5866');
+      poly(ctx, [[15, 13], [31, 13], [31, 25], [23, 33], [15, 25]], '#273142');
+      line(ctx, 32, 18, 46, 18, '#4a96e8', 2);
+      line(ctx, 32, 25, 46, 25, '#85d0ff', 2);
+      poly(ctx, [[54, 9], [64, 22], [54, 35], [44, 22]], '#2c6bd1');
+      poly(ctx, [[54, 14], [60, 22], [54, 30], [48, 22]], '#a8e2ff');
+      px(ctx, 54, 22, '#ffffff');
+    } else if (cardId === 'valonleimahdus') {
+      // Blinding golden-white flash burst radiating from staff tip
+      ellipse(ctx, 38, 20, 17, 15, '#594210');
+      ellipse(ctx, 38, 20, 11, 10, '#c79c2e');
+      line(ctx, 10, 38, 36, 21, '#664324', 3);
+      line(ctx, 38, 4, 38, 36, '#fff0a6', 2);
+      line(ctx, 20, 20, 58, 20, '#fff0a6', 2);
+      line(ctx, 26, 8, 50, 32, '#ffe078', 2);
+      line(ctx, 50, 8, 26, 32, '#ffe078', 2);
+      ellipse(ctx, 38, 20, 5, 5, '#ffffff');
+    } else if (cardId === 'riimupurkaus') {
+      // Glowing arcane rune sigil detonating in violet-cyan rays
+      ellipse(ctx, 36, 22, 18, 15, '#251a54');
+      poly(ctx, [[36, 6], [52, 22], [36, 38], [20, 22]], '#4d73e6');
+      poly(ctx, [[36, 11], [47, 22], [36, 33], [25, 22]], '#171938');
+      line(ctx, 36, 9, 36, 35, '#9ee4ff', 2);
+      line(ctx, 23, 22, 49, 22, '#c89eff', 2);
+      ellipse(ctx, 36, 22, 4, 4, '#ffffff');
+      for (var rpi = 0; rpi < 12; rpi++) px(ctx, 14 + rng() * 44, 6 + rng() * 32, rpi % 2 === 0 ? '#a8e4ff' : '#d6a6ff');
+    } else if (cardId === 'huurreloukku') {
+      // Jagged ice crystal jaws snapping shut around frost sigil
+      ellipse(ctx, 36, 24, 18, 12, '#102d45');
+      poly(ctx, [[14, 10], [28, 26], [22, 34]], '#3d9cd6');
+      poly(ctx, [[58, 10], [44, 26], [50, 34]], '#3d9cd6');
+      poly(ctx, [[24, 8], [36, 24], [30, 34]], '#8ce2ff');
+      poly(ctx, [[48, 8], [36, 24], [42, 34]], '#8ce2ff');
+      ellipse(ctx, 36, 23, 5, 5, '#e8fbff');
+      for (var hli = 0; hli < 10; hli++) px(ctx, 14 + rng() * 44, 8 + rng() * 26, '#c4f4ff');
+    } else if (cardId === 'taikavirtaus') {
+      // Swirling arcane cards orbiting a bright blue mana vortex
+      ellipse(ctx, 36, 22, 16, 14, '#1b386b');
+      ellipse(ctx, 36, 22, 10, 9, '#3978d4');
+      ellipse(ctx, 36, 22, 4, 4, '#ccf0ff');
+      rect(ctx, 10, 12, 11, 16, '#436cb0');
+      rect(ctx, 12, 14, 7, 12, '#9ed8ff');
+      rect(ctx, 51, 12, 11, 16, '#436cb0');
+      rect(ctx, 53, 14, 7, 12, '#9ed8ff');
+      line(ctx, 21, 16, 30, 14, '#8ce0ff', 1);
+      line(ctx, 42, 30, 51, 26, '#8ce0ff', 1);
+    } else if (cardId === 'vakanuoli') {
+      // Pair of jagged barbed arrows dripping crimson blood
+      line(ctx, 10, 16, 54, 16, '#a68255', 2);
+      poly(ctx, [[50, 12], [63, 16], [50, 20], [53, 16]], '#dce6f2');
+      line(ctx, 14, 29, 58, 29, '#a68255', 2);
+      poly(ctx, [[54, 25], [67, 29], [54, 33], [57, 29]], '#dce6f2');
+      px(ctx, 55, 22, '#d92121');
+      px(ctx, 58, 35, '#d92121');
+      px(ctx, 61, 20, '#ff4d4d');
+      line(ctx, 8, 13, 15, 16, '#bd332a', 1);
+      line(ctx, 12, 26, 19, 29, '#bd332a', 1);
+    } else if (cardId === 'metsastajan_laukaus') {
+      // Crosshair reticle locking onto a glowing golden sniper arrow
+      ellipse(ctx, 48, 22, 14, 14, '#244729');
+      ellipse(ctx, 48, 22, 11, 11, '#09120b');
+      line(ctx, 48, 6, 48, 38, '#73d683', 1);
+      line(ctx, 32, 22, 64, 22, '#73d683', 1);
+      line(ctx, 8, 22, 54, 22, '#d4b383', 2);
+      poly(ctx, [[50, 18], [62, 22], [50, 26]], '#fff5ba');
+      ellipse(ctx, 48, 22, 3, 3, '#ff4d38');
+    } else if (cardId === 'seinaannaulaus') {
+      // Heavy arrow pinning impact straight into a cracked stone wall
+      rect(ctx, 52, 4, 16, 34, '#38332e');
+      rect(ctx, 54, 6, 12, 8, '#524b43');
+      rect(ctx, 54, 16, 12, 8, '#4a443d');
+      rect(ctx, 54, 26, 12, 10, '#524b43');
+      line(ctx, 10, 21, 55, 21, '#c4a272', 3);
+      line(ctx, 12, 20, 54, 20, '#f2deb8', 1);
+      poly(ctx, [[48, 17], [58, 21], [48, 25]], '#e6f0fa');
+      // Impact cracks & stun sparks
+      line(ctx, 52, 21, 61, 12, '#ffe078', 2);
+      line(ctx, 52, 21, 61, 30, '#ffe078', 2);
+      line(ctx, 52, 21, 46, 12, '#ff9c38', 1);
+      line(ctx, 52, 21, 46, 30, '#ff9c38', 1);
+    } else if (cardId === 'nopea_veto') {
+      // Wind-swept green feathers + glowing mana trail & twin cards
+      line(ctx, 8, 14, 34, 14, '#5ec478', 2);
+      line(ctx, 6, 22, 42, 22, '#9cf0b0', 2);
+      line(ctx, 10, 30, 32, 30, '#5ec478', 2);
+      rect(ctx, 36, 10, 12, 18, '#36609e');
+      rect(ctx, 38, 12, 8, 14, '#9ed8ff');
+      rect(ctx, 50, 14, 12, 18, '#36609e');
+      rect(ctx, 52, 16, 8, 14, '#9ed8ff');
+      px(ctx, 28, 18, '#c8f5ff');
+      px(ctx, 34, 27, '#c8f5ff');
     } else if (cardId === 'kaksoisviilto' || cardId === 'twin_cut') {
       line(ctx, 14, 34, 56, 10, '#c7d1de', 3);
       line(ctx, 14, 10, 56, 34, '#c7d1de', 3);
@@ -2871,6 +3236,454 @@ window.DF = window.DF || {};
     ctx.strokeRect(1, 1, W - 2, H - 2);
     return obj.canvas;
   }
+
+  // ===================== HAND-DRAWN 12x12 PIXEL-ART KEYWORD SYMBOLS =====================
+  function drawPixelSprite(rows, palette) {
+    var h = rows.length;
+    var w = rows[0].length;
+    var obj = createCanvas(w, h);
+    var ctx = obj.ctx;
+    for (var y = 0; y < h; y++) {
+      var row = rows[y];
+      for (var x = 0; x < w; x++) {
+        var ch = row.charAt(x);
+        if (ch === '.' || ch === ' ') continue;
+        var col = palette[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    return obj.canvas;
+  }
+
+  var KEYWORD_SPRITES = {
+    // Diagonal steel sword blade
+    dmg: {
+      palette: { '#': '#140d08', W: '#f4f8ff', S: '#9aa6b8', G: '#d9a43d', H: '#7a4b24' },
+      rows: [
+        '........###.',
+        '.......#WW#.',
+        '......#WWS#.',
+        '.....#WWS#..',
+        '....#WWS#...',
+        '..##WWS#....',
+        '.#GGWS#.....',
+        '..#GG#......',
+        '.#HHGG#.....',
+        '#HH#.#......',
+        '#H#.........',
+        '.#..........'
+      ]
+    },
+    // Blazing fire flame
+    fire: {
+      palette: { '#': '#1a0905', R: '#c72612', O: '#ff6e1a', Y: '#ffd540', W: '#fff8c4' },
+      rows: [
+        '.....##.....',
+        '....#RR#....',
+        '....#OR#....',
+        '...#OOR##...',
+        '..#ROYYOR#..',
+        '..#OYYWOR#..',
+        '.#ROYWYYR#..',
+        '.#ROYWWYR#..',
+        '.#ROYYWOR#..',
+        '..#ROOOR#...',
+        '...#RRR#....',
+        '....###.....'
+      ]
+    },
+    // Six-point frost crystal
+    frost: {
+      palette: { '#': '#091826', B: '#2a84c9', C: '#80e2ff', W: '#f0fdff' },
+      rows: [
+        '.....##.....',
+        '....#CC#....',
+        '.##.#WW#.##.',
+        '#BB##CC##BB#',
+        '.#CC#WW#CC#.',
+        '..##BWWB##..',
+        '..##BWWB##..',
+        '.#CC#WW#CC#.',
+        '#BB##CC##BB#',
+        '.##.#WW#.##.',
+        '....#CC#....',
+        '.....##.....'
+      ]
+    },
+    // Four-point arcane burst star
+    arcane: {
+      palette: { '#': '#110a24', P: '#7f4ae6', B: '#54aeff', W: '#f0f9ff' },
+      rows: [
+        '.....##.....',
+        '....#PP#....',
+        '....#BP#....',
+        '..#.#WB#.#..',
+        '.#P##WW##P#.',
+        '#PPBWWWWBPP#',
+        '#PPBWWWWBPP#',
+        '.#P##WW##P#.',
+        '..#.#WB#.#..',
+        '....#BP#....',
+        '....#PP#....',
+        '.....##.....'
+      ]
+    },
+    // Cracked shield pierced by bright bolt
+    pierce: {
+      palette: { '#': '#140d08', D: '#565f6e', L: '#9aa5b5', Y: '#ffe052', W: '#ffffff' },
+      rows: [
+        '.........##.',
+        '..######W##.',
+        '.#LLLL#WY#..',
+        '.#LDD#WY#D#.',
+        '.#LD#WY#DD#.',
+        '.#L#WY#DDD#.',
+        '.##WY#DDDD#.',
+        '.#WY#DDDD#..',
+        '#WY##DDD#...',
+        '#Y#..#D#....',
+        '.#....#.....',
+        '............'
+      ]
+    },
+    // Medieval riveted heater shield
+    block: {
+      palette: { '#': '#120d0a', D: '#3e4e63', L: '#7f9cc2', G: '#e0b348', W: '#dbe9fa' },
+      rows: [
+        '.##########.',
+        '#GGGGGGGGGG#',
+        '#GLLGGWWLLG#',
+        '#GLLGGWWLLG#',
+        '#GGGGGGGGGG#',
+        '#GDDGGLLDDG#',
+        '.#DDGGLLDD#.',
+        '.#DDGGLLDD#.',
+        '..#DGGLLD#..',
+        '...#GGLG#...',
+        '....#GG#....',
+        '.....##.....'
+      ]
+    },
+    // Three sharp steel thorns spikes
+    thorns: {
+      palette: { '#': '#120c08', D: '#5a626e', S: '#b8c4d4', W: '#f2f7ff', R: '#b82626' },
+      rows: [
+        '.....##.....',
+        '....#WS#....',
+        '.#..#WS#..#.',
+        '#W#.#WS#.#W#',
+        '#WS##WS##SW#',
+        '#WSD#WS#DSW#',
+        '#WSD#WS#DSW#',
+        '#DDDDDDDDDD#',
+        '#RRRRRRRRRR#',
+        '#DDDDDDDDDD#',
+        '.##########.',
+        '............'
+      ]
+    },
+    // Glossy crimson blood droplet
+    bleed: {
+      palette: { '#': '#1c0505', D: '#8c1111', R: '#e32424', W: '#ffa69c' },
+      rows: [
+        '.....##.....',
+        '....#RR#....',
+        '....#RR#....',
+        '...#RWRR#...',
+        '..#RWWRRD#..',
+        '..#RWRRRD#..',
+        '.#RRRRRRDD#.',
+        '.#RRRRRRDD#.',
+        '.#RRRRDDDD#.',
+        '..#RRDDDD#..',
+        '...#DDDD#...',
+        '....####....'
+      ]
+    },
+    // Red X slash wound scar (distinct from blood drop)
+    wound: {
+      palette: { '#': '#1c0505', D: '#8c1212', R: '#ed2b2b', P: '#ff9c85' },
+      rows: [
+        '.##......##.',
+        '#PR#....#RP#',
+        '#RRD#..#DRR#',
+        '.#RRD##DRR#.',
+        '..#PRRRRP#..',
+        '...#RRRR#...',
+        '...#RRRR#...',
+        '..#DRRRRD#..',
+        '.#DRR##RRD#.',
+        '#DRR#..#RRD#',
+        '#DD#....#DD#',
+        '.##......##.'
+      ]
+    },
+    // Crippled leg/boot with bright fracture crack
+    cripple_legs: {
+      palette: { '#': '#140d08', B: '#6e4a2c', L: '#a8764a', R: '#e62c2c', Y: '#ffe252' },
+      rows: [
+        '...#####....',
+        '...#LLB#....',
+        '...#LLB#.#..',
+        '...#LL#RY#..',
+        '...#L#RY#...',
+        '...##RY#B#..',
+        '...#RY#BB#..',
+        '..#RY#LLBB#.',
+        '..#BBLLLLB#.',
+        '..#BBBBBBB#.',
+        '..#########.',
+        '............'
+      ]
+    },
+    // Snapped/broken sword blade (crippled arms)
+    cripple_arms: {
+      palette: { '#': '#140d08', S: '#9aa6b8', W: '#eef5ff', R: '#e02424', G: '#c9963b' },
+      rows: [
+        '........###.',
+        '.......#WW#.',
+        '......#WWS#.',
+        '....##WWS#..',
+        '...#RR#S#...',
+        '....#RR#....',
+        '..##.#RR#...',
+        '.#WS#..#....',
+        '.#GG#.......',
+        '#GG#........',
+        '#G#.........',
+        '.#..........'
+      ]
+    },
+    // Golden stun star/spiral
+    stun: {
+      palette: { '#': '#1a1205', O: '#d4821c', Y: '#ffda47', W: '#fff9c7' },
+      rows: [
+        '...######...',
+        '..#YYYYYY#..',
+        '.#YY####OY#.',
+        '.#Y#.##.#Y#.',
+        '#Y#.#WW#.#Y#',
+        '#Y#.#WW#.#O#',
+        '#O#..##.#O#.',
+        '.#O#...#O#..',
+        '.#OO###OO#..',
+        '..#OOOOO#...',
+        '...#####....',
+        '............'
+      ]
+    },
+    // Faceted glowing blue mana crystal
+    mana: {
+      palette: { '#': '#081124', D: '#1d56b8', B: '#4ca6ff', C: '#a8e4ff', W: '#ffffff' },
+      rows: [
+        '.....##.....',
+        '....#CC#....',
+        '...#CWWB#...',
+        '..#CCWWBB#..',
+        '.#CCCWBBBB#.',
+        '#CCCBBBBDDD#',
+        '#CCCBBBBDDD#',
+        '.#CCBBBDDD#.',
+        '..#CBBDDD#..',
+        '...#BDDD#...',
+        '....#DD#....',
+        '.....##.....'
+      ]
+    },
+    // Bright crimson RPG heart
+    hp: {
+      palette: { '#': '#1c0505', D: '#941212', R: '#eb2828', W: '#ffa89e' },
+      rows: [
+        '............',
+        '.###....###.',
+        '#RRR#..#RRR#',
+        '#RWWR##RRRR#',
+        '#RWRRRRRRRD#',
+        '#RRRRRRRRDD#',
+        '.#RRRRRRDD#.',
+        '..#RRRRDD#..',
+        '...#RRDD#...',
+        '....#DD#....',
+        '.....##.....',
+        '............'
+      ]
+    },
+    // Parchment card with bright green draw arrow
+    draw: {
+      palette: { '#': '#140e08', P: '#efe0ba', T: '#bfa578', G: '#42c968', W: '#c2ffcf' },
+      rows: [
+        '......##....',
+        '.####GWWG#..',
+        '#PPP#GWWGG#.',
+        '#PPT###GG##.',
+        '#PPPPP#GG#..',
+        '#PPTTT#GG#..',
+        '#PPPPP####..',
+        '#PPTTT#.....',
+        '#PPPPP#.....',
+        '#TTTTT#.....',
+        '.#####......',
+        '............'
+      ]
+    },
+    // Radiant golden sun / magic light
+    light: {
+      palette: { '#': '#1a1205', O: '#d48b1c', Y: '#ffdf4d', W: '#fffbe0' },
+      rows: [
+        '.....##.....',
+        '.#..#YY#..#.',
+        '..#.#OO#.#..',
+        '...##YY##...',
+        '.###YWWY###.',
+        '#YOYWWWWYOY#',
+        '#YOYWWWWYOY#',
+        '.###YWWY###.',
+        '...##YY##...',
+        '..#.#OO#.#..',
+        '.#..#YY#..#.',
+        '.....##.....'
+      ]
+    },
+    // Rightward shove double-chevron >>
+    push: {
+      palette: { '#': '#140e08', O: '#c97828', Y: '#ffd452', W: '#fff6c4' },
+      rows: [
+        '............',
+        '.##...##....',
+        '#WY#.#WY#...',
+        '#OWY##OWY#..',
+        '.#OWY##OWY#.',
+        '..#OWY##OWY#',
+        '..#OWY##OWY#',
+        '.#OWY##OWY#.',
+        '#OWY##OWY#..',
+        '#OY#.#OY#...',
+        '.##...##....',
+        '............'
+      ]
+    },
+    // Forward dash lunge arrow with cyan speed trails
+    dash: {
+      palette: { '#': '#0e141a', C: '#52c4eb', W: '#ebfaff', Y: '#ffd852' },
+      rows: [
+        '............',
+        '......##....',
+        '.....#WY#...',
+        '.#####WYY#..',
+        '#CCCCWWYYY#.',
+        '#WWWWWWYYYY#',
+        '#CCCCWWYYY#.',
+        '.#####WYY#..',
+        '.....#WY#...',
+        '......##....',
+        '............',
+        '............'
+      ]
+    },
+    // Curved backward leap arrow pointing left
+    back: {
+      palette: { '#': '#0a1a0e', D: '#2c8a47', G: '#6ce38a', W: '#d9ffe3' },
+      rows: [
+        '............',
+        '....##......',
+        '...#WG#.....',
+        '..#WGG####..',
+        '.#WGGGGGGD#.',
+        '#WGGG####GD#',
+        '.#WGG#..#GD#',
+        '..#DG#..#GD#',
+        '...##...#DD#',
+        '.........##.',
+        '............',
+        '............'
+      ]
+    },
+    // Stone brick wall with golden impact crack
+    wall: {
+      palette: { '#': '#120e0b', D: '#575048', L: '#8f8579', Y: '#ffe052', O: '#ff7a24' },
+      rows: [
+        '############',
+        '#LLLL#LLLLL#',
+        '#LDD##Y#DDD#',
+        '####OY#O####',
+        '#LL#Y#Y#LLL#',
+        '#DD##Y##DDD#',
+        '#####OY#####',
+        '#LLLL#Y#LLL#',
+        '#DDDD##DDDD#',
+        '############',
+        '............',
+        '............'
+      ]
+    },
+    // Double-headed range arrow <->
+    dist: {
+      palette: { '#': '#0f1711', D: '#38784b', G: '#7ee098', W: '#e6ffec' },
+      rows: [
+        '............',
+        '............',
+        '...#....#...',
+        '..#W#..#W#..',
+        '.#WG####GW#.',
+        '#WGGGGGGGGW#',
+        '#DGGGGGGGGD#',
+        '.#DG####GD#.',
+        '..#D#..#D#..',
+        '...#....#...',
+        '............',
+        '............'
+      ]
+    },
+    // Smith's repair hammer + golden spark
+    repair: {
+      palette: { '#': '#140d08', H: '#8c5a2b', S: '#9da8b8', W: '#eef5ff', Y: '#ffe252' },
+      rows: [
+        '..######..#.',
+        '.#WWSSSS##Y#',
+        '.#SSSSSS#.#.',
+        '..###SS#....',
+        '....#HH#....',
+        '....#HH#....',
+        '....#HH#....',
+        '....#HH#....',
+        '....#HH#....',
+        '....#HH#....',
+        '.....##.....',
+        '............'
+      ]
+    },
+    // Double upward golden power chevrons (+50% boost)
+    boost: {
+      palette: { '#': '#1a1104', O: '#d47a18', Y: '#ffdc42', W: '#fff9cc' },
+      rows: [
+        '.....##.....',
+        '....#WW#....',
+        '...#WYYW#...',
+        '..#WYOOYW#..',
+        '.#WY#..#YW#.',
+        '..##.##.##..',
+        '...#WYYW#...',
+        '..#WYOOYW#..',
+        '.#WY#..#YW#.',
+        '#OY#....#YO#',
+        '.##......##.',
+        '............'
+      ]
+    }
+  };
+
+  Textures.getKeywordIconDataUrl = function (key) {
+    if (!Textures.initialized) Textures.init();
+    if (Textures._keywordIconUrls[key]) return Textures._keywordIconUrls[key];
+    var spec = KEYWORD_SPRITES[key];
+    if (!spec) return null;
+    var c = drawPixelSprite(spec.rows, spec.palette);
+    var url = c.toDataURL('image/png');
+    Textures._keywordIconUrls[key] = url;
+    return url;
+  };
 
   Textures.getCardArtDataUrl = function (cardId) {
     if (!Textures.initialized) Textures.init();

@@ -1539,6 +1539,49 @@ window.DF = window.DF || {};
       noiseBurst(now, 0.52, 'bandpass', 1900, 420, 2.8, 0.14, 0.65);
     },
 
+    enemyAlertBoss: function () {
+      var now = engine.ctx.currentTime;
+      // Deep cavernous Minotaur bull bellow + ominous dungeon horn
+      toneEnv('sawtooth', 98, 52, now, 0.68, 0.28, 0.04, 0.55);
+      toneEnv('sawtooth', 146, 78, now + 0.03, 0.62, 0.16, 0.05, 0.55);
+      noiseBurst(now, 0.48, 'lowpass', 620, 190, 2.2, 0.22, 0.5);
+    },
+
+    minotaurCharge: function () {
+      var now = engine.ctx.currentTime;
+      // Heavy pawing hoof thuds + rising furious bull snort
+      toneEnv('triangle', 95, 42, now, 0.12, 0.24, 0.005, 0.25);
+      toneEnv('triangle', 95, 42, now + 0.14, 0.12, 0.26, 0.005, 0.25);
+      noiseBurst(now + 0.08, 0.34, 'bandpass', 480, 1150, 2.0, 0.22, 0.4);
+      toneEnv('sawtooth', 85, 138, now + 0.18, 0.32, 0.20, 0.02, 0.45);
+    },
+
+    minotaurCrash: function () {
+      var now = engine.ctx.currentTime;
+      // Colossal stone wall impact + stunned ringing chime
+      noiseBurst(now, 0.42, 'lowpass', 850, 120, 1.2, 0.36, 0.55);
+      toneEnv('sawtooth', 110, 34, now, 0.34, 0.28, 0.004, 0.45);
+      toneEnv('sine', 780, 520, now + 0.12, 0.38, 0.11, 0.01, 0.65);
+    },
+
+    bossPhase2: function () {
+      var now = engine.ctx.currentTime;
+      // Thunderous enraged roar + brass warning triad
+      toneEnv('sawtooth', 112, 62, now, 0.72, 0.30, 0.02, 0.6);
+      toneEnv('sawtooth', 168, 93, now + 0.04, 0.66, 0.20, 0.03, 0.6);
+      noiseBurst(now, 0.52, 'bandpass', 720, 260, 1.8, 0.26, 0.55);
+    },
+
+    enemyDieBoss: function () {
+      var now = engine.ctx.currentTime;
+      // Heavy beast collapse followed by triumphant medieval brass fanfare!
+      noiseBurst(now, 0.52, 'lowpass', 760, 130, 1.4, 0.32, 0.55);
+      toneEnv('sawtooth', 102, 30, now, 0.52, 0.26, 0.008, 0.5);
+      toneEnv('triangle', midiToFreq(N.D4), midiToFreq(N.D4), now + 0.30, 0.26, 0.18, 0.015, 0.55);
+      toneEnv('triangle', midiToFreq(N.A4), midiToFreq(N.A4), now + 0.46, 0.30, 0.20, 0.015, 0.6);
+      toneEnv('triangle', midiToFreq(N.D5), midiToFreq(N.D5), now + 0.64, 0.56, 0.22, 0.02, 0.7);
+    },
+
     turnEnd: function () {
       var now = engine.ctx.currentTime;
       toneEnv('triangle', 260, 185, now, 0.065, 0.10, 0.004, 0.15);
@@ -1877,8 +1920,15 @@ window.DF = window.DF || {};
     if (diedEnemy) {
       var dieSfx = diedEnemy.templateId === 'skeleton' ? 'enemyDieSkeleton'
         : ((diedEnemy.templateId === 'spider' || diedEnemy.templateId === 'mini_spider') ? 'enemyDieSpider'
-          : (diedEnemy.templateId === 'ghost' ? 'enemyDieGhost' : 'enemyDieOrc'));
+          : (diedEnemy.templateId === 'ghost' ? 'enemyDieGhost'
+            : (diedEnemy.templateId === 'boss_minotaur' ? 'enemyDieBoss' : 'enemyDieOrc')));
       setTimeout(function () { playSfx(dieSfx); }, 130);
+    }
+    var cardEvs = (res && res.events) ? res.events : [];
+    for (var bci = 0; bci < cardEvs.length; bci++) {
+      if (cardEvs[bci].type === 'boss_phase2') {
+        setTimeout(function () { playSfx('bossPhase2'); }, 150);
+      }
     }
     if (hadLevelUp) {
       setTimeout(function () { playSfx('levelUp'); }, 260);
@@ -1907,8 +1957,15 @@ window.DF = window.DF || {};
           var eAlert = findEnemyById(state, ev.enemyId);
           var alertSfx = (eAlert && eAlert.templateId === 'skeleton') ? 'enemyAlertSkeleton'
             : ((eAlert && (eAlert.templateId === 'spider' || eAlert.templateId === 'mini_spider')) ? 'enemyAlertSpider'
-              : ((eAlert && eAlert.templateId === 'ghost') ? 'enemyAlertGhost' : 'enemyAlertOrc'));
+              : ((eAlert && eAlert.templateId === 'ghost') ? 'enemyAlertGhost'
+                : ((eAlert && eAlert.templateId === 'boss_minotaur') ? 'enemyAlertBoss' : 'enemyAlertOrc')));
           setTimeout(function () { playSfx(alertSfx); }, 60);
+        } else if (ev.type === 'minotaur_charge') {
+          setTimeout(function () { playSfx('minotaurCharge'); }, 80);
+        } else if (ev.type === 'minotaur_crash') {
+          setTimeout(function () { playSfx('minotaurCrash'); }, 90);
+        } else if (ev.type === 'boss_phase2') {
+          setTimeout(function () { playSfx('bossPhase2'); }, 140);
         } else if (ev.type === 'spider_spawn') {
           setTimeout(function () { playSfx('spiderSpawn'); }, 80);
         } else if (ev.type === 'mana_drain') {
@@ -1934,7 +1991,8 @@ window.DF = window.DF || {};
           var eDie = findEnemyById(state, ev.enemyId);
           var dieSfxT = (eDie && eDie.templateId === 'skeleton') ? 'enemyDieSkeleton'
             : ((eDie && (eDie.templateId === 'spider' || eDie.templateId === 'mini_spider')) ? 'enemyDieSpider'
-              : ((eDie && eDie.templateId === 'ghost') ? 'enemyDieGhost' : 'enemyDieOrc'));
+              : ((eDie && eDie.templateId === 'ghost') ? 'enemyDieGhost'
+                : ((eDie && eDie.templateId === 'boss_minotaur') ? 'enemyDieBoss' : 'enemyDieOrc')));
           setTimeout(function () { playSfx(dieSfxT); }, 180);
         } else if (ev.type === 'level_up') {
           setTimeout(function () { playSfx('levelUp'); }, 280);
