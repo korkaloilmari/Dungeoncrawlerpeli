@@ -486,7 +486,6 @@ window.DF = window.DF || {};
     var emberBurstDmg = 12 * counts.ember_eye;
     var bloodHealHp = 6 * counts.blood_chalice;
     var bloodHealThirst = 5 * counts.blood_chalice;
-    var diceStamina = 15 * counts.bone_dice;
     var diceMana = 12 * counts.bone_dice;
 
     return {
@@ -501,7 +500,6 @@ window.DF = window.DF || {};
       emberBurstDmg: emberBurstDmg,
       bloodHealHp: bloodHealHp,
       bloodHealThirst: bloodHealThirst,
-      diceStamina: diceStamina,
       diceMana: diceMana
     };
   }

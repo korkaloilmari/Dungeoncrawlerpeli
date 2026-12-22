@@ -1,6 +1,6 @@
-# Kryptblight — Korttisuunnittelun Guideline ("Synergia-Webway")
+# Kryptblight — Korttien & Taikaesineiden Guideline ("Synergia-Webway")
 
-Tämä dokumentti määrittelee säännöt ja suuntaviivat uusien korttien suunnittelulle peliin **Kryptblight** (`js/data.js`, `js/deck.js`, `js/combat.js`). Tavoitteena on rakentaa kortisto **synergisenä verkostona (webway)**, jossa eri aseluokat, reliikit ja ruudukkotaktiikka ruokkivat toisiaan.
+Tämä dokumentti määrittelee säännöt ja suuntaviivat uusien **korttien** ja **taikaesineiden (reliikkien)** suunnittelulle peliin **Kryptblight** (`js/data.js`, `js/deck.js`, `js/inventory.js`, `js/combat.js`). Tavoitteena on rakentaa kortisto ja reliikkivalikoima yhtenäisenä **synergisenä verkostona (webway)**, jossa eri aseluokat, taikaesineet ja ruudukkotaktiikka ruokkivat toisiaan.
 
 ---
 
@@ -63,7 +63,7 @@ Jotta aseluokat pysyvät omaleimaisina eivätkä sulaudu toisiinsa:
 | **Sauva** (`staff`) | `0–3` | Loitsut (ohittaa panssarin & Haamujen kestävyyden), tuli/jää, mana, valo, parannus | Ei fyysisiä moni-iskuja |
 | **Jousi** (`bow`) | `2–3` | Panssarinläpäisy, moni-iskut, jalkojen rampautus, etäisyyden hallinta (kiting) | Haavoittuva lähietäisyydellä ilman apukortteja |
 | **Yleinen** (`null`) | `0–2` | Sillat, liike, korttinosto, veri/mana, varustekunto, yleiset debuffit | Hieman heikompi raaka teho per mana kuin asekorteilla |
-| **Rotukortit** (`raceOnly`) | Vaihtelee | Rodun teema (Ihminen: sitkeys/taktiikka, Haltia: tarkkuus/mana/valo, Kääpiö: kestävyys/panssari/kunto) | Saatavilla vain kyseiselle rodulle alussa |
+| **Rotukortit** (`raceOnly`) | Vaihtelee | Rodun teema (Ihminen: sitkeys/taktiikka) | Saatavilla vain kyseiselle rodulle alussa |
 
 ---
 
@@ -102,7 +102,55 @@ Näillä pienillä lisäyksillä `combat.js`:ään / `deck.js`:ään saadaan web
 
 ---
 
-## 7. Tarkistuslista ennen uuden kortin lisäämistä
+## 7. Korttitekstien kirjoitusohje (`desc`)
+
+Korttien tekstien tulee olla **yhdellä silmäyksellä ymmärrettäviä** myös uudelle pelaajalle ilman arvailua.
+
+### 7.1 Rivirakenne (`\n`)
+Jaa efektit selkeästi omille riveilleen `\n`-rivinvaihdoilla (tavoite **1–3 riviä**, jotta teksti mahtuu siististi kääröön):
+1. **Rivi 1 — Pääefekti:** Kortin välitön ydintoiminto (`{dmg} vahinkoa`, `+{block} torjuntaa`, `Nosta {draw} korttia`, `Paranna +{heal} HP`).
+2. **Rivi 2+ — Lisäefekti tai ehto:** Haavat, liike, buffit tai `Jos ...:`-bonukset omilla riveillään.
+3. **Sulkuhuomautus (`(...)`):** Jos koko rivi alkaa sululla, kortin renderöijä (`formatCardDescHtml`) tyylittelee sen kevyemmäksi seliteriviksi (esim. `(ohittaa panssarin)` tai `(nykyisen torjuntasi verran)`).
+
+### 7.2 Ehdot aina muodossa `Jos ...:`
+- Kirjoita jokainen ehdollinen bonus **omalle rivilleen** muodossa `Jos <ehto>: <palkinto>`.
+- `formatCardDescHtml` (`js/main.js`) tunnistaa `Jos `-alkuiset rivit automaattisesti, piirtää niille korostetun ehtolaatikon ja lihavoi `Jos ...:`-osan.
+- **Vältä epäselvää sähketyyliä:**
+  - ✅ `Jos kohde vuotaa/palaa: +10 vah.` *(❌ `Vuotavaan +10.`)*
+  - ✅ `Jos haava: +6 vah. & nosta 1` *(❌ `Haavaan +6 ja nosta 1.`)*
+  - ✅ `Jos torjuntaa: +3 manaa` *(❌ `Torjunnalla +3 manaa.`)*
+  - ✅ `Jos 2+ ruudun päässä: +4 manaa` *(❌ `2+ ruutua: +4 manaa.`)*
+  - ✅ `Jos HP ≤ 50%: +8 vahinkoa` *(❌ `Alle puolet elämästä: +8.`)*
+  - ✅ `Jos seinään: +7 vah. & Tainnutus` *(❌ `Seinään: +7 ja tainnutus.`)*
+
+### 7.3 Yksiköt ja termien selkeys
+- **Aina selkeä yksikkö mukaan:** `HP`, `vahinkoa` / `vah.`, `torjuntaa` / `torj.`, `manaa`, `kortti`/`korttia`, `ruutu`/`ruutua`, `v` / `vuoroa`.
+- **Käytä dynaamisia paikkamerkkejä:** `{dmg}`, `{block}`, `{heal}`, `{gainMana}`, `{draw}` (päivittyvät automaattisesti varusteiden ja buffien mukaan). Numerot (`2× 6`, `+10`, `-40%`, `3v`, `4/v`) korostetaan automaattisesti.
+- **Ei emojeita eikä `[key]`-lyhenteitä tekstiin** — kirjoita selkeää suomea ja selitä harvinaisempi tila suluissa silloin kun tilaa on:
+  - Panssarinläpäisy: `Ohittaa panssarin` *(ei pelkkä `läpäisy`)*
+  - Verenvuoto / Palo: `Verenvuoto 3v (4/v)` tai `Palo 2v (4 vah./v)`
+  - Rampa: `Rampa 2v (hidas liike)` tai `Rampa 2v (hidas)`
+  - Heikennys: `Heikennys 2v (-40% isku)`
+  - Tainnutus: `Tainnutus 1v (menettää vuoron)` *(tiiviimmin `Tainnutus 1v` 3-rivisissä korteissa)*
+  - Vastaisku: `+6 Vastaisku (lyö takaisin)` / `+4 Vastaisku`
+  - Työntö: erottele tarkasti `pushToDist: 2` (`Työnnä 2 ruudun päähän`) vs. `pushSteps: 1` (`työnnä 1 ruutu`).
+
+### 7.4 Hover-tietoruutu ja termisanasto
+- Kun hiiri viedään kortin päälle, kelluva tietoruutu (`showCardTooltip` / `collectCardKeywords` tiedostossa `js/main.js`) näyttää kortin täyden tekstin ja listaa automaattisesti selitykset (`DF.KEYWORD_META`, `js/data.js`) kaikille kortin datakenttien mukaisille termeille.
+- Jos lisäät täysin uuden mekaniikan tai tilan, lisää sen selitys `DF.KEYWORD_META`:aan (`js/data.js`) ja tunnistus `collectCardKeywords`-funktioon (`js/main.js`).
+
+### 7.5 Esimerkkejä hyvistä korttiteksteistä
+```js
+pisto:               '{dmg} vahinkoa\nOhittaa panssarin\nVerenvuoto 3v (4/v)'
+teloitus:            '{dmg} vahinkoa\nJos kohde vuotaa/palaa: +10 vah.'
+huurreloukku:        '{dmg} jäävahinkoa\nJos Rampa: Tainnutus 1v & +5 torj.'
+kilpityonto:         '+{block} torjuntaa\nTyönnä 2 ruudun päähän\nJos seinään: 8 vahinkoa'
+epaatoivoinen_isku:  '{dmg} vahinkoa\nJos HP ≤ 50%: +8 vahinkoa'
+```
+
+---
+
+## 8. Tarkistuslista ennen uuden kortin lisäämistä
 
 - [ ] **Pilarit:** Mihin 1–2 pilariin kortti kytkeytyy?
 - [ ] **Rooli:** Onko se selkeästi Alustaja, Lunastaja, Silta vai Moottori?
@@ -110,5 +158,53 @@ Näillä pienillä lisäyksillä `combat.js`:ään / `deck.js`:ään saadaan web
 - [ ] **Ristisynergia:** Toimiiko se hyvin vähintään **kahden eri aseparin** kanssa?
 - [ ] **Identiteetti:** Kunnioittaako se aseluokkansa rajoja (kantama, vahvuudet)?
 - [ ] **Tasapaino:** Sopiiko manahinta 15 Manan vuoroon ja ~2 arvoa/mana -peruslinjaan ilman päivityksiä?
-- [ ] **Symbolit & tekstin pituus (tärkeä!):** Käytä `desc`-kentässä pelin itse piirrettyjä pikselisymboleita (`[dmg]`, `[fire]`, `[frost]`, `[arcane]`, `[pierce]`, `[block]`, `[thorns]`, `[bleed]`, `[wound]`, `[cripple_legs]`, `[cripple_arms]`, `[stun]`, `[mana]`, `[hp]`, `[draw]`, `[light]`, `[push]`, `[dash]`, `[back]`, `[wall]`, `[dist]`, `[repair]`, `[boost]`) — **ei koskaan emojeita eikä pitkiä lauseita**! Käytä `{dmg}` / `{block}` / `{heal}` / `{gainMana}` / `{draw}` -paikkamerkkejä.
+- [ ] **Korttiteksti (`desc`):** Noudattaako osion 7 kirjoitusohjetta (1–3 riviä `\n`-jaolla, ehdot `Jos ...:`-muodossa, selkeät yksiköt, `{dmg}`/`{block}`/`{heal}`/`{gainMana}`/`{draw}`-paikkamerkit, ei emojeita)?
+- [ ] **Hover-sanasto:** Tunnistaako `collectCardKeywords` (`js/main.js`) kaikki kortin käyttämät termit?
 - [ ] **Pool:** Onko kortti lisätty `DF.DRAFT_POOL`-listaan (ellei rotukortti)?
+
+---
+
+## 9. Taikaesineiden (Reliikkien) suunnittelu — Sama Synergia-Webway
+
+Kaikkien uusien **taikaesineiden (reliikkien)** tulee noudattaa samaa **Synergia-Webway**-filosofiaa kuin korttien. Reliikit eivät ole erillisiä irrallisia stat-bonuksia, vaan **pysyviä webway-solmuja**, jotka liimaavat kortit, aseluokat, selviytymisen ja DayZ-reppuhallinnan yhteen.
+
+### 9.1 Reliikkien 2 + 1 -synergiasääntö
+Uusi taikaesine **ei saa olla pelkkä staattinen "+X vahinkoa / +X panssaria" -esine**. Jokaisen uuden taikaesineen tulee:
+1. Kytkeytyä **1–2 yhteiseen synergiapilariin** (Haavat, Bastioni, Sijainti & Tempo, Virta, Veri & Valo) — mieluiten toimien **Siltana** kahden pilarin tai taistelun ja selviytymisen välillä (esim. *Verimalja*: Haavat → HP & Jano; *Hiilensilmä*: Moni-iskut/Virta → Tuli & Valo).
+2. **Synergisoida vähintään 2 eri aseluokan korttien kanssa** (jotta reliikki avaa uusia 2-käden yhdistelmiä eikä lukitu vain yhteen aseeseen).
+3. **Synergisoida vähintään 1 muun taikaesineen tai korttiroolin (Alustaja / Lunastaja / Moottori) kanssa** (esim. *Luunopat* ↔ *Tyhjyyden Epäjumala* / *Tikari*; *Peilikiven Siru* ↔ *Rautamuuri* / *Bastioni*).
+
+### 9.2 Reliikkien 4 roolia
+- **Alustaja:** Luo tilan, jota kortit lunastavat (esim. *Hiilensilmä* tarjoaa pysyvän `[light]`-tilan, tai reliikki joka levittää haavoja/torjuntaa).
+- **Lunastaja:** Palkitsee tietyn pilarin toteuttamisesta (esim. *Verimalja* palkitsee haavoista, *Luunopat* kriittisistä osumista, *Tyhjyyden Epäjumala* muiden reliikkien keräämisestä).
+- **Silta:** Kääntää yhden pilarin toiseksi tai kytkee taistelun selviytymiseen (esim. torjunta → mana, liike → vahinko, haavat → jano/HP, heijastus → varustekunto).
+- **Moottori:** Parantaa pakkavirtaa, manataloutta, kriittisyyttä tai varusteiden kestävyyttä.
+
+### 9.3 DayZ-ruudukkokoko = Reliikin "Manahinta" (Tilabudjetti)
+Koska taikaesineet vievät oikeaa fyysistä tilaa takista, vyöstä tai repusta (pois ruoalta, juomilta ja varavarusteilta), **ruudukkoko (`w × h`) toimii reliikin hintana**:
+
+| Koko | Ruutuja | Mahtuvuus | Tehobudjetti & Esimerkit |
+| :--- | :--- | :--- | :--- |
+| **`1×1`** | 1 | Vyö, taskut, reppu | Pieni, terävä triggeri tai moottorikipinä; helppo pinota. Esim. *Hiilensilmä*, *Luunopat*. |
+| **`1×2` / `2×1`** | 2 | Taskut, reppu (ei 1-riviseen vyöhön pystyssä) | Vahva silta- tai puolustusvaikutus, selkeä suunta buildille. Esim. *Peilikiven Siru*. |
+| **`2×2`** | 4 | Taskut (4×2), reppu | Iso rakennuspalikka tai vahva elinvoima-/selviytymissilta. Esim. *Verimalja*. |
+| **`2×3`** | 6 | Vain reppu (vie yli kolmanneksen perusrepusta!) | Huipentuma ("capstone"), joka määrittelee koko reppustrategian ja skaalaa koko buildia. Esim. *Tyhjyyden Epäjumala*. |
+
+### 9.4 Pinoutuvuus (Isaac-sääntö)
+- **Jokaisen taikaesineen täytyy pinoutua rajattomasti:** 2. ja 3. kappale samasta reliikistä ei saa koskaan olla "kuollut" duplikaatti.
+- Käytä joko **lineaarista skaalausta** (`+6 HP × N`, `+12 tulivahinkoa × N`), **multiplikatiivista/eksponentiaalista skaalausta** (`0.5^N` kuluminen), tai **pehmeää kattoa + toissijaista lineaarista bonusta** (kuten *Peilikiven Siru*: heijastus kattoon 95 % + kulumissuoja jatkaa tehostumistaan).
+- Jos reliikki antaa binäärisen tilan (esim. *Hiilensilmä* → pysyvä valo), sillä täytyy **aina** olla myös pinoutuva numeerinen pääefekti (`+12 tulivahinkoa × N`).
+
+### 9.5 Tarkistuslista ennen uuden taikaesineen lisäämistä
+- [ ] **Pilarit:** Mihin 1–2 synergiapilariin reliikki kytkeytyy?
+- [ ] **Rooli:** Onko se selkeästi Alustaja, Lunastaja, Silta vai Moottori?
+- [ ] **2 + 1 -sääntö:** Nimeä konkreettisesti **≥2 aseluokkaa** (ja niiden kortteja) + **≥1 muu taikaesine**, joiden kanssa reliikki synergisoi.
+- [ ] **Ristisynergia:** Vahvistaako se vähintään **kahta eri aseparia**?
+- [ ] **DayZ-tilabudjetti:** Vastaako koko (`1×1`, `1×2`, `2×2`, `2×3`) reliikin voimaa ja luoko se kiinnostavan valinnan repputilasta?
+- [ ] **Pinoutuvuus:** Onko 2–3 kopion kantaminen aidosti hyödyllistä ja tasapainoista?
+- [ ] **Tekniset kytkennät:**
+  - `DF.ITEMS` (`category: 'relic'`, `relicId`, `w`, `h`, `icon`, `desc`) ja `DF.RELIC_POOL` (`js/data.js`)
+  - Laskenta `DF.Inventory.getMagicBonuses` (`js/inventory.js`)
+  - Vaikutus ja loki-/efektitapahtumat (`js/combat.js`, ja tarvittaessa `js/raycaster.js` / `js/audio.js`)
+  - Lyhyt nimi HUD-reliikkilistaukseen (`js/main.js`)
+  - 32×32 pikselikuvake + `addArcaneGlow` (`js/textures.js`)

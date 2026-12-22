@@ -26,8 +26,6 @@
   --hp-hi: #a82020;
   --mana: #193b6e;
   --mana-hi: #2b599e;
-  --stamina: #28521d;
-  --stamina-hi: #3c752c;
   --hunger: #784511;
   --hunger-hi: #a3611d;
   --thirst: #184a5c;
@@ -1583,7 +1581,6 @@ button.choice-card:hover:not(:disabled) .choice-name {
 }
 .rpill.is-hp { color: #df9b8e; }
 .rpill.is-mana { color: #95c5e0; }
-.rpill.is-skill { color: #e2c683; }
 
 .race-card-chips,
 .summary-deck-chips {
@@ -1744,12 +1741,6 @@ button.choice-card.selected .weapon-icon-frame {
   text-transform: uppercase;
   color: #f0cf82;
   text-shadow: 2px 2px 0 #000;
-}
-
-.summary-hero-skill {
-  font-size: 11px;
-  color: #9ea389;
-  text-shadow: 1px 1px 0 #000;
 }
 
 .summary-vitals {
@@ -2252,10 +2243,10 @@ button.create-descend-btn .title-nav-label {
   --scroll-accent-hi: #b88b42;
 
   position: relative;
-  width: 148px;
-  min-width: 142px;
-  max-width: 152px;
-  height: 208px;
+  width: 158px;
+  min-width: 150px;
+  max-width: 162px;
+  height: 218px;
   flex: 0 0 auto;
   background: transparent;
   background-image: none;
@@ -2323,7 +2314,7 @@ button.create-descend-btn .title-nav-label {
   z-index: 3;
   width: 100%;
   height: 100%;
-  padding: 24px 20px 23px 20px;
+  padding: 23px 17px 22px 17px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2500,7 +2491,7 @@ button.create-descend-btn .title-nav-label {
 .sc-art-frame {
   position: relative;
   width: 100%;
-  height: 54px;
+  height: 46px;
   background: #0a0705;
   border: 2px solid #241509;
   box-shadow:
@@ -2549,34 +2540,52 @@ button.create-descend-btn .title-nav-label {
   color: #d6c29e;
 }
 
-/* Hand-Inked Ruled Manuscript Text Directly on the Tattered Scroll */
+/* Hand-Inked Clear Manuscript Text Directly on the Tattered Scroll */
 .sc-parchment {
   flex: 1;
   min-height: 0;
-  background-color: transparent;
-  background-image: repeating-linear-gradient(
-    180deg,
-    transparent 0px,
-    transparent 12px,
-    rgba(88, 58, 26, 0.22) 12px,
-    rgba(88, 58, 26, 0.22) 13px
-  );
-  border: none;
-  border-bottom: 1px solid rgba(74, 48, 20, 0.45);
-  box-shadow: none;
-  padding: 2px 2px;
+  background: rgba(247, 234, 200, 0.44);
+  border: 1px solid rgba(74, 48, 20, 0.32);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.35);
+  padding: 3px 4px;
   overflow: hidden;
   display: flex;
   align-items: center;
 }
 .sc-desc {
+  width: 100%;
   font-family: var(--font-pixel-body);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: normal;
-  color: #190e06;
+  color: #160a03;
   text-shadow: none;
-  line-height: 1.03;
+  line-height: 1.04;
   overflow-wrap: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sc-line {
+  display: block;
+}
+.sc-line.sc-cond {
+  background: rgba(112, 62, 18, 0.14);
+  border-left: 2px solid var(--scroll-accent);
+  padding: 1px 3px;
+  color: #210e04;
+}
+.sc-cond-lbl {
+  color: var(--scroll-accent);
+  font-weight: bold;
+}
+.sc-line.sc-note {
+  color: #4a2e16;
+  font-size: 0.92em;
+}
+.sc-num {
+  color: #5e140c;
+  font-weight: bold;
 }
 .kw-sym {
   width: 14px;
@@ -2642,12 +2651,12 @@ button.create-descend-btn .title-nav-label {
   transform: translateY(-10px) scale(1.05);
   filter: drop-shadow(0 12px 0 rgba(0, 0, 0, 0.9)) brightness(1.06);
 }
-.draft-cards-row .sc-scroll-content { padding: 33px 28px 31px 28px; gap: 5px; }
+.draft-cards-row .sc-scroll-content { padding: 32px 25px 30px 25px; gap: 5px; }
 .draft-cards-row .sc-mana { top: 14px; left: 8px; width: 32px; height: 32px; font-size: 14px; }
 .draft-cards-row .sc-header { padding-left: 14px; }
-.draft-cards-row .sc-art-frame { height: 86px; }
+.draft-cards-row .sc-art-frame { height: 74px; }
 .draft-cards-row .sc-title { font-size: 12.5px; }
-.draft-cards-row .sc-desc { font-size: 16px; line-height: 1.08; }
+.draft-cards-row .sc-desc { font-size: 17px; line-height: 1.08; gap: 3px; }
 .draft-cards-row .sc-footer { font-size: 10px; }
 
 .talents-modal {
@@ -2668,27 +2677,145 @@ button.create-descend-btn .title-nav-label {
   gap: 8px;
 }
 .spell-card.viewer-card {
-  width: 174px;
-  min-width: 174px;
-  max-width: 174px;
-  height: 246px;
+  width: 184px;
+  min-width: 184px;
+  max-width: 184px;
+  height: 256px;
   cursor: default;
   filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.82));
 }
 .spell-card.viewer-card:hover {
   transform: translateY(-5px);
 }
-.spell-card.viewer-card .sc-scroll-content { padding: 28px 24px 27px 24px; gap: 4px; }
+.spell-card.viewer-card .sc-scroll-content { padding: 27px 22px 26px 22px; gap: 4px; }
 .spell-card.viewer-card .sc-mana { top: 12px; left: 6px; }
 .spell-card.viewer-card .sc-art-frame {
-  height: 70px;
+  height: 62px;
 }
 .spell-card.viewer-card .sc-title {
   font-size: 11.5px;
 }
 .spell-card.viewer-card .sc-desc {
-  font-size: 15px;
-  line-height: 1.06;
+  font-size: 15.5px;
+  line-height: 1.07;
+  gap: 3px;
+}
+
+/* ===================== FLOATING CARD INSPECTOR TOOLTIP ===================== */
+.card-tooltip {
+  position: fixed;
+  z-index: 4000;
+  width: 274px;
+  max-width: calc(100vw - 16px);
+  pointer-events: none;
+  background: linear-gradient(180deg, #1b1510 0%, #110d0a 100%);
+  border: 2px solid #000;
+  box-shadow:
+    inset 1px 1px 0 var(--edge-brass),
+    inset -1px -1px 0 #0a0705,
+    0 10px 24px rgba(0, 0, 0, 0.92);
+  padding: 9px 11px;
+  color: #ebdcb9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card-tooltip.hidden {
+  display: none;
+}
+.ct-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(184, 139, 66, 0.42);
+  padding-bottom: 5px;
+}
+.ct-mana {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a4078;
+  border: 2px solid #081221;
+  box-shadow: inset 1px 1px 0 #6ca9f5;
+  color: #f5f9ff;
+  font-family: var(--font-pixel-ui);
+  font-size: 13px;
+  font-weight: bold;
+}
+.ct-head-text {
+  min-width: 0;
+  flex: 1;
+}
+.ct-title {
+  font-family: var(--font-pixel-ui);
+  font-size: 13px;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  line-height: 1.15;
+}
+.ct-meta {
+  font-size: 10.5px;
+  color: #b5a382;
+  margin-top: 1px;
+}
+.ct-range {
+  font-size: 11px;
+  color: #d6c298;
+  letter-spacing: 0.2px;
+}
+.ct-lock-warn {
+  background: rgba(118, 22, 22, 0.45);
+  border: 1px solid #a83232;
+  color: #ffb8b0;
+  font-size: 11px;
+  padding: 4px 6px;
+  line-height: 1.25;
+}
+.ct-desc {
+  background: rgba(242, 225, 186, 0.10);
+  border: 1px solid rgba(184, 139, 66, 0.30);
+  padding: 6px 8px;
+  font-family: var(--font-pixel-body);
+  font-size: 18px;
+  line-height: 1.12;
+  color: #f7ebd0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ct-desc .sc-cond {
+  background: rgba(184, 139, 66, 0.16);
+  border-left: 2px solid var(--gold);
+  padding: 2px 5px;
+  color: #fff2cf;
+}
+.ct-desc .sc-cond-lbl {
+  color: var(--gold-bright);
+}
+.ct-desc .sc-note {
+  color: #c9b794;
+}
+.ct-desc .sc-num {
+  color: #ffcf70;
+}
+.ct-glossary {
+  border-top: 1px solid rgba(184, 139, 66, 0.3);
+  padding-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ct-kw-row {
+  font-size: 11px;
+  line-height: 1.28;
+  color: #c8b899;
+}
+.ct-kw-row strong {
+  color: var(--gold-bright);
 }
 .deck-card-btns {
   display: flex;
@@ -2771,7 +2898,6 @@ button.create-descend-btn .title-nav-label {
 }
 .fill-hp { background-color: var(--hp); background-image: repeating-linear-gradient(0deg, var(--hp-hi) 0 2px, var(--hp) 2px 5px); }
 .fill-mana { background-color: var(--mana); background-image: repeating-linear-gradient(0deg, var(--mana-hi) 0 2px, var(--mana) 2px 5px); }
-.fill-stamina { background-color: var(--stamina); background-image: repeating-linear-gradient(0deg, var(--stamina-hi) 0 2px, var(--stamina) 2px 5px); }
 .fill-hunger { background-color: var(--hunger); background-image: repeating-linear-gradient(0deg, var(--hunger-hi) 0 2px, var(--hunger) 2px 5px); }
 .fill-thirst { background-color: var(--thirst); background-image: repeating-linear-gradient(0deg, var(--thirst-hi) 0 2px, var(--thirst) 2px 5px); }
 

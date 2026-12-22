@@ -137,7 +137,6 @@ window.DF = window.DF || {};
 
     var maxHp = Math.max(30, race.stats.maxHp + (mods.maxHp || 0));
     var maxMana = Math.max(10, race.stats.maxMana + (mods.maxMana || 0) + coatManaBonus);
-    var maxStamina = Math.max(30, race.stats.maxStamina + (mods.maxStamina || 0));
 
     var dungeon = DF.Dungeon.generate(1, allowedWeaponCategories);
 
@@ -158,8 +157,6 @@ window.DF = window.DF || {};
         maxHp: maxHp,
         mana: maxMana,
         maxMana: maxMana,
-        stamina: maxStamina,
-        maxStamina: maxStamina,
         str: Math.max(1, race.stats.str + (mods.str || 0)),
         dex: Math.max(1, race.stats.dex + (mods.dex || 0)),
         int: Math.max(1, race.stats.int + (mods.int || 0)),
@@ -171,8 +168,6 @@ window.DF = window.DF || {};
         talents: startingTalents,
         cooldowns: {},
         buffs: {
-          focusTurns: 0,
-          stoneTurns: 0,
           shieldWallTurns: 0,
           powerStrikeReady: false,
           lightTurns: 0,
@@ -248,9 +243,6 @@ window.DF = window.DF || {};
     }
 
     // Active buffs
-    if (p.buffs.stoneTurns > 0) {
-      total += 8;
-    }
     if (p.buffs.shieldWallTurns > 0) {
       var swRank = Math.max(1, p.talents.shield_wall || 1);
       total += 6 + 3 * (swRank - 1);
@@ -449,21 +441,6 @@ window.DF = window.DF || {};
       reason = 'Liian lähellä';
     }
 
-    // Stamina cost
-    var staminaCost;
-    if (!tpl) {
-      staminaCost = 7;
-    } else if (tpl.category === 'shield') {
-      staminaCost = 10;
-    } else {
-      staminaCost = Math.max(3, atk.staminaCost + (tpl.staminaMod || 0));
-    }
-
-    var hasStamina = p.stamina >= staminaCost;
-    if (canReach && !hasStamina) {
-      reason = 'Ei tarpeeksi staminaa (' + staminaCost + ')';
-    }
-
     // Accuracy calculation
     var chance = 68 + (p.dex - 10) * 3;
     if (tpl && tpl.hitBonus) chance += tpl.hitBonus;
@@ -479,11 +456,6 @@ window.DF = window.DF || {};
     var anatomistRank = p.talents.anatomist || 0;
     if (anatomistRank > 0) {
       chance += 8 + 5 * (anatomistRank - 1);
-    }
-
-    // Racial Focus buff
-    if (p.buffs.focusTurns > 0) {
-      chance += 20;
     }
 
     // Bone Dice relic on head / arms
@@ -537,7 +509,6 @@ window.DF = window.DF || {};
       : clamp(bp.woundChance + (atk.woundBonus || 0), 0, 0.95);
 
     var critChance = 0.08 + Math.max(0, (p.dex - 10) * 0.015);
-    if (p.buffs.focusTurns > 0) critChance += 0.25;
     critChance += magic.critBonus;
     critChance = clamp(critChance, 0.05, 0.95);
 
@@ -545,9 +516,7 @@ window.DF = window.DF || {};
       chance: chance,
       minDmg: minDmg,
       maxDmg: maxDmg,
-      staminaCost: staminaCost,
       canReach: canReach,
-      hasStamina: hasStamina,
       reason: reason,
       woundChance: woundChance,
       critChance: critChance
@@ -560,7 +529,7 @@ window.DF = window.DF || {};
     var spell = DF.TALENTS[spellId];
 
     if (!spell || spell.type !== 'spell_attack') {
-      return { canCast: false, reason: 'Tuntematon loitsu', manaCost: 0, staminaCost: 0, minDmg: 0, maxDmg: 0, range: 0, critChance: 0 };
+      return { canCast: false, reason: 'Tuntematon loitsu', manaCost: 0, minDmg: 0, maxDmg: 0, range: 0, critChance: 0 };
     }
 
     var rank = p.talents[spellId] || 0;
@@ -587,7 +556,7 @@ window.DF = window.DF || {};
     var minDmg = Math.max(1, Math.round((baseMin + intBonus) * mult));
     var maxDmg = Math.max(minDmg, Math.round((baseMax + intBonus) * mult));
 
-    var critChance = clamp(0.08 + Math.max(0, (p.int - 10) * 0.012) + (p.buffs.focusTurns > 0 ? 0.25 : 0) + magic.critBonus, 0.05, 0.95);
+    var critChance = clamp(0.08 + Math.max(0, (p.int - 10) * 0.012) + magic.critBonus, 0.05, 0.95);
 
     var canCast = true;
     var reason = '';
@@ -609,16 +578,12 @@ window.DF = window.DF || {};
     } else if (p.mana < spell.manaCost) {
       canCast = false;
       reason = 'Ei tarpeeksi manaa (' + spell.manaCost + ')';
-    } else if (p.stamina < spell.staminaCost) {
-      canCast = false;
-      reason = 'Ei tarpeeksi staminaa (' + spell.staminaCost + ')';
     }
 
     return {
       canCast: canCast,
       reason: reason,
       manaCost: spell.manaCost,
-      staminaCost: spell.staminaCost,
       minDmg: minDmg,
       maxDmg: maxDmg,
       range: range,
@@ -698,16 +663,15 @@ window.DF = window.DF || {};
   }
 
   function triggerBoneDice(state, magic, events) {
-    if (!magic || (magic.diceStamina <= 0 && magic.diceMana <= 0)) return;
+    if (!magic || magic.diceMana <= 0) return;
     var p = state.player;
-    p.stamina = Math.min(p.maxStamina, p.stamina + magic.diceStamina);
     p.mana = Math.min(p.maxMana, p.mana + magic.diceMana);
     addLog(
       state,
-      'Luunopat suosivat kriittistä! (+' + magic.diceStamina + ' Stamina, +' + magic.diceMana + ' Mana)',
+      'Luunopat suosivat kriittistä! (+' + magic.diceMana + ' Mana)',
       'magic'
     );
-    if (events) events.push({ type: 'bone_dice', stamina: magic.diceStamina, mana: magic.diceMana });
+    if (events) events.push({ type: 'bone_dice', mana: magic.diceMana });
   }
 
   function triggerEmberEye(state, enemy, magic, events) {
@@ -740,13 +704,8 @@ window.DF = window.DF || {};
       addLog(state, preview.reason || 'Kohde ei ole ulottuvilla.', 'info');
       return false;
     }
-    if (!preview.hasStamina) {
-      addLog(state, 'Liian vähän staminaa (' + (item ? item.name : 'nyrkki') + ')!', 'info');
-      return false;
-    }
 
     var wasPowerStrike = !!p.buffs.powerStrikeReady;
-    p.stamina = Math.max(0, p.stamina - preview.staminaCost);
     p.buffs.powerStrikeReady = false;
     p.attackCounter += 1;
     enemy.alerted = true;
@@ -829,8 +788,8 @@ window.DF = window.DF || {};
       triggerEmberEye(state, enemy, magic, events);
     }
 
-    // Weapon durability wear (reduced by Mirror Shard, prevented by Stone Skin)
-    if (item && item.durability != null && p.buffs.stoneTurns <= 0) {
+    // Weapon durability wear (reduced by Mirror Shard)
+    if (item && item.durability != null) {
       var baseWear = (atk.id === 'crush' || wasPowerStrike) ? 2 : 1;
       var wasIntact = item.durability > 0;
       applyProbabilisticWear(item, baseWear, magic.wearReduction);
@@ -859,7 +818,6 @@ window.DF = window.DF || {};
 
     var magic = DF.Inventory.getMagicSummary(state.inventory);
     p.mana = Math.max(0, p.mana - preview.manaCost);
-    p.stamina = Math.max(0, p.stamina - preview.staminaCost);
     p.cooldowns[spellId] = (spell.cooldown || 0) + 1;
     p.attackCounter += 1;
     enemy.alerted = true;
@@ -945,19 +903,14 @@ window.DF = window.DF || {};
       var lItem = inv.leftHand;
       var lTpl = lItem ? DF.Inventory.getTemplate(lItem) : null;
       if (lTpl && lTpl.blockPower) {
-        if (p.stamina >= 6) {
-          p.stamina -= 6;
-          var power = DF.Inventory.isBroken(lItem) ? Math.floor(lTpl.blockPower * 0.5) : lTpl.blockPower;
-          if (p.buffs.shieldWallTurns > 0) {
-            power = Math.round(power * 1.2);
-          }
-          p.buffs.blocking = power;
-          addLog(state, 'Nostat kilven (' + lItem.name + ') torjuntaan (+' + power + ' torjunta).', 'combat');
-          events.push({ type: 'block', power: power });
-          acted = true;
-        } else {
-          addLog(state, 'Ei tarpeeksi staminaa kilpitorjuntaan (6).', 'info');
+        var power = DF.Inventory.isBroken(lItem) ? Math.floor(lTpl.blockPower * 0.5) : lTpl.blockPower;
+        if (p.buffs.shieldWallTurns > 0) {
+          power = Math.round(power * 1.2);
         }
+        p.buffs.blocking = power;
+        addLog(state, 'Nostat kilven (' + lItem.name + ') torjuntaan (+' + power + ' torjunta).', 'combat');
+        events.push({ type: 'block', power: power });
+        acted = true;
       }
     }
 
@@ -1008,54 +961,14 @@ window.DF = window.DF || {};
       return { ok: false, msg: 'Kyky on palautumassa (' + cd + ' vuoroa).' };
     }
 
-    var race = DF.RACES[p.raceId];
-
-    // Racial skills
-    if (skillId === 'racial_grit') {
-      if (!race || race.racialSkill.id !== 'racial_grit') return { ok: false, msg: 'Ei tämän rodun kyky.' };
-      var prevHp = p.hp;
-      var prevSt = p.stamina;
-      p.stamina = Math.min(p.maxStamina, p.stamina + 35);
-      p.hp = Math.min(p.maxHp, p.hp + 10);
-      p.cooldowns[skillId] = race.racialSkill.cooldown + 1;
-      addLog(
-        state,
-        'Sinnikkyys! Palautat +' + (p.stamina - prevSt) + ' Staminaa ja +' + (p.hp - prevHp) + ' HP.',
-        'system'
-      );
-      return { ok: true, turnResult: advanceTurn(state) };
-    }
-
-    if (skillId === 'racial_focus') {
-      if (!race || race.racialSkill.id !== 'racial_focus') return { ok: false, msg: 'Ei tämän rodun kyky.' };
-      if (p.mana < race.racialSkill.manaCost) return { ok: false, msg: 'Ei tarpeeksi manaa.' };
-      p.mana -= race.racialSkill.manaCost;
-      p.buffs.focusTurns = 4; // 3 full upcoming player attack turns after advanceTurn
-      p.cooldowns[skillId] = race.racialSkill.cooldown + 1;
-      addLog(state, 'Ikiaikainen Näky aktivoitu! (+20% tarkkuus, +25% kriittinen 3 vuoroksi)', 'magic');
-      return { ok: true, turnResult: advanceTurn(state) };
-    }
-
-    if (skillId === 'racial_stone') {
-      if (!race || race.racialSkill.id !== 'racial_stone') return { ok: false, msg: 'Ei tämän rodun kyky.' };
-      if (p.stamina < race.racialSkill.staminaCost) return { ok: false, msg: 'Ei tarpeeksi staminaa.' };
-      p.stamina -= race.racialSkill.staminaCost;
-      p.buffs.stoneTurns = 3; // Protects 3 enemy turns including this one
-      p.cooldowns[skillId] = race.racialSkill.cooldown + 1;
-      addLog(state, 'Kivennahka aktivoitu! (+8 panssaria, varusteet eivät kulu 3 vuoroon)', 'system');
-      return { ok: true, turnResult: advanceTurn(state) };
-    }
-
     // Class talents
     var talent = DF.TALENTS[skillId];
     if (!talent) return { ok: false, msg: 'Tuntematon kyky.' };
     var rank = p.talents[skillId] || 0;
     if (rank <= 0) return { ok: false, msg: 'Et ole vielä oppinut kykyä ' + talent.name + '.' };
     if (p.mana < (talent.manaCost || 0)) return { ok: false, msg: 'Ei tarpeeksi manaa.' };
-    if (p.stamina < (talent.staminaCost || 0)) return { ok: false, msg: 'Ei tarpeeksi staminaa.' };
 
     if (skillId === 'power_strike') {
-      p.stamina -= talent.staminaCost;
       p.buffs.powerStrikeReady = true;
       p.cooldowns[skillId] = talent.cooldown + 1;
       addLog(state, 'Valmistelet Murskaavan Iskun! Seuraava lähitaisteluisku murskaa ja haavoittaa varmasti.', 'combat');
@@ -1063,7 +976,6 @@ window.DF = window.DF || {};
     }
 
     if (skillId === 'shield_wall') {
-      p.stamina -= talent.staminaCost;
       p.buffs.shieldWallTurns = 3;
       p.cooldowns[skillId] = talent.cooldown + 1;
       var bonusArmor = 6 + 3 * (rank - 1);
@@ -1132,6 +1044,11 @@ window.DF = window.DF || {};
 
     var nx = p.x + dx;
     var ny = p.y + dy;
+
+    if (DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(state.dungeon, nx, ny)) {
+      addLog(state, 'Aarrekammion ovi on kiinni — avaa se [F]:llä tai klikkaamalla!', 'info');
+      return { ok: false, moved: false, onStairs: false, blockedBy: 'door' };
+    }
 
     if (!DF.Dungeon.isWalkable(state.dungeon, nx, ny)) {
       return { ok: false, moved: false, onStairs: false, blockedBy: 'wall' };
@@ -1490,7 +1407,7 @@ window.DF = window.DF || {};
       if (cs.type === 'attack') p.buffs.powerStrikeReady = false;
       if (cs.type === 'attack' || cs.type === 'spell') p.buffs.battleCry = false;
 
-      var baseCrit = 0.08 + (magic.critBonus || 0) + ((magic.counts.bone_dice || 0) * 0.15) + (p.buffs.focusTurns > 0 ? 0.25 : 0);
+      var baseCrit = 0.08 + (magic.critBonus || 0) + ((magic.counts.bone_dice || 0) * 0.15);
       var critChance = Math.min(0.95, baseCrit * (cs.critMult || 1.0));
       var totalHits = cs.hits + (cs.bonusHitsPerWound > 0 ? targetWoundCount * cs.bonusHitsPerWound : 0);
 
@@ -1569,7 +1486,7 @@ window.DF = window.DF || {};
       }
 
       // Equipment durability wear on used weapon/torch
-      if (p.buffs.stoneTurns <= 0 && cs.weaponItem && cs.weaponItem.maxDurability) {
+      if (cs.weaponItem && cs.weaponItem.maxDurability) {
         var wasOk = cs.weaponItem.durability > 0;
         applyProbabilisticWear(cs.weaponItem, 1, magic.wearReduction);
         if (wasOk && cs.weaponItem.durability <= 0) {
@@ -1993,7 +1910,6 @@ window.DF = window.DF || {};
       p.mana = Math.min(p.maxMana, p.mana + 5);
     } else {
       // Full turn Mana refill (matches 15 starting mana pool!)
-      p.stamina = Math.min(p.maxStamina, p.stamina + 10);
       p.mana = p.maxMana;
     }
 
@@ -2354,24 +2270,22 @@ window.DF = window.DF || {};
           }
 
           // Durability wear on worn coat & held shield
-          if (p.buffs.stoneTurns <= 0) {
-            if (inv.worn && inv.worn.coat) {
-              var coatWasIntact = inv.worn.coat.durability > 0;
-              applyProbabilisticWear(inv.worn.coat, 1, magic.wearReduction);
-              if (coatWasIntact && inv.worn.coat.durability <= 0) {
-                addLog(state, 'VAROITUS: ' + inv.worn.coat.name + ' repesi! (Panssari puolittui)', 'danger');
-              }
+          if (inv.worn && inv.worn.coat) {
+            var coatWasIntact = inv.worn.coat.durability > 0;
+            applyProbabilisticWear(inv.worn.coat, 1, magic.wearReduction);
+            if (coatWasIntact && inv.worn.coat.durability <= 0) {
+              addLog(state, 'VAROITUS: ' + inv.worn.coat.name + ' repesi! (Panssari puolittui)', 'danger');
             }
-            for (var sh = 0; sh < handKeys.length; sh++) {
-              var shItem = inv[handKeys[sh]];
-              if (!shItem) continue;
-              var shTpl = DF.Inventory.getTemplate(shItem);
-              if (shTpl && shTpl.category === 'shield') {
-                var shWasIntact = shItem.durability > 0;
-                applyProbabilisticWear(shItem, blockedAmt > 0 ? 2 : 1, magic.wearReduction);
-                if (shWasIntact && shItem.durability <= 0) {
-                  addLog(state, 'VAROITUS: ' + shItem.name + ' halkesi! Kilpikortit ovat lukossa kunnes korjaat sen.', 'danger');
-                }
+          }
+          for (var sh = 0; sh < handKeys.length; sh++) {
+            var shItem = inv[handKeys[sh]];
+            if (!shItem) continue;
+            var shTpl = DF.Inventory.getTemplate(shItem);
+            if (shTpl && shTpl.category === 'shield') {
+              var shWasIntact = shItem.durability > 0;
+              applyProbabilisticWear(shItem, blockedAmt > 0 ? 2 : 1, magic.wearReduction);
+              if (shWasIntact && shItem.durability <= 0) {
+                addLog(state, 'VAROITUS: ' + shItem.name + ' halkesi! Kilpikortit ovat lukossa kunnes korjaat sen.', 'danger');
               }
             }
           }
@@ -2417,8 +2331,6 @@ window.DF = window.DF || {};
     p.playedCardThisTurn = false;
     p.buffs.blocking = 0;
     p.buffs.thorns = 0;
-    if (p.buffs.focusTurns > 0) p.buffs.focusTurns -= 1;
-    if (p.buffs.stoneTurns > 0) p.buffs.stoneTurns -= 1;
     if (p.buffs.shieldWallTurns > 0) p.buffs.shieldWallTurns -= 1;
     if (p.buffs.lightTurns > 0) p.buffs.lightTurns -= 1;
     p.lightBuffTurns = p.buffs.lightTurns;

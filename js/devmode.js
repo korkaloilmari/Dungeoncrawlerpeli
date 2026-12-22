@@ -382,7 +382,6 @@ window.DF = window.DF || {};
     grid.appendChild(makeBtn('♥ Täydet arvot', function () {
       p.hp = p.maxHp;
       p.mana = p.maxMana;
-      p.stamina = p.maxStamina;
       p.hunger = 100;
       p.thirst = 100;
       p.buffs.poisonTurns = 0;

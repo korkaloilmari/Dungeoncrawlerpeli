@@ -18,13 +18,13 @@ window.DF = window.DF || {};
     { dx: -1, dy: 0, angle: Math.PI, name: 'Länsi' }
   ];
 
-  // 3 Classic Races (Tales of Maj'Eyal inspired racial stats + racial talent)
+  // Playable Race
   DF.RACES = {
     ihminen: {
       id: 'ihminen',
       name: 'Ihminen',
       desc: 'Mukautuva ja sitkeä seikkailija. Tuo mukanaan 5 taktista ihmiskorttia heti alussa.',
-      stats: { maxHp: 100, maxMana: 15, maxStamina: 100, str: 10, dex: 10, int: 10, armor: 0 },
+      stats: { maxHp: 100, maxMana: 15, str: 10, dex: 10, int: 10, armor: 0 },
       hungerRate: 1.0,
       thirstRate: 1.0,
       bonusTalentPoints: 1,
@@ -34,49 +34,7 @@ window.DF = window.DF || {};
         'taisteluhuuto',
         'epaatoivoinen_isku',
         'kenttapaikkaus'
-      ],
-      racialSkill: {
-        id: 'racial_grit',
-        name: 'Sinnikkyys',
-        desc: 'Palauttaa välittömästi +35 Staminaa ja +10 HP. (Cooldown: 6 vuoroa)',
-        manaCost: 0,
-        staminaCost: 0,
-        cooldown: 6
-      }
-    },
-    haltia: {
-      id: 'haltia',
-      name: 'Haltia',
-      desc: 'Tarkkasilmäinen ja maagisesti lahjakas. Korkea mana ja osumatarkkuus, mutta hauraampi keho.',
-      stats: { maxHp: 82, maxMana: 15, maxStamina: 95, str: 8, dex: 14, int: 14, armor: 0 },
-      hungerRate: 0.9,
-      thirstRate: 1.05,
-      bonusTalentPoints: 0,
-      racialSkill: {
-        id: 'racial_focus',
-        name: 'Ikiaikainen Näky',
-        desc: 'Antaa 3 vuoroksi +20% osumatarkkuutta ja +25% kriittisen osuman mahdollisuutta. (Cooldown: 7 vuoroa)',
-        manaCost: 10,
-        staminaCost: 0,
-        cooldown: 7
-      }
-    },
-    kaapio: {
-      id: 'kaapio',
-      name: 'Kääpiö',
-      desc: 'Kivikova syvyyksien selviytyjä. Korkea terveys ja panssari; kestää nälkää ja janoa muita paremmin.',
-      stats: { maxHp: 125, maxMana: 15, maxStamina: 115, str: 13, dex: 8, int: 8, armor: 3 },
-      hungerRate: 0.78,
-      thirstRate: 0.82,
-      bonusTalentPoints: 0,
-      racialSkill: {
-        id: 'racial_stone',
-        name: 'Kivennahka',
-        desc: 'Kovettaa ihon 3 vuoroksi (+8 panssaria ja estää varusteiden kulumista). (Cooldown: 8 vuoroa)',
-        manaCost: 0,
-        staminaCost: 15,
-        cooldown: 8
-      }
+      ]
     }
   };
 
@@ -90,7 +48,6 @@ window.DF = window.DF || {};
       type: 'active_attack',
       classId: 'soturi',
       maxRank: 3,
-      staminaCost: 18,
       manaCost: 0,
       cooldown: 3,
       range: 1,
@@ -103,7 +60,6 @@ window.DF = window.DF || {};
       type: 'buff',
       classId: 'soturi',
       maxRank: 3,
-      staminaCost: 14,
       manaCost: 0,
       cooldown: 5,
       desc: 'Nostaa puolustusasennon 3 vuoroksi: +6 (+3/taso) panssaria ja +20% torjuntakykyä.'
@@ -115,7 +71,6 @@ window.DF = window.DF || {};
       type: 'passive',
       classId: 'soturi',
       maxRank: 3,
-      staminaCost: 0,
       manaCost: 0,
       cooldown: 0,
       desc: 'Passiivinen: +8% (+5%/taso) osumatarkkuus ja +15% haavavahinko kehonosiin.'
@@ -130,7 +85,6 @@ window.DF = window.DF || {};
       classId: 'maagi',
       maxRank: 3,
       manaCost: 16,
-      staminaCost: 4,
       cooldown: 1,
       range: 5,
       damageType: 'fire',
@@ -144,7 +98,6 @@ window.DF = window.DF || {};
       classId: 'maagi',
       maxRank: 3,
       manaCost: 12,
-      staminaCost: 3,
       cooldown: 1,
       range: 5,
       damageType: 'frost',
@@ -158,7 +111,6 @@ window.DF = window.DF || {};
       classId: 'maagi',
       maxRank: 3,
       manaCost: 18,
-      staminaCost: 0,
       cooldown: 4,
       desc: 'Daggerfall-parannusloitsu: palauttaa 24 (+10/taso) HP ja valaisee luolastoa 4 vuoroksi.'
     }
@@ -170,7 +122,7 @@ window.DF = window.DF || {};
       id: 'soturi',
       name: 'Soturi',
       desc: 'Teräksen ja kilven mestari. Pakka nojaa miekka-, kilpi- ja murskakortteihin – varusteiden valinta ratkaisee.',
-      statMods: { maxHp: 25, maxMana: 0, maxStamina: 20, str: 4, dex: 1, int: 0, armor: 2 },
+      statMods: { maxHp: 25, maxMana: 0, str: 4, dex: 1, int: 0, armor: 2 },
       talents: ['power_strike', 'shield_wall', 'anatomist'],
       startingRanks: { power_strike: 1, shield_wall: 1, anatomist: 0 },
       starterDeck: [
@@ -190,7 +142,7 @@ window.DF = window.DF || {};
       id: 'maagi',
       name: 'Maagi',
       desc: 'Daggerfall-perinteen velho. Syöksee tulta ja jäätä pimeyteen, ja hallitsee tikari-, soihtu- sekä sauvakortit.',
-      statMods: { maxHp: -10, maxMana: 0, maxStamina: -10, str: -2, dex: 1, int: 5, armor: 0 },
+      statMods: { maxHp: -10, maxMana: 0, str: -2, dex: 1, int: 5, armor: 0 },
       talents: ['fireball', 'frost_shard', 'arcane_mend'],
       startingRanks: { fireball: 1, frost_shard: 1, arcane_mend: 1 },
       starterDeck: [
@@ -260,7 +212,6 @@ window.DF = window.DF || {};
       hitMod: 0,
       dmgMult: 1.1,
       armorPen: 0.0,
-      staminaCost: 10,
       woundBonus: 0.12,
       desc: 'Korkea vahinko ja hyvä haavoittamaan, mutta pysähtyy panssariin.'
     },
@@ -270,7 +221,6 @@ window.DF = window.DF || {};
       hitMod: 12,
       dmgMult: 0.95,
       armorPen: 0.35,
-      staminaCost: 9,
       woundBonus: 0.05,
       desc: 'Tarkka isku (+12% osuma), joka läpäisee panssaria.'
     },
@@ -280,9 +230,8 @@ window.DF = window.DF || {};
       hitMod: -6,
       dmgMult: 1.2,
       armorPen: 0.65,
-      staminaCost: 15,
       woundBonus: 0.2,
-      desc: 'Raskas isku, joka murskaa panssarin ja luut. Kuluttaa paljon staminaa.'
+      desc: 'Raskas isku, joka murskaa panssarin ja luut.'
     }
   };
 
@@ -641,31 +590,31 @@ window.DF = window.DF || {};
     }
   };
 
-  // Hand-drawn pixel-art keyword symbols used inside card descriptions as [key]
+  // Hand-drawn pixel-art keyword symbols & clear glossary explanations
   DF.KEYWORD_META = {
-    dmg:          { label: 'Vahinko',        tip: 'Fyysinen vahinko' },
-    fire:         { label: 'Tuli',           tip: 'Tulivahinko (ohittaa panssarin)' },
-    frost:        { label: 'Jää',            tip: 'Jäävahinko (ohittaa panssarin)' },
-    arcane:       { label: 'Taika',          tip: 'Taikavahinko (ohittaa panssarin & Haamut)' },
-    pierce:       { label: 'Läpäisy',        tip: 'Läpäisee panssarin ja Haamujen kestävyyden' },
-    block:        { label: 'Torjunta',       tip: 'Torjunta (vähentää saapuvaa vahinkoa)' },
-    thorns:       { label: 'Vastaisku',      tip: 'Vastaisku (vahingoittaa sinuun osuvaa vihollista)' },
-    bleed:        { label: 'Verenvuoto',     tip: 'Verenvuoto / Palo (4 vahinkoa vuorossa)' },
-    wound:        { label: 'Haava',          tip: 'Mikä tahansa haava kohteella' },
-    cripple_legs: { label: 'Rampa',          tip: 'Rampa (liikkuu joka 2. vuoro)' },
-    cripple_arms: { label: 'Heikentynyt',    tip: 'Heikentynyt (-40% vihollisen vahinko)' },
-    stun:         { label: 'Tainnutus',      tip: 'Tainnutus (menettää vuoronsa)' },
-    mana:         { label: 'Mana',           tip: 'Mana' },
-    hp:           { label: 'HP',             tip: 'Elinvoima / Parannus (HP)' },
-    draw:         { label: 'Nosto',          tip: 'Nosta kortteja pakasta' },
-    light:        { label: 'Valo',           tip: 'Taikavalo / Valaistuna (Soihtu, Valo, Hiilensilmä)' },
-    push:         { label: 'Työntö',         tip: 'Työntää vihollista taaksepäin' },
-    dash:         { label: 'Syöksy',         tip: 'Hyppää kohti vihollista' },
-    back:         { label: 'Perääntyminen',  tip: 'Hyppää taaksepäin' },
-    wall:         { label: 'Seinätörmäys',   tip: 'Jos työntö osuu seinään' },
-    dist:         { label: 'Etäisyys',       tip: 'Etäisyys viholliseen ruuduissa' },
-    repair:       { label: 'Korjaus',        tip: 'Korjaa kaikkien varusteiden kuntoa' },
-    boost:        { label: '+50% teho',      tip: '+50% teho seuraavaan vastaavaan korttiin' }
+    dmg:          { label: 'Vahinko',          tip: 'Fyysinen vahinko (vähenee vihollisen panssarilla).' },
+    fire:         { label: 'Tulivahinko',      tip: 'Ohittaa vihollisen panssarin ja Haamujen fyysisen vastuksen.' },
+    frost:        { label: 'Jäävahinko',       tip: 'Ohittaa vihollisen panssarin ja Haamujen fyysisen vastuksen.' },
+    arcane:       { label: 'Taikavahinko',     tip: 'Ohittaa vihollisen panssarin ja Haamujen fyysisen vastuksen.' },
+    pierce:       { label: 'Ohittaa panssarin', tip: 'Läpäisee panssarin ja Haamujen 50% fyysisen vastuksen.' },
+    block:        { label: 'Torjunta',         tip: 'Vähentää sinuun saapuvaa vahinkoa tämän vuoron ajan.' },
+    thorns:       { label: 'Vastaisku',        tip: 'Kun vihollinen iskee sinuun, se ottaa saman verran vahinkoa takaisin.' },
+    bleed:        { label: 'Verenvuoto / Palo', tip: 'Tekee 4 vahinkoa vihollisen jokaisen vuoron alussa.' },
+    wound:        { label: 'Haava',            tip: 'Mikä tahansa haavatila kohteella: Verenvuoto, Palo, Rampa, Heikennys tai Tainnutus.' },
+    cripple_legs: { label: 'Rampa',            tip: 'Hidastaa liikettä: vihollinen voi liikkua vain joka toinen vuoro.' },
+    cripple_arms: { label: 'Heikennys',        tip: 'Heikentää vihollisen hyökkäysvoimaa -40%.' },
+    stun:         { label: 'Tainnutus',        tip: 'Vihollinen menettää seuraavan vuoronsa ja rynnäkkölataus katkeaa.' },
+    mana:         { label: 'Mana',             tip: 'Korttien pelaamiseen käytettävä resurssi (täyttyy joka vuorolla).' },
+    hp:           { label: 'HP',               tip: 'Elinvoima / Parannus.' },
+    draw:         { label: 'Nosto',            tip: 'Nostaa lisäkortteja pakasta heti käteen (max 8 korttia).' },
+    light:        { label: 'Valo',             tip: 'Karkottaa pimeyden. Valo on päällä kun käytät Soihtua, Taikavaloa tai Hiilensilmää.' },
+    push:         { label: 'Työntö',           tip: 'Työntää vihollista kauemmaksi sinusta.' },
+    dash:         { label: 'Syöksy',           tip: 'Hyppää suoraan vihollisen viereen ennen iskua.' },
+    back:         { label: 'Perääntyminen',    tip: 'Hyppää 1 ruudun taaksepäin poispäin vihollisesta.' },
+    wall:         { label: 'Seinätörmäys',     tip: 'Laukeaa jos työnnetty vihollinen törmää seinään tai toiseen viholliseen.' },
+    dist:         { label: 'Etäisyys',         tip: 'Ruutujen määrä sinun ja vihollisen välillä.' },
+    repair:       { label: 'Varustekorjaus',   tip: 'Palauttaa kaikkien käsissä ja päällä olevien varusteiden kestävyyttä.' },
+    boost:        { label: '+50% teho',        tip: 'Seuraava vastaava korttisi tekee +50% enemmän.' }
   };
 
   // All Cards (Miekka, Kilpi, Sauva, Jousi, Yleinen, Rotukortit)
@@ -681,7 +630,7 @@ window.DF = window.DF || {};
       dmg: 10,
       upDmg: 4,
       usesWeapon: false,
-      desc: '{dmg} vahinkoa.'
+      desc: '{dmg} vahinkoa'
     },
     pisto: {
       id: 'pisto',
@@ -694,7 +643,7 @@ window.DF = window.DF || {};
       upDmg: 3,
       pierceArmor: true,
       inflict: { bleeding: 3 },
-      desc: '{dmg} vahinkoa, läpäisy. Verenvuoto 3 vuoroa.'
+      desc: '{dmg} vahinkoa\nOhittaa panssarin\nVerenvuoto 3v (4/v)'
     },
     kaksoisviilto: {
       id: 'kaksoisviilto',
@@ -706,7 +655,7 @@ window.DF = window.DF || {};
       dmg: 6,
       upDmg: 2,
       hits: 2,
-      desc: '2× {dmg} vahinkoa.'
+      desc: '2× {dmg} vahinkoa'
     },
     teloitus: {
       id: 'teloitus',
@@ -718,7 +667,7 @@ window.DF = window.DF || {};
       dmg: 11,
       upDmg: 4,
       bleedBonus: 10,
-      desc: '{dmg} vahinkoa. Vuotavaan +10.'
+      desc: '{dmg} vahinkoa\nJos kohde vuotaa/palaa: +10 vah.'
     },
     armoton_isku: {
       id: 'armoton_isku',
@@ -731,7 +680,7 @@ window.DF = window.DF || {};
       upDmg: 3,
       debuffBonus: 6,
       debuffDraw: 1,
-      desc: '{dmg} vahinkoa. Haavaan +6 ja nosta 1.'
+      desc: '{dmg} vahinkoa\nJos haava: +6 vah. & nosta 1'
     },
     janneviilto: {
       id: 'janneviilto',
@@ -742,7 +691,7 @@ window.DF = window.DF || {};
       requires: 'sword',
       dmg: 5,
       inflict: { bleeding: 2, crippled_legs: 2 },
-      desc: '{dmg} vahinkoa. Verenvuoto ja rampa 2 vuoroa.'
+      desc: '{dmg} vahinkoa\nVerenvuoto 2v (4/v)\nRampa 2v (hidas)'
     },
     veriloyly: {
       id: 'veriloyly',
@@ -754,7 +703,7 @@ window.DF = window.DF || {};
       dmg: 5,
       hits: 1,
       bonusHitsPerWound: 1,
-      desc: '{dmg} vahinkoa. +1 isku haavaa kohti.'
+      desc: '{dmg} vahinkoa\n+1 lisäisku / kohteen haava'
     },
     vastatera: {
       id: 'vastatera',
@@ -769,7 +718,7 @@ window.DF = window.DF || {};
         bonusDmg: 6,
         inflict: { bleeding: 2 }
       },
-      desc: '{dmg} vahinkoa, +4 vastaiskua. Torjunnalla: +6, verenvuoto 2 vuoroa.'
+      desc: '{dmg} vahinkoa, +4 Vastaisku\nJos torjuntaa: +6 vah. & Vuoto 2v'
     },
     verenjano: {
       id: 'verenjano',
@@ -780,7 +729,7 @@ window.DF = window.DF || {};
       requires: 'sword',
       draw: 1,
       manaPerWound: 3,
-      desc: 'Nosta {draw} kortti. +3 manaa haavaa kohti.'
+      desc: 'Nosta {draw} kortti\n+3 manaa / kohteen haava'
     },
 
     // --- KILPI (SHIELD) ---
@@ -794,7 +743,7 @@ window.DF = window.DF || {};
       block: 5,
       upBlock: 4,
       usesShield: false,
-      desc: '+{block} torjuntaa.'
+      desc: '+{block} torjuntaa'
     },
     kilpi_isku: {
       id: 'kilpi_isku',
@@ -806,7 +755,7 @@ window.DF = window.DF || {};
       dmg: 6,
       upDmg: 3,
       inflict: { stunned: 1 },
-      desc: '{dmg} vahinkoa. Tainnutus 1 vuoro.'
+      desc: '{dmg} vahinkoa\nTainnutus 1v (menettää vuoron)'
     },
     rautamuuri: {
       id: 'rautamuuri',
@@ -818,7 +767,7 @@ window.DF = window.DF || {};
       block: 9,
       upBlock: 4,
       thorns: 6,
-      desc: '+{block} torjuntaa ja +6 vastaiskua.'
+      desc: '+{block} torjuntaa\n+6 Vastaisku (lyö takaisin)'
     },
     kilpipuskuri: {
       id: 'kilpipuskuri',
@@ -832,7 +781,7 @@ window.DF = window.DF || {};
       dmg: 5,
       upDmg: 2,
       inflict: { crippled_arms: 2 },
-      desc: '+{block} torjuntaa, {dmg} vahinkoa. Heikennys 2 vuoroa.'
+      desc: '+{block} torjuntaa, {dmg} vah.\nHeikennys 2v (-40% isku)'
     },
     kilpisyoksy: {
       id: 'kilpisyoksy',
@@ -843,7 +792,7 @@ window.DF = window.DF || {};
       requires: 'shield',
       dmgFromBlock: true,
       upDmg: 4,
-      desc: '{dmg} vahinkoa (torjuntasi verran).'
+      desc: '{dmg} vahinkoa\n(nykyisen torjuntasi verran)'
     },
     suoja_asento: {
       id: 'suoja_asento',
@@ -854,7 +803,7 @@ window.DF = window.DF || {};
       requires: 'shield',
       block: 5,
       nextBlockBoost: true,
-      desc: '+{block} torjuntaa. Seuraava torjunta +50%.'
+      desc: '+{block} torjuntaa\nSeuraava torjunta +50%'
     },
     piikkimurska: {
       id: 'piikkimurska',
@@ -869,7 +818,7 @@ window.DF = window.DF || {};
         min: 10,
         inflict: { stunned: 1 }
       },
-      desc: '{dmg} vahinkoa + 2× vastaisku. 10+ torjuntaa: tainnutus.'
+      desc: '{dmg} vah. + 2× Vastaisku\nJos 10+ torjuntaa: Tainnutus 1v'
     },
     kilpityonto: {
       id: 'kilpityonto',
@@ -881,7 +830,7 @@ window.DF = window.DF || {};
       block: 6,
       pushToDist: 2,
       wallSlam: { dmg: 8 },
-      desc: '+{block} torjuntaa, työnnä 2 ruutua. Seinään: 8 vahinkoa.'
+      desc: '+{block} torjuntaa\nTyönnä 2 ruudun päähän\nJos seinään: 8 vahinkoa'
     },
     suojavirta: {
       id: 'suojavirta',
@@ -892,7 +841,7 @@ window.DF = window.DF || {};
       requires: 'shield',
       draw: 1,
       manaPerBlock: { per: 3, max: 6 },
-      desc: 'Nosta {draw} kortti. +1 mana 3 torjuntaa kohti (enintään 6).'
+      desc: 'Nosta {draw} kortti\n+1 mana / 3 torjuntaa (max 6)'
     },
 
     // --- SAUVA (STAFF) ---
@@ -907,7 +856,7 @@ window.DF = window.DF || {};
       upDmg: 4,
       damageType: 'fire',
       inflict: { bleeding: 2 },
-      desc: '{dmg} tulivahinkoa. Palo 2 vuoroa.'
+      desc: '{dmg} tulivahinkoa\nPalo 2v (4 vah./v)'
     },
     jaapiikki: {
       id: 'jaapiikki',
@@ -920,7 +869,7 @@ window.DF = window.DF || {};
       upDmg: 3,
       damageType: 'frost',
       inflict: { crippled_legs: 2 },
-      desc: '{dmg} jäävahinkoa. Rampa 2 vuoroa.'
+      desc: '{dmg} jäävahinkoa\nRampa 2v (hidas liike)'
     },
     valon_kosketus: {
       id: 'valon_kosketus',
@@ -932,7 +881,7 @@ window.DF = window.DF || {};
       heal: 10,
       upHeal: 5,
       lightTurns: 5,
-      desc: 'Paranna {heal}. Valo 5 vuoroa.'
+      desc: 'Paranna +{heal} HP\nTaikavalo 5 vuoroa'
     },
     sielun_virta: {
       id: 'sielun_virta',
@@ -943,7 +892,7 @@ window.DF = window.DF || {};
       requires: 'staff',
       gainMana: 7,
       spellBoost: true,
-      desc: '+{gainMana} manaa. Seuraava loitsu +50%.'
+      desc: '+{gainMana} manaa\nSeuraava loitsu +50% vah.'
     },
     taikakilpi: {
       id: 'taikakilpi',
@@ -953,7 +902,7 @@ window.DF = window.DF || {};
       range: 0,
       requires: 'staff',
       block: 5,
-      desc: '+{block} torjuntaa.'
+      desc: '+{block} torjuntaa'
     },
     taikavasama: {
       id: 'taikavasama',
@@ -964,7 +913,7 @@ window.DF = window.DF || {};
       requires: 'staff',
       dmg: 8,
       damageType: 'arcane',
-      desc: '{dmg} taikavahinkoa.'
+      desc: '{dmg} taikavahinkoa\n(ohittaa panssarin)'
     },
     valonleimahdus: {
       id: 'valonleimahdus',
@@ -977,7 +926,7 @@ window.DF = window.DF || {};
       damageType: 'arcane',
       lightTurns: 3,
       inflict: { crippled_arms: 2 },
-      desc: '{dmg} taikavahinkoa. Valo 3 vuoroa, heikennys 2 vuoroa.'
+      desc: '{dmg} taikavahinkoa\nValo 3v\nHeikennys 2v (-40% isku)'
     },
     riimupurkaus: {
       id: 'riimupurkaus',
@@ -990,7 +939,7 @@ window.DF = window.DF || {};
       damageType: 'arcane',
       dmgPerWound: 5,
       ifLitBonusDmg: 5,
-      desc: '{dmg} taikavahinkoa (+5 haavaa kohti). Valossa +5.'
+      desc: '{dmg} taikavahinkoa\n+5 vah. / kohteen haava\nJos valo päällä: +5 vah.'
     },
     huurreloukku: {
       id: 'huurreloukku',
@@ -1006,7 +955,7 @@ window.DF = window.DF || {};
         inflict: { stunned: 1 },
         block: 5
       },
-      desc: '{dmg} jäävahinkoa. Rampaan: tainnutus ja +5 torjuntaa.'
+      desc: '{dmg} jäävahinkoa\nJos Rampa: Tainnutus 1v & +5 torj.'
     },
     taikavirtaus: {
       id: 'taikavirtaus',
@@ -1017,7 +966,7 @@ window.DF = window.DF || {};
       requires: 'staff',
       draw: 2,
       ifHasBlock: { gainMana: 3 },
-      desc: 'Nosta {draw} korttia. Torjunnalla +3 manaa.'
+      desc: 'Nosta {draw} korttia\nJos torjuntaa: +3 manaa'
     },
 
     // --- JOUSI (BOW) ---
@@ -1029,7 +978,7 @@ window.DF = window.DF || {};
       range: 3,
       requires: 'bow',
       dmg: 7,
-      desc: '{dmg} vahinkoa.'
+      desc: '{dmg} vahinkoa'
     },
     tarkkalaukaus: {
       id: 'tarkkalaukaus',
@@ -1041,7 +990,7 @@ window.DF = window.DF || {};
       dmg: 10,
       upDmg: 4,
       pierceArmor: true,
-      desc: '{dmg} vahinkoa. Läpäisy.'
+      desc: '{dmg} vahinkoa\nOhittaa panssarin'
     },
     polvilaukaus: {
       id: 'polvilaukaus',
@@ -1053,7 +1002,7 @@ window.DF = window.DF || {};
       dmg: 8,
       upDmg: 3,
       inflict: { crippled_legs: 2 },
-      desc: '{dmg} vahinkoa. Rampa 2 vuoroa.'
+      desc: '{dmg} vahinkoa\nRampa 2v (hidas liike)'
     },
     pikasarja: {
       id: 'pikasarja',
@@ -1065,7 +1014,7 @@ window.DF = window.DF || {};
       dmg: 4,
       upDmg: 2,
       hits: 3,
-      desc: '3× {dmg} vahinkoa.'
+      desc: '3× {dmg} vahinkoa'
     },
     vetaytymislaukaus: {
       id: 'vetaytymislaukaus',
@@ -1077,7 +1026,7 @@ window.DF = window.DF || {};
       dmg: 7,
       upDmg: 3,
       stepBack: 1,
-      desc: '{dmg} vahinkoa. Peräänny 1 ruutu.'
+      desc: '{dmg} vahinkoa\nHyppää 1 ruutu taaksepäin'
     },
     vakanuoli: {
       id: 'vakanuoli',
@@ -1089,7 +1038,7 @@ window.DF = window.DF || {};
       dmg: 3,
       hits: 2,
       inflict: { bleeding: 3 },
-      desc: '2× {dmg} vahinkoa. Verenvuoto 3 vuoroa.'
+      desc: '2× {dmg} vahinkoa\nVerenvuoto 3v (4/v)'
     },
     metsastajan_laukaus: {
       id: 'metsastajan_laukaus',
@@ -1102,7 +1051,7 @@ window.DF = window.DF || {};
       pierceArmor: true,
       ifMinDist: { dist: 2, bonusDmg: 6 },
       ifTargetWound: { wound: 'crippled_legs', bonusDmg: 6 },
-      desc: '{dmg} vahinkoa, läpäisy. 2+ ruutua: +6. Rampa: +6.'
+      desc: '{dmg} vah. (ohittaa panssarin)\nJos 2+ ruudun päässä: +6\nJos Rampa: +6 vah.'
     },
     seinaannaulaus: {
       id: 'seinaannaulaus',
@@ -1114,7 +1063,7 @@ window.DF = window.DF || {};
       dmg: 7,
       pushSteps: 1,
       wallSlam: { dmg: 7, inflict: { stunned: 1 } },
-      desc: '{dmg} vahinkoa, työnnä 1 ruutu. Seinään: +7 ja tainnutus.'
+      desc: '{dmg} vah., työnnä 1 ruutu\nJos seinään: +7 vah. & Tainnutus'
     },
     nopea_veto: {
       id: 'nopea_veto',
@@ -1125,7 +1074,7 @@ window.DF = window.DF || {};
       requires: 'bow',
       draw: 2,
       ifMinDist: { dist: 2, gainMana: 4 },
-      desc: 'Nosta {draw} korttia. 2+ ruutua: +4 manaa.'
+      desc: 'Nosta {draw} korttia\nJos 2+ ruudun päässä: +4 manaa'
     },
 
     // --- YLEINEN (GENERAL) ---
@@ -1137,7 +1086,7 @@ window.DF = window.DF || {};
       range: 1,
       requires: null,
       pushToDist: 2,
-      desc: 'Työnnä kohde 2 ruutua.'
+      desc: 'Työnnä vihollinen\n2 ruudun päähän'
     },
     syoksy: {
       id: 'syoksy',
@@ -1149,7 +1098,7 @@ window.DF = window.DF || {};
       dmg: 6,
       upDmg: 3,
       dashToEnemy: true,
-      desc: 'Syöksy viereen. {dmg} vahinkoa.'
+      desc: 'Hyppää vihollisen viereen\n{dmg} vahinkoa'
     },
     veriuhri: {
       id: 'veriuhri',
@@ -1161,7 +1110,7 @@ window.DF = window.DF || {};
       selfDmg: 6,
       gainMana: 8,
       upMana: 2,
-      desc: 'Menetä 6 elämää. +{gainMana} manaa.'
+      desc: 'Menetä 6 HP\n+{gainMana} manaa'
     },
     hiekan_heitto: {
       id: 'hiekan_heitto',
@@ -1173,7 +1122,7 @@ window.DF = window.DF || {};
       block: 4,
       upBlock: 2,
       inflict: { crippled_arms: 2 },
-      desc: '+{block} torjuntaa. Heikennys 2 vuoroa.'
+      desc: '+{block} torjuntaa\nHeikennys 2v (-40% isku)'
     },
     keskittyminen: {
       id: 'keskittyminen',
@@ -1184,7 +1133,7 @@ window.DF = window.DF || {};
       requires: null,
       draw: 2,
       upDraw: 1,
-      desc: 'Nosta {draw} korttia.'
+      desc: 'Nosta {draw} korttia'
     },
 
     // --- ROTUKORTIT: IHMINEN (5 omaa aloituskorttia) ---
@@ -1198,7 +1147,7 @@ window.DF = window.DF || {};
       raceOnly: 'ihminen',
       heal: 6,
       block: 6,
-      desc: 'Paranna {heal} ja +{block} torjuntaa.'
+      desc: 'Paranna +{heal} HP\n+{block} torjuntaa'
     },
     taktinen_veto: {
       id: 'taktinen_veto',
@@ -1210,7 +1159,7 @@ window.DF = window.DF || {};
       raceOnly: 'ihminen',
       gainMana: 4,
       draw: 1,
-      desc: '+{gainMana} manaa ja nosta {draw} kortti.'
+      desc: '+{gainMana} manaa\nNosta {draw} kortti'
     },
     taisteluhuuto: {
       id: 'taisteluhuuto',
@@ -1221,7 +1170,7 @@ window.DF = window.DF || {};
       requires: null,
       raceOnly: 'ihminen',
       nextDmgBoost: true,
-      desc: 'Seuraava hyökkäys tai loitsu +50%.'
+      desc: 'Seuraava hyökkäys tai loitsu\ntekee +50% vahinkoa'
     },
     epaatoivoinen_isku: {
       id: 'epaatoivoinen_isku',
@@ -1233,7 +1182,7 @@ window.DF = window.DF || {};
       raceOnly: 'ihminen',
       dmg: 8,
       lowHpBonus: 8,
-      desc: '{dmg} vahinkoa. Alle puolet elämästä: +8.'
+      desc: '{dmg} vahinkoa\nJos HP ≤ 50%: +8 vahinkoa'
     },
     kenttapaikkaus: {
       id: 'kenttapaikkaus',
@@ -1245,7 +1194,7 @@ window.DF = window.DF || {};
       raceOnly: 'ihminen',
       block: 5,
       repairAll: 8,
-      desc: '+{block} torjuntaa. Korjaa +8 kuntoa.'
+      desc: '+{block} torjuntaa\nKorjaa varusteita +8 kuntoa'
     }
   };
 

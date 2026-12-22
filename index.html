@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=MedievalSharp&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=68" />
+  <link rel="stylesheet" href="css/style.css?v=69" />
 </head>
 <body>
 
@@ -208,7 +208,6 @@
         <button id="btn-open-talents" class="btn-hud">[K] Pakka <span id="hud-tp-badge" class="tp-pill hidden">0</span></button>
         <button id="btn-open-codex" type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
         <button id="btn-open-tutorial" type="button" class="btn-hud js-open-tutorial" title="Avaa visuaalinen tutoriaali [H]">[H] Opas</button>
-        <button id="btn-racial" class="btn-hud">[G] Kyky</button>
         <button id="btn-open-saves" class="btn-hud" title="Tallennukset &amp; Päävalikko">Tall.</button>
         <div class="audio-control-wrap">
           <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
@@ -289,10 +288,6 @@
           <div class="bar-row">
             <label>Mana</label>
             <div class="bar-track"><div id="bar-mana" class="bar-fill fill-mana"></div><span id="val-mana"></span></div>
-          </div>
-          <div class="bar-row">
-            <label>Stamina</label>
-            <div class="bar-track"><div id="bar-stamina" class="bar-fill fill-stamina"></div><span id="val-stamina"></span></div>
           </div>
           <div class="bar-row">
             <label>Nälkä</label>
@@ -509,16 +504,18 @@
   <div id="drag-ghost" class="drag-ghost hidden"></div>
 
   <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
-  <script src="js/data.js?v=64"></script>
-  <script src="js/textures.js?v=64"></script>
-  <script src="js/inventory.js?v=50"></script>
-  <script src="js/dungeon.js?v=69"></script>
+  <script src="js/data.js?v=65"></script>
+  <script src="js/viewmodels_hands.js?v=72"></script>
+  <script src="js/viewmodels_weapons.js?v=73"></script>
+  <script src="js/textures.js?v=77"></script>
+  <script src="js/inventory.js?v=51"></script>
+  <script src="js/dungeon.js?v=77"></script>
   <script src="js/deck.js?v=58"></script>
-  <script src="js/combat.js?v=67"></script>
-  <script src="js/raycaster.js?v=70"></script>
+  <script src="js/combat.js?v=69"></script>
+  <script src="js/raycaster.js?v=77"></script>
   <script src="js/audio.js?v=67"></script>
   <script src="js/tutorial.js?v=68"></script>
-  <script src="js/main.js?v=68"></script>
-  <script src="js/devmode.js?v=58"></script>
+  <script src="js/main.js?v=77"></script>
+  <script src="js/devmode.js?v=59"></script>
 </body>
 </html>

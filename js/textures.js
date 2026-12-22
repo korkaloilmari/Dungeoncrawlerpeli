@@ -7,6 +7,8 @@ window.DF = window.DF || {};
   var Textures = {
     initialized: false,
     walls: [],
+    relicWall: null,
+    relicDoor: null,
     floor: null,
     ceiling: null,
     sprites: {},
@@ -330,6 +332,195 @@ window.DF = window.DF || {};
     }
 
     addGrain(ctx, 64, 64, 9000 + variant * 131, 6);
+    return obj.canvas;
+  }
+
+  // Ancient weathered crypt reliquary stonework for the Relic Room (64x64)
+  // Dark grim stone matching the dungeon, with subtle tarnished-bronze trim & carved relief
+  function generateRelicWall() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(199677);
+
+    // Deep dark mortar matching standard dungeon stone
+    rect(ctx, 0, 0, 64, 64, rgb(16, 15, 14));
+
+    // Dark weathered slate-grey ashlar sanctuary blocks
+    var rowHeights = [10, 14, 16, 14, 10];
+    var y = 0;
+    for (var r = 0; r < rowHeights.length && y < 64; r++) {
+      var rh = rowHeights[r];
+      var offset = (r % 2) * 16;
+      var bx = -offset;
+      while (bx < 64) {
+        var bw = 20 + Math.floor(rng() * 12);
+        var x0 = bx;
+        var x1 = bx + bw;
+        bx = x1;
+        var base = 50 + Math.floor(rng() * 18);
+        for (var py = y + 1; py < Math.min(64, y + rh - 1); py++) {
+          for (var pxX = Math.max(0, x0 + 1); pxX < Math.min(64, x1 - 1); pxX++) {
+            var n = (rng() - 0.5) * 14;
+            var bevel = 0;
+            if (py === y + 1) bevel += 11;
+            if (py === y + rh - 2) bevel -= 14;
+            if (pxX === x0 + 1) bevel += 7;
+            if (pxX === x1 - 2) bevel -= 11;
+            var grime = py < 7 ? -(7 - py) * 2.1 : (py > 56 ? -(py - 56) * 2.3 : 0);
+            px(ctx, pxX, py, rgb(
+              clamp(base + 2 + n + bevel + grime, 12, 138),
+              clamp(base + 1 + n + bevel + grime, 12, 136),
+              clamp(base - 1 + n + bevel + grime, 12, 134)
+            ));
+          }
+        }
+      }
+      y += rh;
+    }
+
+    // Subtle weathered stone cornice + thin tarnished antique-bronze hairline inlay
+    var bronzeDeep = '#2b2214';
+    var bronzeDark = '#4a3b20';
+    var bronzeMid  = '#755f35';
+    var bronzeHi   = '#9c824c';
+
+    // Upper carved stone molding with thin tarnished bronze strip (y 9..12)
+    rect(ctx, 0, 9, 64, 4, '#24211e');
+    rect(ctx, 0, 10, 64, 2, bronzeDark);
+    for (var gx = 2; gx < 64; gx += 8) {
+      rect(ctx, gx, 10, 4, 1, bronzeMid);
+      px(ctx, gx, 10, bronzeHi);
+    }
+
+    // Lower carved stone plinth molding (y 52..54)
+    rect(ctx, 0, 52, 64, 3, '#221f1c');
+    rect(ctx, 0, 53, 64, 1, bronzeDark);
+    for (var gx2 = 4; gx2 < 64; gx2 += 12) {
+      rect(ctx, gx2, 53, 4, 1, bronzeMid);
+    }
+
+    // Recessed carved stone gothic niche & small weathered bronze reliquary sigil
+    rect(ctx, 23, 22, 18, 20, '#1f1d1b');
+    rect(ctx, 24, 23, 16, 18, '#302d29');
+    line(ctx, 24, 23, 39, 23, '#4c4740', 1);
+    line(ctx, 24, 40, 39, 40, '#141210', 1);
+
+    // Subtle etched diamond & small tarnished bronze emblem in center
+    line(ctx, 32, 25, 38, 32, bronzeDeep, 2);
+    line(ctx, 38, 32, 32, 39, bronzeDeep, 2);
+    line(ctx, 32, 39, 26, 32, bronzeDeep, 2);
+    line(ctx, 26, 32, 32, 25, bronzeDeep, 2);
+    line(ctx, 32, 26, 37, 32, bronzeDark, 1);
+    line(ctx, 37, 32, 32, 38, bronzeDark, 1);
+    line(ctx, 32, 38, 27, 32, bronzeMid, 1);
+    line(ctx, 27, 32, 32, 26, bronzeMid, 1);
+    rect(ctx, 31, 31, 2, 2, bronzeHi);
+
+    addGrain(ctx, 64, 64, 199678, 6);
+    return obj.canvas;
+  }
+
+  // Heavy iron-bound dark oak Relic Vault Door with subtle tarnished-brass crown seal (64x64)
+  function generateRelicDoor() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(199688);
+
+    var ironDeep  = '#16181c';
+    var ironDark  = '#2b2f36';
+    var ironMid   = '#4c535e';
+    var ironHi    = '#77808f';
+    var brassDeep = '#33250e';
+    var brassDark = '#5c441c';
+    var brassMid  = '#8f7034';
+    var brassHi   = '#bfa056';
+    var brassSpec = '#dfd08e';
+
+    // Outer heavy carved stone & dark iron door frame
+    rect(ctx, 0, 0, 64, 64, '#141210');
+    rect(ctx, 1, 1, 62, 62, '#332f2a');
+    rect(ctx, 2, 2, 60, 60, '#4a443d');
+    rect(ctx, 4, 4, 56, 57, ironDeep);
+    rect(ctx, 5, 5, 54, 56, ironDark);
+
+    // Inner recessed heavy weathered oak double-door planks (x 6..58, y 6..60)
+    rect(ctx, 6, 6, 52, 54, '#1a110a');
+    var plankX = [6, 15, 24, 32, 41, 50];
+    for (var pi = 0; pi < plankX.length; pi++) {
+      var px0 = plankX[pi];
+      var pw = (pi === plankX.length - 1) ? (58 - px0) : (plankX[pi + 1] - px0);
+      var baseR = 52 + Math.floor(rng() * 12);
+      var baseG = 33 + Math.floor(rng() * 9);
+      var baseB = 19 + Math.floor(rng() * 6);
+      for (var py = 6; py < 60; py++) {
+        for (var xx = px0 + 1; xx < px0 + pw - 1; xx++) {
+          var grain = Math.sin(py * 0.35 + xx * 0.7 + pi * 1.9) * 6 + (rng() - 0.5) * 8;
+          var sideS = (xx === px0 + 1) ? 7 : (xx === px0 + pw - 2) ? -10 : 0;
+          var vertS = py < 12 ? -(12 - py) * 1.5 : (py > 53 ? -(py - 53) * 1.9 : 0);
+          px(ctx, xx, py, rgb(
+            clamp(baseR + grain + sideS + vertS, 12, 112),
+            clamp(baseG + grain * 0.7 + sideS + vertS, 9, 82),
+            clamp(baseB + grain * 0.5 + sideS + vertS, 6, 58)
+          ));
+        }
+      }
+      rect(ctx, px0, 6, 1, 54, '#110a05');
+    }
+
+    // Center double-door seam
+    rect(ctx, 31, 6, 2, 54, '#0c0704');
+
+    // Heavy horizontal riveted dark-iron reinforcement bands
+    var bandYs = [13, 47];
+    for (var bi = 0; bi < bandYs.length; bi++) {
+      var by = bandYs[bi];
+      rect(ctx, 5, by, 54, 6, ironDeep);
+      rect(ctx, 6, by + 1, 52, 4, ironDark);
+      rect(ctx, 6, by + 1, 52, 2, ironMid);
+      rect(ctx, 6, by + 1, 52, 1, ironHi);
+      for (var rx = 9; rx <= 55; rx += 7) {
+        rect(ctx, rx, by + 2, 2, 2, ironDeep);
+        px(ctx, rx, by + 2, ironHi);
+      }
+    }
+
+    // Center tarnished-brass crown medallion (distinctive Relic Room marker without looking flashy)
+    ellipse(ctx, 32, 32, 11, 10, ironDeep);
+    ellipse(ctx, 32, 32, 9.5, 8.5, ironDark);
+    ellipse(ctx, 32, 32, 8, 7, '#1b140d');
+    poly(ctx, [
+      [26, 35], [25, 28], [29, 31], [32, 26], [35, 31], [39, 28], [38, 35]
+    ], brassDark);
+    poly(ctx, [
+      [27, 34], [26, 29], [29, 32], [32, 27], [35, 32], [38, 29], [37, 34]
+    ], brassMid);
+    rect(ctx, 26, 34, 12, 2, brassDeep);
+    rect(ctx, 27, 34, 10, 1, brassHi);
+    px(ctx, 25, 28, brassHi);
+    px(ctx, 32, 26, brassSpec);
+    px(ctx, 39, 28, brassHi);
+    // Subtle dark crimson stone in crown center
+    rect(ctx, 31, 31, 2, 2, '#8c1d1d');
+    px(ctx, 31, 31, '#cf4646');
+
+    // Weathered iron & brass ring pull handles on left & right leaves
+    var ringXs = [15, 49];
+    for (var ri = 0; ri < ringXs.length; ri++) {
+      var rcx = ringXs[ri];
+      ellipse(ctx, rcx, 35, 3.2, 3.2, ironDeep);
+      ellipse(ctx, rcx, 34.5, 2.2, 2.2, ironMid);
+      ellipse(ctx, rcx, 39, 3.8, 3.8, ironDeep);
+      ellipse(ctx, rcx, 39, 2.8, 2.8, brassMid);
+      ellipse(ctx, rcx, 39, 1.4, 1.4, '#1a110a');
+      px(ctx, rcx - 1, 37, brassHi);
+    }
+
+    // Bottom threshold stone/iron kickplate
+    rect(ctx, 4, 59, 56, 5, '#1d1b18');
+    rect(ctx, 6, 60, 52, 2, '#3d3933');
+    line(ctx, 6, 59, 57, 59, ironMid, 1);
+
+    addGrain(ctx, 64, 64, 199689, 6);
     return obj.canvas;
   }
 
@@ -710,6 +901,81 @@ window.DF = window.DF || {};
     }
 
     addGrain(ctx, 64, 64, opened ? 611 : 610, 6);
+    addOutline(ctx, 64, 64, 12, 10, 8, 235);
+    return obj.canvas;
+  }
+
+  // Carved 1996 Daggerfall octagonal stone Relic Pedestal (64x64)
+  function generatePedestalSprite() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+
+    var stoneDeep = '#201f1e';
+    var stoneDark = '#373533';
+    var stoneMid  = '#5b5854';
+    var stoneHi   = '#827e78';
+    var stoneSpec = '#a39e96';
+    var goldDark  = '#3b2e16';
+    var goldMid   = '#6e582c';
+    var goldHi    = '#9e8246';
+    var goldSpec  = '#c7ad6c';
+
+    // Deep ground shadow beneath altar base
+    ellipse(ctx, 32, 58, 22, 4.5, 'rgba(0,0,0,0.58)');
+
+    // --- LOWER STEPPED OCTAGONAL PLINTH BASE (y 48..58) ---
+    poly(ctx, [[12, 57], [16, 51], [48, 51], [52, 57]], stoneDeep);
+    rect(ctx, 15, 52, 34, 5, stoneDark);
+    rect(ctx, 17, 52, 20, 4, stoneMid);
+    line(ctx, 16, 51, 48, 51, stoneHi, 1);
+    line(ctx, 12, 57, 52, 57, '#141210', 1);
+
+    // Upper stepped plinth tier (y 44..51)
+    poly(ctx, [[17, 51], [20, 46], [44, 46], [47, 51]], stoneDark);
+    rect(ctx, 20, 47, 24, 4, stoneMid);
+    rect(ctx, 21, 47, 12, 3, stoneHi);
+    line(ctx, 20, 46, 44, 46, stoneSpec, 1);
+
+    // --- FLUTED STONE COLUMN SHAFT (y 30..46) ---
+    rect(ctx, 22, 30, 20, 16, stoneDark);
+    rect(ctx, 24, 30, 14, 16, stoneMid);
+    rect(ctx, 25, 30, 6, 16, stoneHi);
+    // Vertical carved architectural flutes
+    var flutes = [25, 29, 34, 38];
+    for (var f = 0; f < flutes.length; f++) {
+      line(ctx, flutes[f], 32, flutes[f], 45, stoneDeep, 1);
+      line(ctx, flutes[f] + 1, 32, flutes[f] + 1, 45, f < 2 ? stoneSpec : stoneHi, 1);
+    }
+
+    // Tarnished antique-gold collar ring & carved relic sigil around shaft
+    rect(ctx, 21, 35, 22, 5, goldDark);
+    rect(ctx, 22, 36, 20, 3, goldMid);
+    rect(ctx, 22, 36, 12, 1, goldHi);
+    // Central glowing gold diamond seal on front of pedestal
+    poly(ctx, [[32, 34], [36, 37.5], [32, 41], [28, 37.5]], goldDark);
+    poly(ctx, [[32, 35], [35, 37.5], [32, 40], [29, 37.5]], goldHi);
+    px(ctx, 32, 37, goldSpec);
+
+    // --- ORNATE GILDED TOP ALTAR CAPITAL & RELIC TRAY (y 22..31) ---
+    poly(ctx, [[18, 30], [15, 24], [49, 24], [46, 30]], stoneDark);
+    poly(ctx, [[19, 29], [17, 25], [47, 25], [45, 29]], stoneMid);
+    rect(ctx, 16, 24, 32, 2, stoneHi);
+    // Gold filigree lip rim around altar capital
+    rect(ctx, 15, 24, 34, 3, goldDark);
+    rect(ctx, 16, 25, 32, 2, goldMid);
+    rect(ctx, 16, 25, 22, 1, goldHi);
+    px(ctx, 18, 25, goldSpec);
+    px(ctx, 32, 25, goldSpec);
+    px(ctx, 44, 25, goldHi);
+
+    // Top altar surface tray (weathered carved stone recess — the floating relic provides the glow!)
+    ellipse(ctx, 32, 24, 15, 3.2, stoneDeep);
+    ellipse(ctx, 32, 23.5, 13, 2.4, stoneMid);
+    ellipse(ctx, 32, 23.5, 8, 1.4, stoneHi);
+    px(ctx, 27, 23, stoneSpec);
+    px(ctx, 37, 23, stoneHi);
+
+    addGrain(ctx, 64, 64, 619, 5);
     addOutline(ctx, 64, 64, 12, 10, 8, 235);
     return obj.canvas;
   }
@@ -2678,6 +2944,8 @@ window.DF = window.DF || {};
       applyGrimDarkPass(generateStoneWall(2), 0.70, 1.24, 18, 903),
       applyGrimDarkPass(generateStoneWall(3), 0.72, 1.28, 20, 904)
     ];
+    Textures.relicWall = applyGrimDarkPass(generateRelicWall(), 0.72, 1.24, 16, 909);
+    Textures.relicDoor = applyGrimDarkPass(generateRelicDoor(), 0.78, 1.22, 14, 910);
 
     // Floor & ceiling stone textures (64x64)
     Textures.floor = applyGrimDarkPass(generateFloorTexture(), 0.68, 1.22, 18, 905);
@@ -2705,6 +2973,7 @@ window.DF = window.DF || {};
       boss_minotaur_attack: applyGrimDarkPass(generateMinotaurSprite('attack'), 0.95, 1.18, 10, 933),
       chest_closed: applyGrimDarkPass(generateChestSprite(false), 0.78, 1.18, 12, 914),
       chest_open: applyGrimDarkPass(generateChestSprite(true), 0.78, 1.18, 12, 915),
+      pedestal: applyGrimDarkPass(generatePedestalSprite(), 0.86, 1.16, 10, 929),
       stairs: applyGrimDarkPass(generateStairsSprite(), 0.74, 1.24, 14, 916),
       loot_bag: applyGrimDarkPass(generateLootBagSprite(), 0.82, 1.18, 10, 917),
       wall_torch_0: generateWallTorchSprite(0),
@@ -2713,13 +2982,17 @@ window.DF = window.DF || {};
     };
 
     // First-person weapon/hand viewmodels
-    var vmKeys = [
+    var vmKeys = (DF.Viewmodels && DF.Viewmodels.KEYS) ? DF.Viewmodels.KEYS : [
       'sword', 'dagger', 'spear', 'mace', 'staff_wood', 'staff', 'staff_birch', 'cleaver',
       'bow', 'bow_long', 'shield_wood', 'shield_iron', 'torch', 'bare'
     ];
     Textures.viewmodels = {};
+    var defaultVmOpts = { raceId: 'ihminen', coat: 'coat', classId: 'soturi' };
     for (var v = 0; v < vmKeys.length; v++) {
-      Textures.viewmodels[vmKeys[v]] = generateViewmodel(vmKeys[v]);
+      var vmKey = vmKeys[v];
+      Textures.viewmodels[vmKey] = (DF.Viewmodels && DF.Viewmodels.get)
+        ? DF.Viewmodels.get(vmKey, defaultVmOpts)
+        : generateViewmodel(vmKey);
     }
 
     // 32x32 pixel-art icons for every icon in DF.ITEMS
@@ -3759,6 +4032,15 @@ window.DF = window.DF || {};
       Textures._orcPortraitDataUrl = c.toDataURL('image/png');
     }
     return Textures._orcPortraitDataUrl;
+  };
+
+  Textures.getViewmodel = function (kind, opts) {
+    if (!Textures.initialized) Textures.init();
+    var k = kind || 'bare';
+    if (DF.Viewmodels && DF.Viewmodels.get) {
+      return DF.Viewmodels.get(k, opts);
+    }
+    return Textures.viewmodels[k] || Textures.viewmodels.bare;
   };
 
   // Cached raw RGBA pixel buffer for fast software raycasting

@@ -86,6 +86,7 @@ window.DF = window.DF || {};
   }
 
   function closeAllModals(silent) {
+    hideCardTooltip();
     var prevModal = app.activeModal;
     // If dragging an item in DayZ inventory when closing, return it cleanly!
     if (app.drag) {
@@ -169,20 +170,33 @@ window.DF = window.DF || {};
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
+    var vmOpts = {
+      raceId: app.selectedRace || 'ihminen',
+      coat: 'coat',
+      classId: 'soturi'
+    };
+
     function drawHandPreview(itemId, isLeft) {
+      if (!itemId) return;
       var tpl = DF.ITEMS[itemId];
-      var vmKey = tpl && tpl.icon && DF.Textures.viewmodels[tpl.icon] ? tpl.icon : 'bare';
-      var vm = DF.Textures.viewmodels[vmKey];
+      var icon = tpl && tpl.icon ? tpl.icon : null;
+      var hasVm = icon && ((DF.Viewmodels && DF.Viewmodels.KEYS && DF.Viewmodels.KEYS.indexOf(icon) !== -1) || (DF.Textures.viewmodels && DF.Textures.viewmodels[icon]));
+      if (!hasVm || icon === 'bare') return;
+      var vmKey = icon;
+      var vm = DF.Textures.getViewmodel
+        ? DF.Textures.getViewmodel(vmKey, vmOpts)
+        : (DF.Textures.viewmodels[vmKey] || null);
       if (!vm) return;
       var isShield = vmKey === 'shield_wood' || vmKey === 'shield_iron';
+      var isTwoHanded = !!(tpl && tpl.hands === 2);
       var flipX = isShield ? !isLeft : isLeft;
-      var drawSize = isShield ? 86 : 88;
-      var cx = isLeft ? W * 0.27 : W * 0.73;
-      var cy = H - drawSize * 0.42;
+      var drawSize = isTwoHanded ? 96 : isShield ? 94 : 92;
+      var cx = Math.round(isLeft ? W * 0.27 : W * 0.73);
+      var topY = Math.round(H - drawSize + 4);
       ctx.save();
-      ctx.translate(cx, cy);
+      ctx.translate(cx, topY);
       if (flipX) ctx.scale(-1, 1);
-      ctx.drawImage(vm, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.drawImage(vm, Math.round(-drawSize * 0.5), 0, drawSize, drawSize);
       ctx.restore();
     }
 
@@ -242,7 +256,7 @@ window.DF = window.DF || {};
     var raceList = $('race-list');
     raceList.innerHTML = '';
     var raceIds = Object.keys(DF.RACES);
-    var raceCrests = { ihminen: '✠', haltia: '✦', kaapio: '❖' };
+    var raceCrests = { ihminen: '✠' };
 
     for (var i = 0; i < raceIds.length; i++) {
       (function (r) {
@@ -283,7 +297,6 @@ window.DF = window.DF || {};
                '<div class="race-stat-pills">' +
                  '<span class="rpill is-hp">HP ' + r.stats.maxHp + '</span>' +
                  '<span class="rpill is-mana">Mana ' + r.stats.maxMana + '</span>' +
-                 '<span class="rpill is-skill">Kyky: ' + escapeHtml(r.racialSkill.name) + '</span>' +
                '</div>' +
                chipsHtml));
         if (!locked) {
@@ -314,7 +327,6 @@ window.DF = window.DF || {};
     var coatMana = (coatTpl && coatTpl.manaBonus) ? coatTpl.manaBonus : 0;
     var maxHp = race.stats.maxHp + (mods.maxHp || 0);
     var maxMana = race.stats.maxMana + (mods.maxMana || 0) + coatMana;
-    var maxStamina = race.stats.maxStamina + (mods.maxStamina || 0);
     var str = race.stats.str + (mods.str || 0);
     var dex = race.stats.dex + (mods.dex || 0);
     var intel = race.stats.int + (mods.int || 0);
@@ -341,7 +353,7 @@ window.DF = window.DF || {};
       var ct = DF.CARDS[cid];
       var reqCls = ct && ct.requires ? (' req-' + ct.requires) : ' req-race';
       deckChipsHtml +=
-        '<span class="mini-card-chip' + reqCls + '" title="' + escapeHtml(ct ? (ct.desc || '') : '') + '">' +
+        '<span class="mini-card-chip' + reqCls + '" title="' + escapeHtml(ct ? formatCardDescPlain(ct.desc) : '') + '">' +
           '<span class="chip-count">' + deckCounts[cid] + '×</span>' +
           escapeHtml(ct ? ct.name : cid) +
         '</span>';
@@ -358,7 +370,6 @@ window.DF = window.DF || {};
       '</div>' +
       '<div class="summary-hero-bar">' +
         '<span class="summary-hero-name">' + escapeHtml(race.name) + '</span>' +
-        '<span class="summary-hero-skill">Kyky: ' + escapeHtml(race.racialSkill.name) + '</span>' +
       '</div>' +
       '<div class="summary-vitals">' +
         '<div class="svital is-hp"><span class="sv-lbl">HP</span><strong>' + maxHp + '</strong></div>' +
@@ -369,7 +380,6 @@ window.DF = window.DF || {};
         '<span>VOI <strong>' + str + '</strong></span>' +
         '<span>KET <strong>' + dex + '</strong></span>' +
         '<span>ÄLY <strong>' + intel + '</strong></span>' +
-        '<span>STA <strong>' + maxStamina + '</strong></span>' +
       '</div>' +
       '<div class="summary-deck-section">' +
         '<div class="summary-deck-label">Aloituspakka (' + starterDeck.length + ' korttia)</div>' +
@@ -490,7 +500,6 @@ window.DF = window.DF || {};
     // Bars
     setBar('hp', p.hp, p.maxHp);
     setBar('mana', p.mana, p.maxMana);
-    setBar('stamina', p.stamina, p.maxStamina);
     setBar('hunger', Math.round(p.hunger), 100);
     setBar('thirst', Math.round(p.thirst), 100);
 
@@ -514,8 +523,6 @@ window.DF = window.DF || {};
     if (p.buffs.spellBoost) bHtml += '<span class="buff-tag">Loitsuboosti (+50%)</span>';
     if (p.buffs.blockBoost) bHtml += '<span class="buff-tag">Suoja-asento (+50%)</span>';
     if (p.buffs.shieldWallTurns > 0) bHtml += '<span class="buff-tag">Kilpimuuri (' + p.buffs.shieldWallTurns + ')</span>';
-    if (p.buffs.focusTurns > 0) bHtml += '<span class="buff-tag">Ikiaikainen Näky (' + p.buffs.focusTurns + ')</span>';
-    if (p.buffs.stoneTurns > 0) bHtml += '<span class="buff-tag">Kivennahka (' + p.buffs.stoneTurns + ')</span>';
     if (p.buffs.lightTurns > 0) bHtml += '<span class="buff-tag">Taikavalo (' + p.buffs.lightTurns + ')</span>';
     buffsEl.innerHTML = bHtml;
 
@@ -546,9 +553,8 @@ window.DF = window.DF || {};
       relicsEl.innerHTML = rHtml;
     }
 
-    // Slay-the-Spire Card Hand & Racial Button
+    // Slay-the-Spire Card Hand
     renderCardHand();
-    updateRacialButton();
 
     // Lock movement buttons visually after playing cards in combat
     var moveLocked = !!(p.playedCardThisTurn && DF.Combat.isInCombat && DF.Combat.isInCombat(st));
@@ -620,16 +626,56 @@ window.DF = window.DF || {};
         var px = offX + x * tileSz;
         var py = offY + y * tileSz;
 
-        // Visited stone floor
-        ctx.fillStyle = '#6b5a42';
+        // Visited stone floor (subtle warm bronze tint inside discovered Relic Room)
+        var isRelicTile = DF.Dungeon && DF.Dungeon.isRelicRoomTile && DF.Dungeon.isRelicRoomTile(d, x, y);
+        ctx.fillStyle = isRelicTile ? '#7a6847' : '#6b5a42';
         ctx.fillRect(px, py, tileSz, tileSz);
 
         // Subtle dark border on wall-adjacent edges of visited tiles for clean corridor readability
-        ctx.fillStyle = '#292017';
+        ctx.fillStyle = isRelicTile ? '#362c1c' : '#292017';
         if (y > 0 && d.grid[y - 1][x] === DF.TILE.WALL) ctx.fillRect(px, py, tileSz, 1);
         if (y < d.height - 1 && d.grid[y + 1][x] === DF.TILE.WALL) ctx.fillRect(px, py + tileSz - 1, tileSz, 1);
         if (x > 0 && d.grid[y][x - 1] === DF.TILE.WALL) ctx.fillRect(px, py, 1, tileSz);
         if (x < d.width - 1 && d.grid[y][x + 1] === DF.TILE.WALL) ctx.fillRect(px + tileSz - 1, py, 1, tileSz);
+      }
+    }
+
+    // Draw closed golden Relic Room doors on minimap once an adjacent tile has been visited
+    if (d.doors && d.doors.length > 0) {
+      for (var md = 0; md < d.doors.length; md++) {
+        var mdr = d.doors[md];
+        if (mdr.opened) continue;
+        var seenDoor =
+          visited[mdr.x + ',' + mdr.y] ||
+          visited[(mdr.x + 1) + ',' + mdr.y] ||
+          visited[(mdr.x - 1) + ',' + mdr.y] ||
+          visited[mdr.x + ',' + (mdr.y + 1)] ||
+          visited[mdr.x + ',' + (mdr.y - 1)];
+        if (!seenDoor) continue;
+        var mdx = offX + mdr.x * tileSz;
+        var mdy = offY + mdr.y * tileSz;
+        ctx.fillStyle = '#3d280c';
+        ctx.fillRect(mdx, mdy, tileSz, tileSz);
+        ctx.fillStyle = '#ffd24d';
+        if (mdr.axis === 'ew') {
+          ctx.fillRect(mdx, mdy + Math.floor(tileSz * 0.35), tileSz, Math.max(2, Math.floor(tileSz * 0.32)));
+        } else {
+          ctx.fillRect(mdx + Math.floor(tileSz * 0.35), mdy, Math.max(2, Math.floor(tileSz * 0.32)), tileSz);
+        }
+      }
+    }
+
+    // Draw Isaac-style golden star/crown marker on the Relic Room pedestal once visited
+    if (d.pedestal && (visited[d.pedestal.x + ',' + d.pedestal.y] || d.pedestal.discovered)) {
+      var pedPx = offX + d.pedestal.x * tileSz;
+      var pedPy = offY + d.pedestal.y * tileSz;
+      var pedHasRelic = !!(d.pedestal.items && d.pedestal.items.length > 0);
+      var padP = Math.max(1, Math.floor(tileSz * 0.2));
+      ctx.fillStyle = pedHasRelic ? '#ffe666' : '#73623a';
+      ctx.fillRect(pedPx + padP, pedPy + padP, Math.max(2, tileSz - padP * 2), Math.max(2, tileSz - padP * 2));
+      if (pedHasRelic && tileSz >= 6) {
+        ctx.fillStyle = '#fff9d6';
+        ctx.fillRect(pedPx + Math.floor(tileSz * 0.5) - 1, pedPy + Math.floor(tileSz * 0.5) - 1, 2, 2);
       }
     }
 
@@ -685,19 +731,6 @@ window.DF = window.DF || {};
         '<div class="hand-item-name" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</div>' +
         durHtml +
       '</div>';
-  }
-
-  function updateRacialButton() {
-    var st = app.state;
-    if (!st) return;
-    var p = st.player;
-    var race = DF.RACES[p.raceId];
-    var btn = $('btn-racial');
-    if (!btn || !race) return;
-    var cd = p.cooldowns[race.racialSkill.id] || 0;
-    btn.disabled = cd > 0;
-    btn.title = race.racialSkill.desc;
-    btn.textContent = '[G] ' + race.racialSkill.name + (cd > 0 ? ' (' + cd + 'v)' : '');
   }
 
   var CARD_TYPE_LABELS = {
@@ -1043,19 +1076,192 @@ window.DF = window.DF || {};
     return url;
   }
 
+  function highlightCardNumbers(escapedText) {
+    return escapedText.replace(/(\d+×\s*\d+|[+\-≤≥]?\d+[+%]?(?:v(?![a-zäöå])|\/\w+)?)/g, '<span class="sc-num">$1</span>');
+  }
+
   function formatCardDescHtml(rawDesc) {
-    var safe = escapeHtml(rawDesc || '');
-    return safe.replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
-      var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
-      return meta ? escapeHtml(meta.label) : match;
-    });
+    var lines = String(rawDesc || '').split('\n');
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      var safe = escapeHtml(line).replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
+        var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
+        return meta ? escapeHtml(meta.label) : match;
+      });
+      var isCond = /^Jos\s/i.test(line);
+      var isNote = /^\(/.test(line);
+      if (isCond) {
+        var colonIdx = safe.indexOf(':');
+        if (colonIdx > 0) {
+          var condHead = safe.slice(0, colonIdx + 1);
+          var condBody = highlightCardNumbers(safe.slice(colonIdx + 1));
+          out.push('<div class="sc-line sc-cond"><span class="sc-cond-lbl">' + condHead + '</span>' + condBody + '</div>');
+        } else {
+          out.push('<div class="sc-line sc-cond">' + highlightCardNumbers(safe) + '</div>');
+        }
+      } else if (isNote) {
+        out.push('<div class="sc-line sc-note">' + highlightCardNumbers(safe) + '</div>');
+      } else {
+        out.push('<div class="sc-line">' + highlightCardNumbers(safe) + '</div>');
+      }
+    }
+    return out.join('');
   }
 
   function formatCardDescPlain(rawDesc) {
-    return String(rawDesc || '').replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
-      var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
-      return meta ? (' ' + meta.label) : match;
-    }).replace(/\s+/g, ' ').trim();
+    return String(rawDesc || '')
+      .replace(/\[([a-z0-9_]+)\]/g, function (match, key) {
+        var meta = (DF.KEYWORD_META && DF.KEYWORD_META[key]) ? DF.KEYWORD_META[key] : null;
+        return meta ? (' ' + meta.label) : match;
+      })
+      .replace(/\s*\n+\s*/g, ' • ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // ===================== FLOATING CARD INSPECTOR TOOLTIP =====================
+  var cardTooltipEl = null;
+
+  function ensureCardTooltipEl() {
+    if (!cardTooltipEl) {
+      cardTooltipEl = document.createElement('div');
+      cardTooltipEl.id = 'card-tooltip';
+      cardTooltipEl.className = 'card-tooltip hidden';
+      cardTooltipEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(cardTooltipEl);
+    }
+    return cardTooltipEl;
+  }
+
+  function hideCardTooltip() {
+    if (cardTooltipEl) {
+      cardTooltipEl.classList.add('hidden');
+    }
+  }
+
+  function collectCardKeywords(cardId) {
+    var tpl = DF.CARDS && DF.CARDS[cardId];
+    if (!tpl || !DF.KEYWORD_META) return [];
+    var keys = [];
+    function addKey(k) {
+      if (DF.KEYWORD_META[k] && keys.indexOf(k) === -1) keys.push(k);
+    }
+    if (tpl.pierceArmor) addKey('pierce');
+    if (tpl.damageType === 'fire') addKey('fire');
+    if (tpl.damageType === 'frost') addKey('frost');
+    if (tpl.damageType === 'arcane') addKey('arcane');
+    if (tpl.thorns > 0 || tpl.thornsDmgMult > 0) addKey('thorns');
+    if (tpl.inflict) {
+      if (tpl.inflict.bleeding) addKey('bleed');
+      if (tpl.inflict.crippled_legs) addKey('cripple_legs');
+      if (tpl.inflict.crippled_arms) addKey('cripple_arms');
+      if (tpl.inflict.stunned) addKey('stun');
+    }
+    if (tpl.ifHasBlock && tpl.ifHasBlock.inflict) {
+      if (tpl.ifHasBlock.inflict.bleeding) addKey('bleed');
+      if (tpl.ifHasBlock.inflict.stunned) addKey('stun');
+    }
+    if (tpl.ifMinBlock && tpl.ifMinBlock.inflict && tpl.ifMinBlock.inflict.stunned) addKey('stun');
+    if (tpl.ifTargetWound) {
+      if (tpl.ifTargetWound.wound === 'crippled_legs') addKey('cripple_legs');
+      if (tpl.ifTargetWound.inflict && tpl.ifTargetWound.inflict.stunned) addKey('stun');
+    }
+    if (tpl.bleedBonus > 0) addKey('bleed');
+    if (tpl.debuffBonus > 0 || tpl.dmgPerWound > 0 || tpl.bonusHitsPerWound > 0 || tpl.manaPerWound > 0) addKey('wound');
+    if (tpl.wallSlam) {
+      addKey('wall');
+      if (tpl.wallSlam.inflict && tpl.wallSlam.inflict.stunned) addKey('stun');
+    }
+    if (tpl.lightTurns > 0 || tpl.ifLitBonusDmg > 0) addKey('light');
+    if (tpl.repairAll > 0) addKey('repair');
+    if (tpl.block > 0 || tpl.dmgFromBlock || tpl.ifHasBlock || tpl.ifMinBlock || tpl.manaPerBlock || (tpl.ifTargetWound && tpl.ifTargetWound.block > 0)) {
+      addKey('block');
+    }
+    return keys;
+  }
+
+  function showCardTooltip(anchorEl, cs, lockReason) {
+    if (!anchorEl || !cs) return;
+    var el = ensureCardTooltipEl();
+    var typeLabels = { attack: 'Hyökkäys', defense: 'Torjunta', spell: 'Loitsu', skill: 'Taito' };
+    var reqText = cs.requires
+      ? ('Vaatii: ' + cs.reqStatus.label)
+      : (cs.raceOnly && DF.RACES[cs.raceOnly] ? ('Rotu: ' + DF.RACES[cs.raceOnly].name) : 'Yleinen kortti');
+    var rangeText = (cs.range || 0) <= 0
+      ? 'Kohde: Itseen'
+      : (cs.range === 1 ? 'Kantama: 1 ruutu (viereinen)' : ('Kantama: ' + cs.range + ' ruutua'));
+
+    var kwKeys = collectCardKeywords(cs.cardId);
+    var kwHtml = '';
+    if (kwKeys.length > 0) {
+      kwHtml = '<div class="ct-glossary">';
+      for (var i = 0; i < kwKeys.length; i++) {
+        var meta = DF.KEYWORD_META[kwKeys[i]];
+        kwHtml +=
+          '<div class="ct-kw-row">' +
+            '<strong>' + escapeHtml(meta.label) + ':</strong> ' +
+            escapeHtml(meta.tip) +
+          '</div>';
+      }
+      kwHtml += '</div>';
+    }
+
+    var lockHtml = lockReason
+      ? ('<div class="ct-lock-warn">' + escapeHtml(lockReason) + '</div>')
+      : '';
+
+    el.innerHTML =
+      '<div class="ct-head">' +
+        '<span class="ct-mana">' + cs.manaCost + '</span>' +
+        '<div class="ct-head-text">' +
+          '<div class="ct-title">' + escapeHtml(cs.name) + '</div>' +
+          '<div class="ct-meta">' + escapeHtml(typeLabels[cs.type] || 'Kortti') + ' • ' + escapeHtml(reqText) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ct-range">' + escapeHtml(rangeText) + '</div>' +
+      lockHtml +
+      '<div class="ct-desc">' + formatCardDescHtml(cs.desc) + '</div>' +
+      kwHtml;
+
+    el.classList.remove('hidden');
+
+    var rect = anchorEl.getBoundingClientRect();
+    var tipW = el.offsetWidth || 260;
+    var tipH = el.offsetHeight || 160;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var gap = 12;
+
+    var liftOffset = (anchorEl.closest && anchorEl.closest('#card-hand')) ? 54 : 0;
+    var left = rect.left + (rect.width - tipW) * 0.5;
+    var top = rect.top - liftOffset - tipH - gap;
+
+    // If not enough room above, place to the right or left of the card
+    if (top < 10) {
+      top = Math.max(10, Math.min(vh - tipH - 10, rect.top + (rect.height - tipH) * 0.35));
+      if (rect.right + gap + tipW <= vw - 8) {
+        left = rect.right + gap;
+      } else if (rect.left - gap - tipW >= 8) {
+        left = rect.left - gap - tipW;
+      }
+    }
+
+    left = Math.max(8, Math.min(vw - tipW - 8, left));
+    top = Math.max(8, Math.min(vh - tipH - 8, top));
+
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+  }
+
+  function bindCardTooltip(el, cs, lockReason) {
+    if (!el || !cs) return;
+    el.addEventListener('mouseenter', function () {
+      showCardTooltip(el, cs, lockReason || '');
+    });
+    el.addEventListener('mouseleave', hideCardTooltip);
+    el.addEventListener('click', hideCardTooltip);
   }
 
   function buildPlayingCardInnerHtml(cs, hotkeyNum, showDraftHint) {
@@ -1083,6 +1289,8 @@ window.DF = window.DF || {};
         ? '<span class="sc-key gold-text">VALITSE</span>'
         : '<span class="sc-key">[' + hotkeyNum + ']</span>');
 
+    var rangeFooterLabel = (cs.range || 0) <= 0 ? 'ITSEEN' : ('KANTAMA: ' + cs.range);
+
     return (
       '<img class="sc-bg" src="' + scrollBgUrl + '" alt="" aria-hidden="true" />' +
       '<div class="sc-mana ' + manaCls + '" title="Manahinta">' + cs.manaCost + '</div>' +
@@ -1098,7 +1306,7 @@ window.DF = window.DF || {};
           '<div class="sc-desc">' + formatCardDescHtml(cs.desc) + '</div>' +
         '</div>' +
         '<div class="sc-footer">' +
-          '<span class="sc-type">KANTAMA: ' + (cs.range || 0) + '</span>' +
+          '<span class="sc-type">' + rangeFooterLabel + '</span>' +
           footerRightHtml +
         '</div>' +
       '</div>'
@@ -1149,6 +1357,7 @@ window.DF = window.DF || {};
   }
 
   function renderCardHand() {
+    hideCardTooltip();
     var st = app.state;
     if (!st || !st.deck || !DF.Deck) return;
     var p = st.player;
@@ -1242,18 +1451,21 @@ window.DF = window.DF || {};
 
         card.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
 
-        card.title = !reqOk
+        var lockReason = !reqOk
           ? ('Vaatii ehjän varusteen käteen: ' + cs.reqStatus.label + ' (avaa [I] Reppu vaihtaaksesi)')
-          : (!enoughMana ? ('Ei tarpeeksi manaa (' + cs.manaCost + ')')
-            : (!inRangeTarget ? ('Ei vihollista ' + cs.range + ' ruudun sisällä') : formatCardDescPlain(cs.desc)));
+          : (!enoughMana ? ('Ei tarpeeksi manaa (vaatii ' + cs.manaCost + ')')
+            : (!inRangeTarget ? ('Ei vihollista ' + cs.range + ' ruudun sisällä') : ''));
 
         card.addEventListener('mouseenter', function () {
           applyHoverSpread(idx);
+          showCardTooltip(card, cs, lockReason);
         });
         card.addEventListener('mouseleave', function () {
           applyHoverSpread(-1);
+          hideCardTooltip();
         });
         card.onclick = function () {
+          hideCardTooltip();
           tryPlayCard(cardInst.uid, null);
         };
 
@@ -1360,9 +1572,30 @@ window.DF = window.DF || {};
     var fx = p.x + dir.dx;
     var fy = p.y + dir.dy;
 
+    // Trigger Relic Room discovery announcement & magical chime the first time player steps inside!
+    if (d.pedestal && !d.pedestal.discovered && DF.Dungeon.isRelicRoomTile && DF.Dungeon.isRelicRoomTile(d, p.x, p.y)) {
+      d.pedestal.discovered = true;
+      var discRelic = d.pedestal.items && d.pedestal.items[0];
+      if (DF.Audio) DF.Audio.play('magicChime');
+      DF.Combat.addLog(
+        st,
+        discRelic
+          ? ('Löysit Aarrekammion! Kivijalustalla leijuu ' + discRelic.name + '!')
+          : 'Löysit Aarrekammion!',
+        'loot'
+      );
+    }
+
+    var closedDoorAhead = DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(d, fx, fy);
+    var pedNear = DF.Dungeon.getPedestalAt && (DF.Dungeon.getPedestalAt(d, fx, fy) || DF.Dungeon.getPedestalAt(d, p.x, p.y));
     var msg = '';
-    if (d.grid[p.y][p.x] === DF.TILE.STAIRS || (d.stairs.x === fx && d.stairs.y === fy)) {
+    if (closedDoorAhead) {
+      msg = '[F] Avaa Aarrekammion ovi';
+    } else if (d.grid[p.y][p.x] === DF.TILE.STAIRS || (d.stairs.x === fx && d.stairs.y === fy)) {
       msg = '[F] Portaat alas (K' + (d.depth + 1) + ')';
+    } else if (pedNear) {
+      var pRel = pedNear.items && pedNear.items[0];
+      msg = pRel ? ('[F] Aarrejalusta: ' + pRel.name) : '[F] Tyhjä jalusta';
     } else if (DF.Dungeon.getChestAt(d, fx, fy)) {
       msg = '[F] Arkku';
     } else if (DF.Dungeon.getLootAt(d, p.x, p.y) || DF.Dungeon.getLootAt(d, fx, fy)) {
@@ -1528,21 +1761,6 @@ window.DF = window.DF || {};
     refreshHud();
   }
 
-  function triggerRacialSkill() {
-    if (!app.state || app.state.player.dead || app.activeModal) return;
-    var race = DF.RACES[app.state.player.raceId];
-    if (!race) return;
-    var res = DF.Combat.useTalentOrRacial(app.state, race.racialSkill.id);
-    if (!res.ok) {
-      if (DF.Audio) DF.Audio.play('uiError');
-      DF.Combat.addLog(app.state, res.msg, 'info');
-    } else {
-      if (DF.Audio) DF.Audio.play(race.racialSkill.id === 'racial_grit' ? 'heal' : 'magicChime');
-      applyTurnVisualFeedback(res.turnResult);
-    }
-    refreshHud();
-  }
-
   function handleInteractKey() {
     if (!app.state || app.state.player.dead || app.activeModal) return;
     var st = app.state;
@@ -1552,12 +1770,24 @@ window.DF = window.DF || {};
     var fx = p.x + dir.dx;
     var fy = p.y + dir.dy;
 
-    // 1. Stairs under feet or directly ahead?
+    // 1. Closed Relic Room door directly ahead?
+    var closedDoor = DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(d, fx, fy);
+    if (closedDoor) {
+      openRelicDoor(closedDoor);
+      return;
+    }
+    // 2. Stairs under feet or directly ahead?
     if ((d.stairs.x === p.x && d.stairs.y === p.y) || (d.stairs.x === fx && d.stairs.y === fy)) {
       tryDescendStairs();
       return;
     }
-    // 2. Chest ahead or under feet?
+    // 2. Relic Room Pedestal ahead or under feet?
+    var ped = DF.Dungeon.getPedestalAt && (DF.Dungeon.getPedestalAt(d, fx, fy) || DF.Dungeon.getPedestalAt(d, p.x, p.y));
+    if (ped) {
+      openPedestalLoot(ped);
+      return;
+    }
+    // 3. Chest ahead or under feet?
     var chest = DF.Dungeon.getChestAt(d, fx, fy) || DF.Dungeon.getChestAt(d, p.x, p.y);
     if (chest) {
       openChestLoot(chest);
@@ -1614,6 +1844,45 @@ window.DF = window.DF || {};
     openInventoryModal({ type: 'chest', ref: chest }, firstOpen ? 'chestOpen' : null);
   }
 
+  function openPedestalLoot(pedestal) {
+    var st = app.state;
+    var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, pedestal.x, pedestal.y);
+    if (dist > 2) {
+      if (DF.Audio) DF.Audio.play('uiError');
+      DF.Combat.addLog(st, 'Aarrejalusta on liian kaukana. Kävele lähemmäs!', 'info');
+      refreshHud();
+      return;
+    }
+    if (!pedestal.items || pedestal.items.length === 0) {
+      DF.Combat.addLog(st, 'Kivijalusta on tyhjä – olet jo ottanut sen taikaesineen.', 'info');
+      refreshHud();
+      return;
+    }
+    pedestal.discovered = true;
+    var rel = pedestal.items[0];
+    DF.Combat.addLog(st, 'Tutkit kivijalustaa: ' + rel.name + ' (' + rel.w + '×' + rel.h + ').', 'loot');
+    openInventoryModal({ type: 'pedestal', ref: pedestal }, 'magicChime');
+  }
+
+  function openRelicDoor(door) {
+    var st = app.state;
+    if (!door || door.opened) return;
+    var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, door.x, door.y);
+    if (dist > 2) {
+      if (DF.Audio) DF.Audio.play('uiError');
+      DF.Combat.addLog(st, 'Ovi on liian kaukana. Kävele lähemmäs!', 'info');
+      refreshHud();
+      return;
+    }
+    door.opened = true;
+    if (st.dungeon && st.dungeon.visited) {
+      st.dungeon.visited[door.x + ',' + door.y] = true;
+    }
+    if (DF.Audio) DF.Audio.play('chestOpen');
+    DF.Combat.addLog(st, 'Avaat raskaan kultaoven Aarrekammioon!', 'loot');
+    refreshHud();
+  }
+
   // ===================== VIEWPORT MOUSE INTERACTION =====================
   function handleCanvasMouseMove(e) {
     if (!app.state || !app.raycaster || app.activeModal) return;
@@ -1630,6 +1899,10 @@ window.DF = window.DF || {};
 
     if (hit.type === 'enemy' && hit.ref && hit.ref.hp > 0) {
       tryPlayFirstAttackCardOn(hit.ref);
+    } else if (hit.type === 'door' && hit.ref) {
+      openRelicDoor(hit.ref);
+    } else if (hit.type === 'pedestal' && hit.ref) {
+      openPedestalLoot(hit.ref);
     } else if (hit.type === 'chest' && hit.ref) {
       openChestLoot(hit.ref);
     } else if (hit.type === 'loot' && hit.ref) {
@@ -2426,7 +2699,8 @@ window.DF = window.DF || {};
       return;
     }
 
-    titleEl.textContent = (src.type === 'chest' ? 'Arkku' : 'Maassa') + ' (' + src.ref.items.length + ')';
+    var srcLabel = src.type === 'pedestal' ? 'Aarrejalusta' : (src.type === 'chest' ? 'Arkku' : 'Maassa');
+    titleEl.textContent = srcLabel + ' (' + src.ref.items.length + ')';
     listEl.innerHTML = '';
 
     for (var i = 0; i < src.ref.items.length; i++) {
@@ -2577,6 +2851,7 @@ window.DF = window.DF || {};
         var cardEl = document.createElement('div');
         cardEl.className = 'spell-card viewer-card type-' + cs.type;
         cardEl.innerHTML = buildPlayingCardInnerHtml(cs, m + 1, 'codex');
+        bindCardTooltip(cardEl, cs, '');
         box.appendChild(cardEl);
         grid.appendChild(box);
       }
@@ -2651,6 +2926,7 @@ window.DF = window.DF || {};
         var cardEl = document.createElement('div');
         cardEl.className = 'spell-card viewer-card type-' + cs.type + (cs.upgraded ? ' upgraded' : '');
         cardEl.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
+        bindCardTooltip(cardEl, cs, '');
         box.appendChild(cardEl);
 
         var btns = document.createElement('div');
@@ -2723,6 +2999,7 @@ window.DF = window.DF || {};
           var cardEl = document.createElement('div');
           cardEl.className = 'spell-card viewer-card type-' + cs.type + (cs.upgraded ? ' upgraded' : '');
           cardEl.innerHTML = buildPlayingCardInnerHtml(cs, idx + 1, false);
+          bindCardTooltip(cardEl, cs, '');
           box.appendChild(cardEl);
 
           var btns = document.createElement('div');
@@ -2799,8 +3076,10 @@ window.DF = window.DF || {};
         var card = document.createElement('button');
         card.className = 'spell-card draft-card type-' + cs.type;
         card.innerHTML = buildPlayingCardInnerHtml(cs, i + 1, true);
+        bindCardTooltip(card, cs, '');
 
         card.onclick = function () {
+          hideCardTooltip();
           if (DF.Audio) DF.Audio.play('draftPick');
           DF.Combat.pickDraftCard(st, cardId);
           closeAllModals();
@@ -3941,7 +4220,6 @@ window.DF = window.DF || {};
         if (e.target === modalCodexEl) closeAllModals(!app.state);
       });
     }
-    $('btn-racial').onclick = triggerRacialSkill;
     $('btn-end-turn').onclick = doEndTurn;
     $('btn-draft-skip').onclick = function () {
       if (DF.Audio) DF.Audio.play('uiClick');
@@ -4131,7 +4409,6 @@ window.DF = window.DF || {};
       else if (k === 'e') { e.preventDefault(); doMove('strafeR'); }
       else if (k === 'f' || k === 'enter') { e.preventDefault(); handleInteractKey(); }
       else if (k === ' ') { e.preventDefault(); doEndTurn(); }
-      else if (k === 'g') { e.preventDefault(); triggerRacialSkill(); }
       else if (k === 'i' || k === 'tab') { e.preventDefault(); openInventoryModal(); }
       else if (k === 'k') { e.preventDefault(); openTalentsModal(); }
       else if (k === 'c') { e.preventDefault(); openCodexModal(); }

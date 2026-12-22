@@ -43,7 +43,7 @@ window.DF = window.DF || {};
   function getItemDefId(item) {
     if (!item) return null;
     if (typeof item === 'string') return item;
-    return item.defId || item.itemId || item.id || null;
+    return item.defId || item.itemId || item.templateId || item.id || null;
   }
 
   function getItemDef(item) {
@@ -283,6 +283,7 @@ window.DF = window.DF || {};
       visAngle: -Math.PI / 2,
       bobPhase: 0,
       bobAmount: 0,
+      turnSway: 0,
       leftSwing: 0,
       rightSwing: 0,
       flashColor: '#ff2222',
@@ -309,6 +310,7 @@ window.DF = window.DF || {};
       rc.visAngle = dirInfo.angle;
       rc.bobPhase = 0;
       rc.bobAmount = 0;
+      rc.turnSway = 0;
       rc._cameraInitialized = true;
     };
 
@@ -389,147 +391,553 @@ window.DF = window.DF || {};
       return best;
     };
 
-    // Draw animated flickering flame over held torch
+    // Default normalized overlay anchor positions (fallback if DF.Viewmodels.ANCHORS unavailable)
+    var DEFAULT_VM_ANCHORS = {
+      torch: { x: 0.46, y: 0.24 },
+      staff: { x: 0.25, y: 0.16 },
+      staff_birch: { x: 0.25, y: 0.16 },
+      bare: { x: 0.50, y: 0.54 }
+    };
+
+    function getViewmodelAnchor(vmKey) {
+      if (DF.Viewmodels && DF.Viewmodels.ANCHORS && DF.Viewmodels.ANCHORS[vmKey]) {
+        return DF.Viewmodels.ANCHORS[vmKey];
+      }
+      return DEFAULT_VM_ANCHORS[vmKey] || { x: 0.5, y: 0.25 };
+    }
+
+    // Project a normalized 0..1 anchor on a viewmodel canvas into exact screen coordinates
+    function projectViewmodelAnchor(anchor, dstX, dstY, drawW, drawH, rotRad, flipX) {
+      var uDraw = flipX ? (1 - anchor.x) : anchor.x;
+      var lx = (uDraw - 0.5) * drawW;
+      var ly = (anchor.y - 0.78) * drawH;
+      var cosR = Math.cos(rotRad);
+      var sinR = Math.sin(rotRad);
+      var pivX = dstX + drawW * 0.5;
+      var pivY = dstY + drawH * 0.78;
+      return {
+        x: pivX + lx * cosR - ly * sinR,
+        y: pivY + lx * sinR + ly * cosR
+      };
+    }
+
+    // Weapon-specific swing arcs (progress p in 0..1 while swingVal decays 1..0)
+    function computeWeaponSwing(vmKey, swingVal, isLeft, resScale) {
+      if (!swingVal || swingVal <= 0) {
+        return { x: 0, y: 0, rot: 0 };
+      }
+      var p = clamp(1 - swingVal, 0, 1);
+      var inward = isLeft ? 1 : -1;
+      var sx = 0;
+      var sy = 0;
+      var rot = 0;
+      var t, ease;
+
+      if (vmKey === 'sword' || vmKey === 'cleaver') {
+        // Crisp wind-up + diagonal cleave slash across center + follow-through recoil
+        if (p < 0.22) {
+          t = p / 0.22;
+          ease = t * (2 - t);
+          sx = -inward * 10 * ease;
+          sy = -8 * ease;
+          rot = -inward * 0.26 * ease;
+        } else if (p < 0.58) {
+          t = (p - 0.22) / 0.36;
+          ease = t * (2 - t);
+          sx = inward * (-10 + 46 * ease);
+          sy = -8 + 19 * ease - Math.sin(t * Math.PI) * 11;
+          rot = inward * (-0.26 + 0.84 * ease);
+        } else {
+          t = (p - 0.58) / 0.42;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 36 * ease;
+          sy = 11 * ease;
+          rot = inward * 0.58 * ease;
+        }
+      } else if (vmKey === 'dagger' || vmKey === 'spear') {
+        // Snappy forward lunge thrust inward/upward + fast recovery
+        if (p < 0.16) {
+          t = p / 0.16;
+          sx = -inward * 5 * t;
+          sy = 4 * t;
+          rot = -inward * 0.08 * t;
+        } else if (p < 0.44) {
+          t = (p - 0.16) / 0.28;
+          ease = t * (2 - t);
+          sx = inward * (-5 + 31 * ease);
+          sy = 4 - 22 * ease;
+          rot = inward * (-0.08 + 0.26 * ease);
+        } else {
+          t = (p - 0.44) / 0.56;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 26 * ease;
+          sy = -18 * ease;
+          rot = inward * 0.18 * ease;
+        }
+      } else if (vmKey === 'mace') {
+        // Weighty lift wind-up + heavy downward crushing smash
+        if (p < 0.30) {
+          t = p / 0.30;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = -inward * 6 * ease;
+          sy = -16 * ease;
+          rot = -inward * 0.34 * ease;
+        } else if (p < 0.56) {
+          t = (p - 0.30) / 0.26;
+          ease = t * t;
+          sx = inward * (-6 + 32 * t);
+          sy = -16 + 30 * ease;
+          rot = inward * (-0.34 + 0.86 * t);
+        } else {
+          t = (p - 0.56) / 0.44;
+          ease = 1 - t * t * (3 - 2 * t);
+          var rebound = Math.sin(t * Math.PI) * 3.5;
+          sx = inward * 26 * ease;
+          sy = 14 * ease - rebound;
+          rot = inward * 0.52 * ease;
+        }
+      } else if (vmKey === 'shield_wood' || vmKey === 'shield_iron') {
+        // Defensive raise-and-bash thrust inward toward center
+        if (p < 0.32) {
+          t = p / 0.32;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = inward * 26 * ease;
+          sy = -12 * ease;
+          rot = inward * 0.12 * ease;
+        } else if (p < 0.55) {
+          t = (p - 0.32) / 0.23;
+          var jolt = Math.sin(t * Math.PI);
+          sx = inward * (26 + 9 * jolt);
+          sy = -12 - 4 * jolt;
+          rot = inward * (0.12 + 0.11 * jolt);
+        } else {
+          t = (p - 0.55) / 0.45;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 26 * ease;
+          sy = -12 * ease;
+          rot = inward * 0.12 * ease;
+        }
+      } else if (vmKey === 'bow' || vmKey === 'bow_long') {
+        // Draw-back pull tension + sharp release recoil kick
+        if (p < 0.48) {
+          t = p / 0.48;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = inward * 12 * ease + Math.sin(p * 86) * 1.1 * t;
+          sy = -5 * ease + 2 * t * t;
+          rot = -inward * 0.10 * ease;
+        } else if (p < 0.65) {
+          t = (p - 0.48) / 0.17;
+          ease = t * (2 - t);
+          sx = inward * (12 - 18 * ease);
+          sy = -3 - 9 * ease;
+          rot = inward * (-0.10 + 0.24 * ease);
+        } else {
+          t = (p - 0.65) / 0.35;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = -inward * 6 * ease;
+          sy = -12 * ease;
+          rot = inward * 0.14 * ease;
+        }
+      } else if (vmKey === 'staff_wood' || vmKey === 'staff' || vmKey === 'staff_birch') {
+        // Mystical forward raise & arcane pulse thrust
+        if (p < 0.36) {
+          t = p / 0.36;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = inward * 18 * ease;
+          sy = -14 * ease;
+          rot = inward * 0.16 * ease;
+        } else if (p < 0.62) {
+          t = (p - 0.36) / 0.26;
+          var pulse = Math.sin(t * Math.PI);
+          sx = inward * (18 + 5 * pulse);
+          sy = -14 - 4 * pulse;
+          rot = inward * (0.16 + 0.12 * pulse);
+        } else {
+          t = (p - 0.62) / 0.38;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 18 * ease;
+          sy = -14 * ease;
+          rot = inward * 0.16 * ease;
+        }
+      } else if (vmKey === 'torch') {
+        // Wide flaming sweep arc
+        if (p < 0.20) {
+          t = p / 0.20;
+          sx = -inward * 8 * t;
+          sy = -4 * t;
+          rot = -inward * 0.20 * t;
+        } else if (p < 0.60) {
+          t = (p - 0.20) / 0.40;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = inward * (-8 + 44 * ease);
+          sy = -4 - 11 * Math.sin(t * Math.PI);
+          rot = inward * (-0.20 + 0.70 * ease);
+        } else {
+          t = (p - 0.60) / 0.40;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 36 * ease;
+          sy = -4 * ease;
+          rot = inward * 0.50 * ease;
+        }
+      } else {
+        // Bare hand: quick punch / spell-cast forward thrust
+        if (p < 0.34) {
+          t = p / 0.34;
+          ease = Math.sin(t * Math.PI * 0.5);
+          sx = inward * 24 * ease;
+          sy = -14 * ease;
+          rot = inward * 0.22 * ease;
+        } else {
+          t = (p - 0.34) / 0.66;
+          ease = 1 - t * t * (3 - 2 * t);
+          sx = inward * 24 * ease;
+          sy = -14 * ease;
+          rot = inward * 0.22 * ease;
+        }
+      }
+
+      return {
+        x: sx * resScale,
+        y: sy * resScale,
+        rot: rot
+      };
+    }
+
+    // Fast nearest-neighbor software blitter directly into frameData (pre-Bayer pass!)
+    function blitViewmodelToFrame(vmPix, dstX, dstY, drawW, drawH, rotRad, flipX, lightParams, side) {
+      if (!vmPix || !vmPix.data || drawW <= 0 || drawH <= 0) return;
+
+      var srcData = vmPix.data;
+      var srcW = vmPix.width;
+      var srcH = vmPix.height;
+      var invDrawW = 1 / drawW;
+      var invDrawH = 1 / drawH;
+
+      var pivX = dstX + drawW * 0.5;
+      var pivY = dstY + drawH * 0.78;
+      var cosR = Math.cos(rotRad);
+      var sinR = Math.sin(rotRad);
+
+      // Compute tight screen-space bounding box of the rotated viewmodel quad
+      var c0x = -drawW * 0.5, c0y = -drawH * 0.78;
+      var c1x =  drawW * 0.5, c1y = -drawH * 0.78;
+      var c2x = -drawW * 0.5, c2y =  drawH * 0.22;
+      var c3x =  drawW * 0.5, c3y =  drawH * 0.22;
+
+      var x0 = pivX + c0x * cosR - c0y * sinR, y0 = pivY + c0x * sinR + c0y * cosR;
+      var x1 = pivX + c1x * cosR - c1y * sinR, y1 = pivY + c1x * sinR + c1y * cosR;
+      var x2 = pivX + c2x * cosR - c2y * sinR, y2 = pivY + c2x * sinR + c2y * cosR;
+      var x3 = pivX + c3x * cosR - c3y * sinR, y3 = pivY + c3x * sinR + c3y * cosR;
+
+      var minX = Math.floor(Math.min(x0, x1, x2, x3));
+      var maxX = Math.ceil(Math.max(x0, x1, x2, x3));
+      var minY = Math.floor(Math.min(y0, y1, y2, y3));
+      var maxY = Math.ceil(Math.max(y0, y1, y2, y3));
+
+      if (minX < 0) minX = 0;
+      if (minY < 0) minY = 0;
+      if (maxX >= width) maxX = width - 1;
+      if (maxY >= height) maxY = height - 1;
+      if (minX > maxX || minY > maxY) return;
+
+      var baseR = lightParams.baseR;
+      var baseG = lightParams.baseG;
+      var baseB = lightParams.baseB;
+      var crossTorchRim = lightParams.crossTorchRim || 0;
+      var selfTorchGlow = lightParams.selfTorchGlow || 0;
+      var isLeftSide = side === 'left';
+      var isTorchEmberVm = lightParams.vmKey === 'torch' && lightParams.isLitTorch;
+      var isArcaneStaffVm = lightParams.vmKey === 'staff' || lightParams.vmKey === 'staff_birch';
+      var torchCutY = (srcH * 0.34) | 0;
+      var staffCutY = (srcH * 0.28) | 0;
+
+      for (var py = minY; py <= maxY; py++) {
+        var dy = (py + 0.5) - pivY;
+        var dxStart = (minX + 0.5) - pivX;
+        var lx = dxStart * cosR + dy * sinR;
+        var ly = -dxStart * sinR + dy * cosR;
+        var rowOff = py * width * 4;
+
+        for (var px = minX; px <= maxX; px++) {
+          var screenU = lx * invDrawW + 0.5;
+          var screenV = ly * invDrawH + 0.78;
+
+          if (screenU >= 0 && screenU < 1 && screenV >= 0 && screenV < 1) {
+            var u = flipX ? (1 - screenU) : screenU;
+            var srcX = (u * srcW) | 0;
+            var srcY = (screenV * srcH) | 0;
+            if (srcX >= srcW) srcX = srcW - 1;
+            if (srcY >= srcH) srcY = srcH - 1;
+
+            var sIdx = (srcY * srcW + srcX) << 2;
+            var pa = srcData[sIdx + 3];
+            if (pa >= 24) {
+              var pr = srcData[sIdx];
+              var pg = srcData[sIdx + 1];
+              var pb = srcData[sIdx + 2];
+
+              var rM = baseR;
+              var gM = baseG;
+              var bM = baseB;
+
+              // Cross-hand torch rim light (strongest on inner edge facing the torch)
+              if (crossTorchRim > 0) {
+                var innerEdge = isLeftSide ? screenU : (1 - screenU);
+                var rim = innerEdge * innerEdge * (0.52 + 0.48 * (1 - screenV)) * crossTorchRim;
+                // Catch flickering warm specular highlights on bright steel/iron pixels
+                if (pr > 128 && pg > 124 && Math.abs(pr - pb) < 34) {
+                  rim *= 1.28;
+                }
+                rM += rim * 1.38;
+                gM += rim * 0.76;
+                bM += rim * 0.24;
+              }
+
+              // Self-held torch top-down flickering warm flame illumination
+              if (selfTorchGlow > 0) {
+                var topFall = 1 - screenV;
+                var topGlow = topFall * topFall * selfTorchGlow;
+                rM += topGlow * 1.35;
+                gM += topGlow * 0.78;
+                bM += topGlow * 0.28;
+              }
+
+              // Preserve self-luminous pixels in pitch darkness (torch embers & arcane crystals)
+              if (isTorchEmberVm && srcY < torchCutY && pr > 175 && pb < 110) {
+                if (rM < 1.15) rM = 1.15;
+                if (gM < 1.06) gM = 1.06;
+                if (bM < 0.95) bM = 0.95;
+              } else if (isArcaneStaffVm && srcY < staffCutY && (pb > 165 || (pg > 195 && pb > 165))) {
+                if (rM < 0.96) rM = 0.96;
+                if (gM < 1.08) gM = 1.08;
+                if (bM < 1.18) bM = 1.18;
+              }
+
+              var rr = pr * rM;
+              var gg = pg * gM;
+              var bb = pb * bM;
+              if (rr > 255) rr = 255;
+              if (gg > 255) gg = 255;
+              if (bb > 255) bb = 255;
+
+              var dIdx = rowOff + (px << 2);
+              if (pa >= 220) {
+                frameData[dIdx] = rr;
+                frameData[dIdx + 1] = gg;
+                frameData[dIdx + 2] = bb;
+                frameData[dIdx + 3] = 255;
+              } else {
+                var a = pa * (1 / 255);
+                var ia = 1 - a;
+                frameData[dIdx] = rr * a + frameData[dIdx] * ia;
+                frameData[dIdx + 1] = gg * a + frameData[dIdx + 1] * ia;
+                frameData[dIdx + 2] = bb * a + frameData[dIdx + 2] * ia;
+                frameData[dIdx + 3] = 255;
+              }
+            }
+          }
+
+          lx += cosR;
+          ly -= sinR;
+        }
+      }
+    }
+
+    // Draw crisp 4-tone flickering pixel-art flame over held torch
     function drawTorchFlame(cx, cy, time, scale) {
       var s = scale || 1;
-      var flick = Math.sin(time * 18.5) * 2.2 + Math.cos(time * 29.1) * 1.4;
+      var f1 = Math.sin(time * 18.5) * 2.1 + Math.cos(time * 29.1) * 1.3;
+      var f2 = Math.cos(time * 23.7) * 1.8 - Math.sin(time * 13.4) * 1.1;
       var stretch = 1.0 + Math.sin(time * 14.3) * 0.16;
-
-      // Stepped pixel-art warm glow halo (zero smooth gradient!)
-      ctx.save();
       var hx = Math.round(cx);
-      var hy = Math.round(cy - 6 * s);
-      ctx.fillStyle = 'rgba(255, 95, 16, 0.14)';
-      ctx.fillRect(Math.round(hx - 28 * s), Math.round(hy - 26 * s), Math.round(56 * s), Math.round(52 * s));
-      ctx.fillStyle = 'rgba(255, 135, 32, 0.20)';
-      ctx.fillRect(Math.round(hx - 18 * s), Math.round(hy - 18 * s), Math.round(36 * s), Math.round(34 * s));
-      ctx.fillStyle = 'rgba(255, 200, 88, 0.28)';
-      ctx.fillRect(Math.round(hx - 10 * s), Math.round(hy - 10 * s), Math.round(20 * s), Math.round(18 * s));
+      var hy = Math.round(cy);
 
-      // Pixel-stepped outer crimson-orange flame tongue
-      ctx.fillStyle = '#e03e0d';
-      ctx.fillRect(Math.round(cx - 8 * s), Math.round(cy - 8 * s * stretch), Math.round(16 * s), Math.round(12 * s * stretch));
-      ctx.fillRect(Math.round(cx - 5 * s + flick * 0.4), Math.round(cy - 17 * s * stretch), Math.round(10 * s), Math.round(10 * s * stretch));
-      ctx.fillRect(Math.round(cx - 2 * s + flick * 0.9), Math.round(cy - 24 * s * stretch), Math.round(5 * s), Math.round(8 * s * stretch));
+      ctx.save();
+      // Stepped pixel-art warm glow halo (zero smooth gradient!)
+      ctx.fillStyle = 'rgba(255, 88, 14, 0.12)';
+      ctx.fillRect(Math.round(hx - 24 * s), Math.round(hy - 28 * s), Math.round(48 * s), Math.round(44 * s));
+      ctx.fillStyle = 'rgba(255, 132, 28, 0.18)';
+      ctx.fillRect(Math.round(hx - 15 * s), Math.round(hy - 20 * s), Math.round(30 * s), Math.round(28 * s));
+      ctx.fillStyle = 'rgba(255, 196, 80, 0.25)';
+      ctx.fillRect(Math.round(hx - 9 * s), Math.round(hy - 13 * s), Math.round(18 * s), Math.round(16 * s));
 
-      // Mid golden-amber core
-      ctx.fillStyle = '#ffa21c';
-      ctx.fillRect(Math.round(cx - 5 * s), Math.round(cy - 6 * s * stretch), Math.round(10 * s), Math.round(9 * s * stretch));
-      ctx.fillRect(Math.round(cx - 3 * s + flick * 0.5), Math.round(cy - 14 * s * stretch), Math.round(6 * s), Math.round(9 * s * stretch));
+      // Tone 1: Deep crimson-ember outer tongues
+      ctx.fillStyle = '#b82408';
+      ctx.fillRect(Math.round(hx - 8 * s), Math.round(hy - 6 * s * stretch), Math.round(16 * s), Math.round(9 * s));
+      ctx.fillRect(Math.round(hx - 6 * s + f1 * 0.35), Math.round(hy - 15 * s * stretch), Math.round(12 * s), Math.round(10 * s * stretch));
+      ctx.fillRect(Math.round(hx - 3 * s + f1 * 0.85), Math.round(hy - 23 * s * stretch), Math.round(5 * s), Math.round(9 * s * stretch));
+      // Secondary flickering side tongue
+      ctx.fillRect(Math.round(hx + (f2 > 0 ? 2 : -6) * s + f2 * 0.45), Math.round(hy - 18 * s * stretch), Math.round(4 * s), Math.round(7 * s));
 
-      // Bright white-yellow heart
-      ctx.fillStyle = '#fff2a6';
-      ctx.fillRect(Math.round(cx - 3 * s), Math.round(cy - 4 * s), Math.round(6 * s), Math.round(5 * s));
-      ctx.fillRect(Math.round(cx - 1.5 * s + flick * 0.3), Math.round(cy - 9 * s * stretch), Math.round(3 * s), Math.round(6 * s));
+      // Tone 2: Bright red-orange flame body
+      ctx.fillStyle = '#e84810';
+      ctx.fillRect(Math.round(hx - 6 * s), Math.round(hy - 6 * s * stretch), Math.round(12 * s), Math.round(8 * s));
+      ctx.fillRect(Math.round(hx - 4 * s + f1 * 0.45), Math.round(hy - 14 * s * stretch), Math.round(8 * s), Math.round(9 * s * stretch));
+      ctx.fillRect(Math.round(hx - 2 * s + f1 * 0.8), Math.round(hy - 20 * s * stretch), Math.round(4 * s), Math.round(7 * s * stretch));
 
-      // Rising pixel embers
-      for (var e = 0; e < 4; e++) {
-        var phase = (time * 1.9 + e * 0.27) % 1;
-        var ex = cx + Math.sin(time * 5 + e * 2.1) * 9 * s;
-        var ey = cy - (12 + phase * 34) * s;
-        var ea = 1 - phase;
-        ctx.fillStyle = e % 2 === 0 ? 'rgba(255,210,80,' + ea.toFixed(2) + ')' : 'rgba(255,115,30,' + ea.toFixed(2) + ')';
-        ctx.fillRect(Math.round(ex), Math.round(ey), 2, 2);
+      // Tone 3: Golden-amber core
+      ctx.fillStyle = '#ffa41c';
+      ctx.fillRect(Math.round(hx - 4 * s), Math.round(hy - 5 * s * stretch), Math.round(8 * s), Math.round(7 * s));
+      ctx.fillRect(Math.round(hx - 3 * s + f1 * 0.4), Math.round(hy - 12 * s * stretch), Math.round(6 * s), Math.round(8 * s * stretch));
+      ctx.fillRect(Math.round(hx - 1 * s + f1 * 0.65), Math.round(hy - 16 * s * stretch), Math.round(3 * s), Math.round(5 * s * stretch));
+
+      // Tone 4: White-yellow incandescent heart
+      ctx.fillStyle = '#fff6b0';
+      ctx.fillRect(Math.round(hx - 3 * s), Math.round(hy - 3 * s), Math.round(6 * s), Math.round(4 * s));
+      ctx.fillRect(Math.round(hx - 1.5 * s + f1 * 0.25), Math.round(hy - 8 * s * stretch), Math.round(3 * s), Math.round(6 * s * stretch));
+
+      // Rising pixel embers (6 crisp integer sparks)
+      for (var e = 0; e < 6; e++) {
+        var phase = (time * (1.7 + (e % 3) * 0.28) + e * 0.19) % 1;
+        var ex = Math.round(hx + Math.sin(time * 4.8 + e * 2.15) * (6 + e * 1.1) * s);
+        var ey = Math.round(hy - (10 + phase * 32) * s);
+        var ea = Math.max(0.15, 1 - phase);
+        ctx.fillStyle = e % 3 === 0
+          ? 'rgba(255,235,120,' + ea.toFixed(2) + ')'
+          : (e % 3 === 1
+            ? 'rgba(255,148,36,' + ea.toFixed(2) + ')'
+            : 'rgba(224,62,18,' + ea.toFixed(2) + ')');
+        var sz = (e % 2 === 0 && phase < 0.55) ? 2 : 1;
+        ctx.fillRect(ex, ey, sz, sz);
       }
       ctx.restore();
     }
 
-    // Draw subtle arcane sparks for mage bare hand or staff crystal
-    function drawArcaneSparks(cx, cy, time, isFire) {
+    // Draw subtle pixel-art arcane sparks for mage bare hand or staff crystal
+    function drawArcaneSparks(cx, cy, time, theme) {
       ctx.save();
-      var r = isFire ? 255 : 90;
-      var g = isFire ? 130 : 210;
-      var b = isFire ? 40 : 255;
+      var isFire = theme === 'fire' || theme === true;
+      var isEmerald = theme === 'emerald';
+      var r = isFire ? 255 : (isEmerald ? 64 : 90);
+      var g = isFire ? 130 : (isEmerald ? 235 : 210);
+      var b = isFire ? 40 : (isEmerald ? 205 : 255);
+      var coreCol = isFire ? 'rgba(255,235,150,0.45)' : (isEmerald ? 'rgba(215,255,244,0.48)' : 'rgba(220,248,255,0.45)');
+      var hiCol = isFire ? '#fff0b8' : (isEmerald ? '#d8fff4' : '#dff6ff');
       var pulse = 0.55 + 0.35 * Math.sin(time * 6.2);
       var ax = Math.round(cx);
       var ay = Math.round(cy);
-      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.16 * pulse).toFixed(2) + ')';
-      ctx.fillRect(ax - 16, ay - 16, 32, 32);
-      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.30 * pulse).toFixed(2) + ')';
-      ctx.fillRect(ax - 9, ay - 9, 18, 18);
+      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.14 * pulse).toFixed(2) + ')';
+      ctx.fillRect(ax - 12, ay - 12, 24, 24);
+      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.28 * pulse).toFixed(2) + ')';
+      ctx.fillRect(ax - 7, ay - 7, 14, 14);
+      ctx.fillStyle = coreCol;
+      ctx.fillRect(ax - 2, ay - 2, 4, 4);
 
-      for (var i = 0; i < 5; i++) {
-        var ang = time * 3.4 + i * 1.256;
-        var rad = 7 + Math.sin(time * 5 + i) * 4;
-        var sx = cx + Math.cos(ang) * rad;
-        var sy = cy + Math.sin(ang) * rad * 0.7;
-        ctx.fillStyle = i % 2 === 0 ? '#dff6ff' : 'rgb(' + r + ',' + g + ',' + b + ')';
-        ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+      for (var i = 0; i < 6; i++) {
+        var ang = time * 3.4 + i * 1.047;
+        var rad = 6 + Math.sin(time * 5 + i) * 3.5;
+        var sx = Math.round(ax + Math.cos(ang) * rad);
+        var sy = Math.round(ay + Math.sin(ang) * rad * 0.72);
+        ctx.fillStyle = i % 2 === 0 ? hiCol : 'rgb(' + r + ',' + g + ',' + b + ')';
+        ctx.fillRect(sx, sy, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
       }
       ctx.restore();
     }
 
-    function drawFirstPersonHand(side, item, swingVal, bobX, bobY, light, state) {
-      // side: 'left' | 'right'
+    // Blit a single first-person weapon directly into frameData and return any post-Bayer overlay descriptor
+    function renderFirstPersonHandToFrame(side, item, otherItem, swingVal, bobX, bobY, light, camWallTorch, vmOpts, state) {
+      if (!item) return null;
       var isLeft = side === 'left';
       var def = getItemDef(item);
-      var icon = def && def.icon ? def.icon : null;
-      var vmKey = icon && DF.Textures.viewmodels[icon] ? icon : 'bare';
-      var vm = DF.Textures.viewmodels[vmKey] || DF.Textures.viewmodels.bare;
-      if (!vm) return;
+      var icon = (def && def.icon) || (item && item.icon) || null;
+      var hasVm = icon && ((DF.Viewmodels && DF.Viewmodels.KEYS && DF.Viewmodels.KEYS.indexOf(icon) !== -1) || (DF.Textures.viewmodels && DF.Textures.viewmodels[icon]));
+      if (!hasVm || icon === 'bare') return null;
+      var vmKey = icon;
+      var vm = DF.Textures.getViewmodel
+        ? DF.Textures.getViewmodel(vmKey, vmOpts)
+        : (DF.Textures.viewmodels[vmKey] || null);
+      if (!vm) return null;
 
-      // Swing arc (punchy thrust/slash), scaled cleanly to internal resolution
-      var resScale = height / 300;
-      var sEase = Math.sin(swingVal * Math.PI);
-      var swingX = (isLeft ? 1 : -1) * sEase * 36 * resScale;
-      var swingY = (-sEase * 24 + (swingVal > 0 ? Math.sin(swingVal * Math.PI * 2) * 8 : 0)) * resScale;
-      var swingRot = (isLeft ? 1 : -1) * sEase * 0.38;
+      var vmPix = DF.Textures.getPixels(vm);
+      if (!vmPix) return null;
 
+      var resScale = height / 180;
       var isShield = vmKey === 'shield_wood' || vmKey === 'shield_iron';
       var isTorch = vmKey === 'torch';
-      var isTwoHanded = def && def.hands === 2;
-      var scale = (isTwoHanded ? 1.52 : isShield ? 1.38 : 1.32) * resScale;
-      var drawW = Math.round(vm.width * scale);
-      var drawH = Math.round(vm.height * scale);
+      var isTwoHanded = !!(def && def.hands === 2);
 
+      // Sizing on 288x180 (nearly 1:1 native 112x112 pixels!)
+      var drawSize = isTwoHanded
+        ? Math.round(114 * resScale)
+        : isShield
+          ? Math.round(108 * resScale)
+          : Math.round(104 * resScale);
+      var drawW = drawSize;
+      var drawH = drawSize;
+
+      // Placement anchored slightly below bottom screen border so forearms connect seamlessly
       var baseX = isLeft
-        ? Math.round(width * 0.16 - drawW * 0.45)
-        : Math.round(width * 0.84 - drawW * 0.55);
-      var baseY = Math.round(height - drawH + (isShield ? 18 : 14) * resScale);
+        ? Math.round(width * 0.16 - drawW * 0.44)
+        : Math.round(width * 0.84 - drawW * 0.56);
+      var baseY = Math.round(height - drawH + 10 * resScale);
 
-      // Subtle idle breathing + walk bob
-      var idleY = Math.sin(rc.time * 2.2 + (isLeft ? 0 : 1.1)) * 2.0 * resScale;
-      var x = baseX + bobX * resScale * (isLeft ? -1 : 1) + swingX;
-      var y = baseY + Math.abs(bobY * resScale) + idleY + swingY;
+      // Classic Doom/Daggerfall figure-8 walk bob + breathing + camera turn sway
+      var idleY = (Math.sin(rc.time * 2.1 + (isLeft ? 0 : 0.95)) * 0.5 + 0.5) * 2.1 * resScale;
+      var idleX = Math.sin(rc.time * 1.1 + (isLeft ? 0.6 : 0)) * 0.8 * resScale;
+      var swayX = rc.turnSway * resScale;
+      var walkX = bobX * resScale * (isLeft ? 0.88 : 1.0);
+      var walkY = Math.abs(bobY) * resScale;
 
-      // Mirror logic: shields are drawn for left hand; weapons/bare are drawn for right hand
+      var swing = computeWeaponSwing(vmKey, swingVal, isLeft, resScale);
+
+      var dstX = baseX + idleX + swayX + walkX + swing.x;
+      var dstY = baseY + idleY + walkY + swing.y;
+      var rotRad = swing.rot;
+
+      // Mirroring: all non-shield weapons (including torch) are authored right-handed; shields left-handed
       var flipX = isShield ? !isLeft : isLeft;
 
-      ctx.save();
-      var pivX = x + drawW * 0.5;
-      var pivY = y + drawH * 0.78;
-      ctx.translate(pivX, pivY);
-      ctx.rotate(swingRot);
-      if (flipX) ctx.scale(-1, 1);
+      // Dynamic world + local torch lighting
+      var thisLitTorch = isTorch && isLitTorch(item);
+      var otherLitTorch = isLitTorch(otherItem);
+      var ambientScale = light.hasTorch
+        ? 0.88 * light.flicker
+        : (light.hasEmberEye
+          ? 0.82 * light.flicker
+          : (light.hasLightBuff ? 0.80 * light.flicker : 0.54));
 
-      // Grim ambient dim when in pitch darkness without torch
-      if (!light.hasTorch && !light.hasEmberEye && !light.hasLightBuff) {
-        ctx.filter = 'brightness(0.42) contrast(1.18)';
-      } else if (light.hasTorch) {
-        ctx.filter = 'brightness(0.88) sepia(0.24) contrast(1.14)';
-      } else {
-        ctx.filter = 'brightness(0.75) contrast(1.12)';
-      }
+      var lightParams = {
+        baseR: light.r * ambientScale + camWallTorch * 0.95,
+        baseG: light.g * ambientScale + camWallTorch * 0.60,
+        baseB: light.b * ambientScale + camWallTorch * 0.28,
+        crossTorchRim: otherLitTorch ? 0.52 * light.flicker : 0,
+        selfTorchGlow: thisLitTorch ? 0.44 * light.flicker : 0,
+        vmKey: vmKey,
+        isLitTorch: thisLitTorch
+      };
 
-      ctx.drawImage(vm, -drawW * 0.5, -drawH * 0.78, drawW, drawH);
-      ctx.filter = 'none';
-      ctx.restore();
+      blitViewmodelToFrame(vmPix, dstX, dstY, drawW, drawH, rotRad, flipX, lightParams, side);
 
-      // Dynamic overlays on top of hand
-      if (isTorch && isLitTorch(item)) {
-        // Torch head position in screen coords
-        var tx = x + drawW * (flipX ? 0.54 : 0.46);
-        var ty = y + drawH * 0.25;
-        drawTorchFlame(tx, ty, rc.time, scale * 0.78);
+      // Return post-Bayer dynamic pixel-art overlay descriptor at exact projected anchor
+      if (thisLitTorch) {
+        var tAnchor = getViewmodelAnchor('torch');
+        var tPt = projectViewmodelAnchor(tAnchor, dstX, dstY, drawW, drawH, rotRad, flipX);
+        return {
+          kind: 'torch',
+          x: tPt.x,
+          y: tPt.y,
+          scale: (drawW / 112) * 0.74
+        };
       } else if (vmKey === 'staff' || vmKey === 'staff_birch') {
-        var stx = x + drawW * (flipX ? 0.75 : 0.25);
-        var sty = y + drawH * 0.16;
-        drawArcaneSparks(stx, sty, rc.time, false);
+        var sAnchor = getViewmodelAnchor(vmKey);
+        var sPt = projectViewmodelAnchor(sAnchor, dstX, dstY, drawW, drawH, rotRad, flipX);
+        return {
+          kind: 'arcane',
+          x: sPt.x,
+          y: sPt.y,
+          theme: vmKey === 'staff_birch' ? 'emerald' : 'arcane'
+        };
       } else if (vmKey === 'bare' && state && state.player && state.player.classId === 'maagi') {
-        var mx = x + drawW * 0.5;
-        var my = y + drawH * 0.56;
-        drawArcaneSparks(mx, my, rc.time, state.activeSpell === 'fireball');
+        var bAnchor = getViewmodelAnchor('bare');
+        var bPt = projectViewmodelAnchor(bAnchor, dstX, dstY, drawW, drawH, rotRad, flipX);
+        return {
+          kind: 'arcane',
+          x: bPt.x,
+          y: bPt.y,
+          theme: state.activeSpell === 'fireball' ? 'fire' : 'arcane'
+        };
       }
+      return null;
     }
 
     function drawHoverBrackets(hb) {
@@ -553,6 +961,11 @@ window.DF = window.DF || {};
       var label = '';
       if (hb.type === 'chest') {
         label = hb.ref && hb.ref.opened ? 'Avattu arkku' : 'Arkku';
+      } else if (hb.type === 'door') {
+        label = 'Aarrekammion ovi';
+      } else if (hb.type === 'pedestal') {
+        var pedIt = hb.ref && hb.ref.items && hb.ref.items[0];
+        label = pedIt ? ('Aarrejalusta: ' + pedIt.name) : 'Tyhjä jalusta';
       } else if (hb.type === 'loot') {
         label = 'Saalis (' + (hb.ref && hb.ref.items ? hb.ref.items.length : 0) + ')';
       } else if (hb.type === 'stairs') {
@@ -829,7 +1242,10 @@ window.DF = window.DF || {};
         rc.visX += (targetX - rc.visX) * moveFactor;
         rc.visY += (targetY - rc.visY) * moveFactor;
         var aDiff = angleDelta(rc.visAngle, targetAngle);
-        rc.visAngle += aDiff * rotFactor;
+        var turnStep = aDiff * rotFactor;
+        rc.visAngle += turnStep;
+        rc.turnSway = clamp(rc.turnSway * Math.exp(-9.5 * delta) - turnStep * 14.0, -6.0, 6.0);
+        if (Math.abs(rc.turnSway) < 0.02) rc.turnSway = 0;
 
         if (Math.abs(targetX - rc.visX) < 0.002) rc.visX = targetX;
         if (Math.abs(targetY - rc.visY) < 0.002) rc.visY = targetY;
@@ -858,8 +1274,8 @@ window.DF = window.DF || {};
         shakeY = Math.cos(rc.time * 91) * mag;
       }
       var camBobY = Math.sin(rc.bobPhase * 2) * 3.2 * rc.bobAmount;
-      var handBobX = Math.cos(rc.bobPhase) * 6.0 * rc.bobAmount;
-      var handBobY = Math.sin(rc.bobPhase * 2) * 5.0 * rc.bobAmount;
+      var handBobX = Math.cos(rc.bobPhase) * 4.4 * rc.bobAmount;
+      var handBobY = Math.sin(rc.bobPhase) * 4.2 * rc.bobAmount;
 
       var horizon = Math.floor(height * 0.5 + camBobY + shakeY);
 
@@ -882,8 +1298,32 @@ window.DF = window.DF || {};
       for (var wi = 0; wi < walls.length; wi++) {
         wallPix.push(DF.Textures.getPixels(walls[wi]));
       }
+      var relicWallPix = DF.Textures.relicWall ? DF.Textures.getPixels(DF.Textures.relicWall) : null;
+      var relicDoorPix = DF.Textures.relicDoor ? DF.Textures.getPixels(DF.Textures.relicDoor) : null;
       var floorPix = DF.Textures.getPixels(DF.Textures.floor);
       var ceilPix = DF.Textures.getPixels(DF.Textures.ceiling);
+
+      // Animate & index dungeon doors (double-leaf sliding golden Treasure Room doors)
+      var rawDoors = dungeon.doors || [];
+      var doorLookup = null;
+      var hasActiveDoors = false;
+      var doorHitBounds = {};
+      if (rawDoors.length > 0) {
+        doorLookup = {};
+        for (var dr0 = 0; dr0 < rawDoors.length; dr0++) {
+          var dObj = rawDoors[dr0];
+          if (dObj.openProgress === undefined) dObj.openProgress = dObj.opened ? 1 : 0;
+          if (dObj.opened && dObj.openProgress < 1) {
+            dObj.openProgress = Math.min(1, dObj.openProgress + delta / 0.44);
+          } else if (!dObj.opened && dObj.openProgress > 0) {
+            dObj.openProgress = Math.max(0, dObj.openProgress - delta / 0.44);
+          }
+          if (dObj.openProgress < 0.99) {
+            doorLookup[dObj.x + ',' + dObj.y] = dObj;
+            hasActiveDoors = true;
+          }
+        }
+      }
 
       // Precompute active wall torch light pools for this frame
       var rawWallTorches = dungeon.wallTorches || [];
@@ -905,6 +1345,52 @@ window.DF = window.DF || {};
           invRad: 1 / tr,
           flicker: tf
         });
+      }
+
+      // Subtle localized glow around the Relic Room pedestal (keeps room moody, not over-lit!)
+      if (dungeon.pedestal && dungeon.pedestal.x !== undefined) {
+        var pedLight = dungeon.pedestal;
+        var pedLx = pedLight.x + 0.5;
+        var pedLy = pedLight.y + 0.5;
+        var pdx0 = pedLx - rc.visX;
+        var pdy0 = pedLy - rc.visY;
+        if (pdx0 * pdx0 + pdy0 * pdy0 <= 144) {
+          var pedHasItem = !!(pedLight.items && pedLight.items.length > 0);
+          if (pedHasItem) {
+            var pf = 1.0 + Math.sin(rc.time * 2.8) * 0.05;
+            var prad = 2.4 * pf;
+            activeTorches.push({
+              x: pedLx,
+              y: pedLy,
+              rad: prad,
+              radSq: prad * prad,
+              invRad: 1 / prad,
+              flicker: 0.42 * pf
+            });
+          }
+        }
+      }
+
+      // Faint subtle light near closed Relic Room door so its silhouette is legible in darkness
+      for (var dl0 = 0; dl0 < rawDoors.length; dl0++) {
+        var dlObj = rawDoors[dl0];
+        if (dlObj.opened) continue;
+        var dlx = dlObj.x + 0.5;
+        var dly = dlObj.y + 0.5;
+        var dldx = dlx - rc.visX;
+        var dldy = dly - rc.visY;
+        if (dldx * dldx + dldy * dldy <= 100) {
+          var df = 1.0 + Math.sin(rc.time * 3.0 + dl0) * 0.04;
+          var drad = 1.8 * df;
+          activeTorches.push({
+            x: dlx,
+            y: dly,
+            rad: drad,
+            radSq: drad * drad,
+            invRad: 1 / drad,
+            flicker: 0.24 * df
+          });
+        }
       }
       var numActiveTorches = activeTorches.length;
 
@@ -1051,6 +1537,9 @@ window.DF = window.DF || {};
 
         var hit = false;
         var side = 0;
+        var hitDoor = null;
+        var doorPerpDist = 0;
+        var doorWallX = 0;
         var maxSteps = 28;
         while (!hit && maxSteps-- > 0) {
           if (sideDistX < sideDistY) {
@@ -1066,10 +1555,53 @@ window.DF = window.DF || {};
             hit = true;
           } else if (grid[mapY][mapX] === wallTile) {
             hit = true;
+          } else if (hasActiveDoors) {
+            var drHit = doorLookup[mapX + ',' + mapY];
+            if (drHit) {
+              var openP = drHit.openProgress || 0;
+              var tDoor = -1;
+              var uDoor = -1;
+              var dSide = 0;
+              if (drHit.axis === 'ew') {
+                if (Math.abs(rdy) > 1e-6) {
+                  tDoor = (mapY + 0.5 - rc.visY) / rdy;
+                  var hxD = rc.visX + tDoor * rdx;
+                  if (tDoor > 0.05 && hxD >= mapX && hxD < mapX + 1) {
+                    uDoor = hxD - mapX;
+                    dSide = 1;
+                  }
+                }
+              } else {
+                if (Math.abs(rdx) > 1e-6) {
+                  tDoor = (mapX + 0.5 - rc.visX) / rdx;
+                  var hyD = rc.visY + tDoor * rdy;
+                  if (tDoor > 0.05 && hyD >= mapY && hyD < mapY + 1) {
+                    uDoor = hyD - mapY;
+                    dSide = 0;
+                  }
+                }
+              }
+              if (uDoor >= 0) {
+                var halfOpen = openP * 0.5;
+                if (uDoor <= 0.5 - halfOpen) {
+                  hit = true;
+                  hitDoor = drHit;
+                  doorPerpDist = tDoor;
+                  doorWallX = uDoor + halfOpen;
+                  side = dSide;
+                } else if (uDoor >= 0.5 + halfOpen) {
+                  hit = true;
+                  hitDoor = drHit;
+                  doorPerpDist = tDoor;
+                  doorWallX = uDoor - halfOpen;
+                  side = dSide;
+                }
+              }
+            }
           }
         }
 
-        var perpDist = side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY;
+        var perpDist = hitDoor ? doorPerpDist : (side === 0 ? sideDistX - deltaDistX : sideDistY - deltaDistY);
         if (perpDist < 0.05) perpDist = 0.05;
         zBuffer[col] = perpDist;
 
@@ -1079,7 +1611,28 @@ window.DF = window.DF || {};
         var yStart = drawStart < 0 ? 0 : drawStart;
         var yEnd = drawEnd >= height ? height - 1 : drawEnd;
 
-        var sideShade = side === 1 ? 0.76 : 1.0;
+        // Track clickable screen bounds for closed doors
+        if (hitDoor && !hitDoor.opened) {
+          var db = doorHitBounds[hitDoor.id];
+          if (!db) {
+            doorHitBounds[hitDoor.id] = {
+              ref: hitDoor,
+              minX: col,
+              maxX: col,
+              minY: yStart,
+              maxY: yEnd,
+              minDist: perpDist
+            };
+          } else {
+            if (col < db.minX) db.minX = col;
+            if (col > db.maxX) db.maxX = col;
+            if (yStart < db.minY) db.minY = yStart;
+            if (yEnd > db.maxY) db.maxY = yEnd;
+            if (perpDist < db.minDist) db.minDist = perpDist;
+          }
+        }
+
+        var sideShade = hitDoor ? 0.94 : (side === 1 ? 0.76 : 1.0);
         var wallShade = computeShade(perpDist, lightRad) * sideShade;
         var hitWorldX = rc.visX + perpDist * rdx;
         var hitWorldY = rc.visY + perpDist * rdy;
@@ -1096,21 +1649,28 @@ window.DF = window.DF || {};
           continue;
         }
 
-        // Deterministic wall variant per tile coordinate
+        // Deterministic wall variant per tile coordinate (or ornate golden Treasure Door / gilded sanctuary stone!)
         var wallIdx = (((mapX * 7 + mapY * 13) % numWalls) + numWalls) % numWalls;
-        var wTex = wallPix[wallIdx];
+        var isGilded = !hitDoor && !!(relicWallPix && DF.Dungeon && DF.Dungeon.isRelicWall && DF.Dungeon.isRelicWall(dungeon, mapX, mapY));
+        var wTex = (hitDoor && relicDoorPix) ? relicDoorPix : (isGilded ? relicWallPix : wallPix[wallIdx]);
         var wData = wTex.data;
         var texW = wTex.width;
         var texH = wTex.height;
 
-        var wallX = side === 0 ? rc.visY + perpDist * rdy : rc.visX + perpDist * rdx;
-        wallX -= Math.floor(wallX);
-
-        var texX = Math.floor(wallX * texW);
-        if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) {
-          texX = texW - texX - 1;
+        var wallX;
+        var texX;
+        if (hitDoor) {
+          wallX = clamp(doorWallX, 0, 0.999);
+          texX = clamp(Math.floor(wallX * texW), 0, texW - 1);
+        } else {
+          wallX = side === 0 ? rc.visY + perpDist * rdy : rc.visX + perpDist * rdx;
+          wallX -= Math.floor(wallX);
+          texX = Math.floor(wallX * texW);
+          if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) {
+            texX = texW - texX - 1;
+          }
+          texX = clamp(texX, 0, texW - 1);
         }
-        texX = clamp(texX, 0, texW - 1);
 
         var texStep = texH / lineH;
         var texPos = (yStart - drawStart) * texStep;
@@ -1251,6 +1811,48 @@ window.DF = window.DF || {};
         });
       }
 
+      // Isaac-style Relic Room Pedestal + Floating Glowing Magic Relic!
+      if (dungeon.pedestal && dungeon.pedestal.x !== undefined && dungeon.pedestal.y !== undefined) {
+        var ped = dungeon.pedestal;
+        var pedX = ped.x + 0.5;
+        var pedY = ped.y + 0.5;
+        spriteList.push({
+          type: 'pedestal',
+          id: ped.id || 'pedestal',
+          ref: ped,
+          x: pedX,
+          y: pedY,
+          sprite: DF.Textures.sprites.pedestal,
+          scaleW: 0.62,
+          scaleH: 0.64,
+          vMove: 0.21
+        });
+        if (ped.items && ped.items.length > 0) {
+          var pedRelic = ped.items[0];
+          var relicIcon = (pedRelic && pedRelic.icon && DF.Textures.icons[pedRelic.icon])
+            ? DF.Textures.icons[pedRelic.icon]
+            : null;
+          if (relicIcon) {
+            // Nudge floating relic 0.02 tiles toward camera so it always sorts cleanly in front of pedestal top
+            var rdxC = rc.visX - pedX;
+            var rdyC = rc.visY - pedY;
+            var rLen = Math.hypot(rdxC, rdyC) || 1;
+            spriteList.push({
+              type: 'pedestal',
+              id: (ped.id || 'pedestal') + '_relic',
+              ref: ped,
+              x: pedX + (rdxC / rLen) * 0.02,
+              y: pedY + (rdyC / rLen) * 0.02,
+              sprite: relicIcon,
+              scaleW: 0.36,
+              scaleH: 0.36,
+              vMove: -0.14 + Math.sin(rc.time * 3.0) * 0.045,
+              isRelicFloat: true
+            });
+          }
+        }
+      }
+
       // Stairs
       if (dungeon.stairs && dungeon.stairs.x !== undefined && dungeon.stairs.y !== undefined) {
         spriteList.push({
@@ -1296,7 +1898,7 @@ window.DF = window.DF || {};
 
         if (transformY <= 0.18) continue; // behind camera
         var spTorchBoost = numActiveTorches > 0 ? sampleWallTorchLight(sp.x, sp.y) : 0;
-        if (transformY > lightRad + 1.8 && spTorchBoost <= 0.02 && sp.type !== 'wall_torch') continue;
+        if (transformY > lightRad + 1.8 && spTorchBoost <= 0.02 && sp.type !== 'wall_torch' && !sp.isRelicFloat) continue;
         if (transformY > 12.0) continue;
 
         var spriteScreenX = Math.floor((width * 0.5) * (1 + transformX / transformY));
@@ -1321,7 +1923,7 @@ window.DF = window.DF || {};
         var spShade = computeShade(transformY, lightRad);
         // Subtle minimum silhouette visibility when very close in the dark
         if (spShade < 0.06 && transformY < 2.2) spShade = 0.06;
-        if (spShade <= 0.005 && spTorchBoost <= 0.01 && sp.type !== 'wall_torch') continue;
+        if (spShade <= 0.005 && spTorchBoost <= 0.01 && sp.type !== 'wall_torch' && !sp.isRelicFloat) continue;
 
         var spData = spPix.data;
         var spTexW = spPix.width;
@@ -1366,8 +1968,9 @@ window.DF = window.DF || {};
             var pg = spData[pOff + 1];
             var pb = spData[pOff + 2];
 
-            // Keep glowing eyes (orc/skeleton red-gold, spider toxic-green, ghost ethereal glow), wall torch flames & bright rune glints self-luminous in darkness!
+            // Keep glowing eyes (orc/skeleton red-gold, spider toxic-green, ghost ethereal glow), wall torch flames, floating relics & bright rune glints self-luminous in darkness!
             var isGlowPixel =
+              sp.isRelicFloat ||
               (sp.type === 'wall_torch' && sty < spTexH * 0.44 && pr > 170) ||
               (sp.type === 'enemy' && pr > 205 && pg < 235 && pb < 105 && sty < spTexH * 0.28) ||
               (sp.type === 'enemy' && pg > 195 && pr < 165 && pb < 110 && sty > spTexH * 0.48) ||
@@ -1377,9 +1980,11 @@ window.DF = window.DF || {};
 
             var outR, outG, outB;
             if (isGlowPixel) {
-              var glowBoost = sp.type === 'wall_torch'
-                ? Math.max(0.55, 1.15 - transformY * 0.06)
-                : (sp.isGhost ? Math.max(spShade, 0.68) : Math.max(spShade, 0.58));
+              var glowBoost = sp.isRelicFloat
+                ? Math.max(0.70, 1.18 - transformY * 0.045)
+                : (sp.type === 'wall_torch'
+                  ? Math.max(0.55, 1.15 - transformY * 0.06)
+                  : (sp.isGhost ? Math.max(spShade, 0.68) : Math.max(spShade, 0.58)));
               outR = pr * glowBoost;
               outG = pg * glowBoost;
               outB = pb * glowBoost;
@@ -1459,11 +2064,69 @@ window.DF = window.DF || {};
         }
       }
 
+      // Register clickable hitboxes for visible closed doors
+      var doorHitKeys = Object.keys(doorHitBounds);
+      for (var dhk = 0; dhk < doorHitKeys.length; dhk++) {
+        var dhb = doorHitBounds[doorHitKeys[dhk]];
+        if (dhb.maxX - dhb.minX >= 3 && dhb.maxY - dhb.minY >= 6) {
+          hitboxes.push({
+            type: 'door',
+            id: dhb.ref.id,
+            ref: dhb.ref,
+            dist: dhb.minDist,
+            screenX: dhb.minX,
+            screenY: dhb.minY,
+            width: dhb.maxX - dhb.minX + 1,
+            height: dhb.maxY - dhb.minY + 1
+          });
+        }
+      }
+
       // Store hitboxes sorted near-to-far for quick inspection
       hitboxes.sort(function (a, b) {
         return a.dist - b.dist;
       });
       rc.hitboxes = hitboxes;
+
+      // =====================================================================
+      // 4. FIRST-PERSON HANDS & WEAPONS BLITTED DIRECTLY INTO frameData
+      //    (BEFORE 4x4 BAYER DITHERING SO LIGHTING & PIXELS ARE 100% COHESIVE)
+      // =====================================================================
+      var inv = state.inventory || {};
+      var leftItem = inv.leftHand || null;
+      var rightItem = inv.rightHand || null;
+      var rightDef = getItemDef(rightItem);
+      var leftDef = getItemDef(leftItem);
+      var rightIsTwoHanded = !!(rightDef && rightDef.hands === 2);
+      var leftIsTwoHanded = !!(leftDef && leftDef.hands === 2);
+
+      // Avoid drawing duplicate weapon if 2H item occupies both hand references
+      var skipLeft = rightIsTwoHanded && (!leftItem || leftItem === rightItem || leftItem === 'occupied');
+      var skipRight = leftIsTwoHanded && (!rightItem || rightItem === leftItem || rightItem === 'occupied');
+
+      var raceId = (state.player && state.player.raceId) || 'ihminen';
+      var classId = (state.player && state.player.classId) || 'soturi';
+      var coatItem = inv.worn && inv.worn.coat;
+      var coatDef = getItemDef(coatItem);
+      var coatIcon = (coatDef && coatDef.icon) || (coatItem && coatItem.icon) || 'none';
+      var vmOpts = { raceId: raceId, coat: coatIcon, classId: classId };
+      var camWallTorch = numActiveTorches > 0 ? sampleWallTorchLight(rc.visX, rc.visY) : 0;
+
+      var handOverlays = [];
+      if (!skipLeft) {
+        var leftOv = renderFirstPersonHandToFrame(
+          'left', leftItem, skipRight ? null : rightItem,
+          rc.leftSwing, handBobX, handBobY, light, camWallTorch, vmOpts, state
+        );
+        if (leftOv) handOverlays.push(leftOv);
+      }
+      if (!skipRight) {
+        var rightOv = renderFirstPersonHandToFrame(
+          'right', rightItem, skipLeft ? null : leftItem,
+          rc.rightSwing, handBobX, handBobY, light, camWallTorch, vmOpts, state
+        );
+        if (rightOv) handOverlays.push(rightOv);
+      }
 
       // Crunchy 1995 DOS 4x4 ordered dithering & color quantization pass
       var qStep = 10;
@@ -1489,7 +2152,7 @@ window.DF = window.DF || {};
       ctx.putImageData(frameImg, 0, 0);
 
       // =====================================================================
-      // 4. OVERHEAD ENEMY HP BARS & WOUND PIPS
+      // 5. OVERHEAD ENEMY HP BARS & WOUND PIPS
       // =====================================================================
       for (var eh = 0; eh < enemyHudList.length; eh++) {
         drawEnemyOverheadHUD(enemyHudList[eh]);
@@ -1497,25 +2160,15 @@ window.DF = window.DF || {};
       syncEnemyIntentOverlay(enemyHudList, state);
 
       // =====================================================================
-      // 5. FIRST-PERSON HANDS OVERLAY (LEFT & RIGHT)
+      // 6. PIXEL-EXACT DYNAMIC FLAME & ARCANE OVERLAYS ON HELD HANDS
       // =====================================================================
-      var inv = state.inventory || {};
-      var leftItem = inv.leftHand || null;
-      var rightItem = inv.rightHand || null;
-      var rightDef = getItemDef(rightItem);
-      var leftDef = getItemDef(leftItem);
-      var rightIsTwoHanded = rightDef && rightDef.hands === 2;
-      var leftIsTwoHanded = leftDef && leftDef.hands === 2;
-
-      // Avoid drawing duplicate weapon if 2H item occupies both hand references
-      var skipLeft = rightIsTwoHanded && (!leftItem || leftItem === rightItem || leftItem === 'occupied');
-      var skipRight = leftIsTwoHanded && (!rightItem || rightItem === leftItem || rightItem === 'occupied');
-
-      if (!skipLeft) {
-        drawFirstPersonHand('left', leftItem, rc.leftSwing, handBobX, handBobY, light, state);
-      }
-      if (!skipRight) {
-        drawFirstPersonHand('right', rightItem, rc.rightSwing, handBobX, handBobY, light, state);
+      for (var ho = 0; ho < handOverlays.length; ho++) {
+        var ov = handOverlays[ho];
+        if (ov.kind === 'torch') {
+          drawTorchFlame(ov.x, ov.y, rc.time, ov.scale);
+        } else if (ov.kind === 'arcane') {
+          drawArcaneSparks(ov.x, ov.y, rc.time, ov.theme || (ov.isFire ? 'fire' : 'arcane'));
+        }
       }
 
       // =====================================================================

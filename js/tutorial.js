@@ -307,7 +307,6 @@ window.DF = window.DF || {};
       ['I / Tab', 'Avaa ja sulje Reppu & varusteet (R kääntää esineen)'],
       ['K', 'Avaa Pakka (siirrä kortteja aktiivipakan ja varaston välillä)'],
       ['C', 'Avaa kaikki pelin kortit ja avainsanat'],
-      ['G', 'Käytä rotukykyä'],
       ['M', 'Äänet päälle / pois'],
       ['H', 'Avaa ja sulje tämä tutoriaali'],
       ['Esc', 'Sulje ikkuna tai avaa pelin valikko (tallennus & alkuvalikko)']

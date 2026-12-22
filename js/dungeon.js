@@ -101,7 +101,23 @@ window.DF = window.DF || {};
 
   function isWalkable(dungeon, x, y) {
     if (!inBounds(dungeon, x, y)) return false;
-    return dungeon.grid[y][x] !== DF.TILE.WALL;
+    if (dungeon.grid[y][x] === DF.TILE.WALL) return false;
+    if (getClosedDoorAt(dungeon, x, y)) return false;
+    return true;
+  }
+
+  function getDoorAt(dungeon, x, y) {
+    if (!dungeon || !dungeon.doors) return null;
+    for (var i = 0; i < dungeon.doors.length; i++) {
+      var dr = dungeon.doors[i];
+      if (dr.x === x && dr.y === y) return dr;
+    }
+    return null;
+  }
+
+  function getClosedDoorAt(dungeon, x, y) {
+    var dr = getDoorAt(dungeon, x, y);
+    return (dr && !dr.opened) ? dr : null;
   }
 
   function getEnemyAt(dungeon, x, y) {
@@ -129,6 +145,47 @@ window.DF = window.DF || {};
       if (p.x === x && p.y === y && p.items && p.items.length > 0) return p;
     }
     return null;
+  }
+
+  function getPedestalAt(dungeon, x, y) {
+    if (!dungeon || !dungeon.pedestal) return null;
+    var ped = dungeon.pedestal;
+    if (ped.x === x && ped.y === y) return ped;
+    return null;
+  }
+
+  function isRelicRoomTile(dungeon, x, y) {
+    if (!dungeon || !dungeon.relicRoom) return false;
+    var rr = dungeon.relicRoom;
+    return x >= rr.x && x < rr.x + rr.w && y >= rr.y && y < rr.y + rr.h;
+  }
+
+  function isRelicWall(dungeon, wx, wy) {
+    if (!dungeon || !dungeon.relicRoom) return false;
+    var rr = dungeon.relicRoom;
+    if (wx < rr.x - 1 || wx > rr.x + rr.w || wy < rr.y - 1 || wy > rr.y + rr.h) {
+      return false;
+    }
+    // Wall tile is gilded if it directly borders a Relic Room floor tile or a Relic Door frame
+    var dirs = DF.DIRS;
+    for (var i = 0; i < dirs.length; i++) {
+      var nx = wx + dirs[i].dx;
+      var ny = wy + dirs[i].dy;
+      if (nx >= rr.x && nx < rr.x + rr.w && ny >= rr.y && ny < rr.y + rr.h) {
+        if (dungeon.grid[ny] && dungeon.grid[ny][nx] !== DF.TILE.WALL) {
+          return true;
+        }
+      }
+    }
+    if (dungeon.doors) {
+      for (var dIdx = 0; dIdx < dungeon.doors.length; dIdx++) {
+        var dr = dungeon.doors[dIdx];
+        if (Math.abs(wx - dr.x) + Math.abs(wy - dr.y) === 1) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   // Bresenham grid line-of-sight
@@ -177,7 +234,7 @@ window.DF = window.DF || {};
         return true;
       }
 
-      if (dungeon.grid[cy][cx] === DF.TILE.WALL) {
+      if (dungeon.grid[cy][cx] === DF.TILE.WALL || getClosedDoorAt(dungeon, cx, cy)) {
         return false;
       }
     }
@@ -232,15 +289,10 @@ window.DF = window.DF || {};
         items.push(DF.Inventory.createItem(pick(CHEST_SURVIVAL_POOL)));
       }
 
-      // Occasional gear / weapon / bigger pack / coat
-      var gearChance = Math.min(0.70, 0.45 + (depth - 1) * 0.05);
+      // Gear / weapon / bigger pack / coat (Magic relics are now exclusive to Relic Rooms!)
+      var gearChance = Math.min(0.82, 0.58 + (depth - 1) * 0.05);
       if (Math.random() < gearChance) {
         pushAllowedLoot(items, CHEST_GEAR_POOL, allowedWeaponCategories);
-      }
-
-      // 52% chance per chest to contain one of the 5 Isaac-style magic relics
-      if (Math.random() < 0.52) {
-        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
     } else if (source === 'skeleton') {
       if (Math.random() < 0.72) {
@@ -249,9 +301,6 @@ window.DF = window.DF || {};
       var skGearChance = Math.min(0.55, 0.35 + (depth - 1) * 0.04);
       if (Math.random() < skGearChance) {
         pushAllowedLoot(items, SKELETON_GEAR_POOL, allowedWeaponCategories, CHEST_GEAR_POOL);
-      }
-      if (Math.random() < 0.24) {
-        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       if (items.length === 0) {
         pushAllowedLoot(items, ['short_bow', 'mana_potion', 'waterskin'], allowedWeaponCategories);
@@ -263,9 +312,6 @@ window.DF = window.DF || {};
       if (Math.random() < 0.40) {
         pushAllowedLoot(items, ['rusty_dagger', 'short_bow', 'oak_staff', 'leather_belt', 'torch'], allowedWeaponCategories, CHEST_GEAR_POOL);
       }
-      if (Math.random() < 0.28) {
-        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
-      }
       if (items.length === 0) {
         items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion', 'waterskin'])));
       }
@@ -274,23 +320,20 @@ window.DF = window.DF || {};
         items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion'])));
       }
     } else if (source === 'ghost') {
-      // Magical / arcane drops — prime source of staffs, robes, mana potions & relics!
+      // Magical / arcane drops — prime source of staffs, robes & mana potions!
       if (Math.random() < 0.80) {
         items.push(DF.Inventory.createItem(pick(['mana_potion', 'mana_potion', 'health_potion', 'whetstone'])));
       }
-      if (Math.random() < 0.55) {
+      if (Math.random() < 0.58) {
         pushAllowedLoot(items, ['oak_staff', 'birch_staff', 'mage_robe', 'rusty_dagger', 'short_bow'], allowedWeaponCategories, CHEST_GEAR_POOL);
-      }
-      if (Math.random() < 0.36) {
-        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       if (items.length === 0) {
         pushAllowedLoot(items, ['oak_staff', 'mana_potion'], allowedWeaponCategories);
       }
     } else if (source === 'boss_minotaur') {
-      // Boss hoard: guaranteed Magic Relic + top-tier gear + survival supplies!
-      items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
-      pushAllowedLoot(items, ['orc_cleaver', 'iron_shield', 'long_bow', 'birch_staff', 'chain_tunic', 'expedition_pack'], allowedWeaponCategories, CHEST_GEAR_POOL);
+      // Boss hoard: guaranteed top-tier gear + armor/pack + survival supplies!
+      pushAllowedLoot(items, ['orc_cleaver', 'iron_shield', 'long_bow', 'birch_staff'], allowedWeaponCategories, CHEST_GEAR_POOL);
+      pushAllowedLoot(items, ['chain_tunic', 'expedition_pack', 'mage_robe', 'iron_shield'], allowedWeaponCategories, CHEST_GEAR_POOL);
       items.push(DF.Inventory.createItem('health_potion'));
       items.push(DF.Inventory.createItem(pick(['whetstone', 'mana_potion', 'dried_meat'])));
     } else {
@@ -301,9 +344,6 @@ window.DF = window.DF || {};
       var orcGearChance = Math.min(0.45, 0.25 + (depth - 1) * 0.04);
       if (Math.random() < orcGearChance) {
         pushAllowedLoot(items, ORC_GEAR_POOL, allowedWeaponCategories, CHEST_GEAR_POOL);
-      }
-      if (Math.random() < 0.22) {
-        items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       // Guarantee at least 1 drop so killing an orc is rewarding
       if (items.length === 0) {
@@ -626,14 +666,122 @@ window.DF = window.DF || {};
     occupied[startPos.x + ',' + startPos.y] = true;
     occupied[stairs.x + ',' + stairs.y] = true;
 
-    // Spawn 1-2 chests depending on floor size (rarer, more rewarding finds)
+    // =========================================================================
+    // ISAAC-STYLE RELIC ROOM (Aarrekammio): 1 dedicated sanctuary per floor!
+    // Exclusive home of Magic Relics (1 floating relic on central stone pedestal)
+    // =========================================================================
+    function countRoomExits(rm) {
+      var exits = 0;
+      for (var rx0 = rm.x; rx0 < rm.x + rm.w; rx0++) {
+        if (rm.y - 1 >= 1 && grid[rm.y - 1][rx0] !== DF.TILE.WALL) exits++;
+        if (rm.y + rm.h < height - 1 && grid[rm.y + rm.h][rx0] !== DF.TILE.WALL) exits++;
+      }
+      for (var ry0 = rm.y; ry0 < rm.y + rm.h; ry0++) {
+        if (rm.x - 1 >= 1 && grid[ry0][rm.x - 1] !== DF.TILE.WALL) exits++;
+        if (rm.x + rm.w < width - 1 && grid[ry0][rm.x + rm.w] !== DF.TILE.WALL) exits++;
+      }
+      return exits;
+    }
+
+    var relicRoom = null;
+    var bestRelicScore = -99999;
+    for (var rrIdx = 1; rrIdx < rooms.length; rrIdx++) {
+      var candR = rooms[rrIdx];
+      // Skip if stairs are inside this room
+      if (
+        stairs.x >= candR.x && stairs.x < candR.x + candR.w &&
+        stairs.y >= candR.y && stairs.y < candR.y + candR.h
+      ) {
+        continue;
+      }
+      var rDist = distMap[candR.cy][candR.cx];
+      if (rDist < 2) continue;
+      var rExits = countRoomExits(candR);
+      // Strongly prefer dead-end / 1-entrance branch rooms (classic Isaac Treasure Room feel!)
+      var score = (rExits === 1 ? 60 : rExits === 2 ? 25 : 0) + Math.min(rDist, 12) * 2 + (candR.w * candR.h <= 16 ? 8 : 0);
+      if (score > bestRelicScore) {
+        bestRelicScore = score;
+        relicRoom = {
+          x: candR.x,
+          y: candR.y,
+          w: candR.w,
+          h: candR.h,
+          cx: candR.cx,
+          cy: candR.cy
+        };
+      }
+    }
+
+    // Fallback on very small floors if every other room had stairs
+    if (!relicRoom) {
+      var fbTile = null;
+      for (var rt = 0; rt < reachableTiles.length; rt++) {
+        var rCand = reachableTiles[rt];
+        if (!occupied[rCand.x + ',' + rCand.y] && rCand.dist >= 2) {
+          fbTile = rCand;
+          break;
+        }
+      }
+      if (fbTile) {
+        relicRoom = { x: fbTile.x, y: fbTile.y, w: 1, h: 1, cx: fbTile.x, cy: fbTile.y };
+      }
+    }
+
+    function inRelicRoomBounds(tx, ty) {
+      return !!(relicRoom && tx >= relicRoom.x && tx < relicRoom.x + relicRoom.w && ty >= relicRoom.y && ty < relicRoom.y + relicRoom.h);
+    }
+
+    var pedestal = null;
+    var doors = [];
+    if (relicRoom && DF.RELIC_IDS && DF.RELIC_IDS.length > 0) {
+      occupied[relicRoom.cx + ',' + relicRoom.cy] = true;
+      pedestal = {
+        id: 'pedestal_' + depth,
+        x: relicRoom.cx,
+        y: relicRoom.cy,
+        items: [DF.Inventory.createItem(pick(DF.RELIC_IDS))],
+        discovered: false
+      };
+
+      // Place closed ornate golden Treasure Door(s) in every corridor entrance bordering the Relic Room!
+      var doorSeen = {};
+      function tryAddRelicDoor(dx, dy, axis) {
+        if (dx <= 0 || dy <= 0 || dx >= width - 1 || dy >= height - 1) return;
+        if (grid[dy][dx] === DF.TILE.WALL) return;
+        var dk = dx + ',' + dy;
+        if (doorSeen[dk]) return;
+        if ((dx === startPos.x && dy === startPos.y) || (dx === stairs.x && dy === stairs.y)) return;
+        doorSeen[dk] = true;
+        occupied[dk] = true;
+        doors.push({
+          id: 'door_relic_' + depth + '_' + (doors.length + 1),
+          x: dx,
+          y: dy,
+          axis: axis, // 'ew' blocks North-South passage; 'ns' blocks East-West passage
+          kind: 'relic',
+          opened: false,
+          openProgress: 0
+        });
+      }
+
+      for (var drx = relicRoom.x; drx < relicRoom.x + relicRoom.w; drx++) {
+        tryAddRelicDoor(drx, relicRoom.y - 1, 'ew');
+        tryAddRelicDoor(drx, relicRoom.y + relicRoom.h, 'ew');
+      }
+      for (var dry = relicRoom.y; dry < relicRoom.y + relicRoom.h; dry++) {
+        tryAddRelicDoor(relicRoom.x - 1, dry, 'ns');
+        tryAddRelicDoor(relicRoom.x + relicRoom.w, dry, 'ns');
+      }
+    }
+
+    // Spawn 1-2 chests depending on floor size (gear & survival only; no chests inside Relic Room)
     var chestCount = area >= 340 ? 2 : (Math.random() < 0.35 ? 2 : 1);
 
     var chestCandidates = [];
     for (var tc = 0; tc < reachableTiles.length; tc++) {
       var t = reachableTiles[tc];
       var key = t.x + ',' + t.y;
-      if (!occupied[key] && t.dist >= 2) {
+      if (!occupied[key] && !inRelicRoomBounds(t.x, t.y) && t.dist >= 2) {
         chestCandidates.push(t);
       }
     }
@@ -662,22 +810,6 @@ window.DF = window.DF || {};
       });
     }
 
-    // Guarantee at least 1 Isaac-style relic per floor across chests!
-    if (chests.length > 0) {
-      var hasRelic = false;
-      for (var ci2 = 0; ci2 < chests.length && !hasRelic; ci2++) {
-        for (var ii = 0; ii < chests[ci2].items.length; ii++) {
-          if (chests[ci2].items[ii].category === 'relic') {
-            hasRelic = true;
-            break;
-          }
-        }
-      }
-      if (!hasRelic) {
-        pick(chests).items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
-      }
-    }
-
     // Spawn fewer (2-5) but stronger enemies scaled by depth & floor size, at least 3 tiles away from startPos
     var isBossFloor = (depth % 3 === 0);
     var enemyCount = 2 + Math.floor(depth * 0.5) + Math.floor((area - 169) / 220) + (Math.random() < 0.45 ? 1 : 0);
@@ -688,7 +820,7 @@ window.DF = window.DF || {};
     for (var te = 0; te < reachableTiles.length; te++) {
       var et = reachableTiles[te];
       var eKey = et.x + ',' + et.y;
-      if (!occupied[eKey] && manhattan(et.x, et.y, startPos.x, startPos.y) >= 3 && et.dist >= 3) {
+      if (!occupied[eKey] && !inRelicRoomBounds(et.x, et.y) && manhattan(et.x, et.y, startPos.x, startPos.y) >= 3 && et.dist >= 3) {
         enemyCandidates.push(et);
       }
     }
@@ -719,7 +851,7 @@ window.DF = window.DF || {};
       for (var bt = 0; bt < reachableTiles.length; bt++) {
         var candB = reachableTiles[bt];
         var bKey = candB.x + ',' + candB.y;
-        if (occupied[bKey]) continue;
+        if (occupied[bKey] || inRelicRoomBounds(candB.x, candB.y)) continue;
         if (candB.dist < 4) continue;
         var dToStairs = manhattan(candB.x, candB.y, stairs.x, stairs.y);
         if (dToStairs < 1) continue;
@@ -739,8 +871,13 @@ window.DF = window.DF || {};
     for (var ty = 1; ty < height - 1; ty++) {
       for (var tx = 1; tx < width - 1; tx++) {
         if (grid[ty][tx] !== DF.TILE.FLOOR) continue;
-        // Skip stairs tile so torch doesn't overlap staircase
+        // Skip stairs and doorway tiles so torches never clip inside doors or staircases
         if (tx === stairs.x && ty === stairs.y) continue;
+        var isDoorTile = false;
+        for (var dt0 = 0; dt0 < doors.length; dt0++) {
+          if (doors[dt0].x === tx && doors[dt0].y === ty) { isDoorTile = true; break; }
+        }
+        if (isDoorTile) continue;
         for (var td = 0; td < DF.DIRS.length; td++) {
           var wx = tx + DF.DIRS[td].dx;
           var wy = ty + DF.DIRS[td].dy;
@@ -761,6 +898,39 @@ window.DF = window.DF || {};
 
     var targetTorches = Math.max(12, Math.min(28, Math.floor(area / 16)));
     var wallTorches = [];
+
+    // Guarantee 1 subtle wall torch inside the Relic Room (keeps lighting moody & atmospheric)
+    if (relicRoom) {
+      var relicTorchCands = [];
+      for (var rtc = 0; rtc < torchCandidates.length; rtc++) {
+        var rcand = torchCandidates[rtc];
+        if (inRelicRoomBounds(rcand.tileX, rcand.tileY) && !(rcand.tileX === relicRoom.cx && rcand.tileY === relicRoom.cy)) {
+          relicTorchCands.push(rcand);
+        }
+      }
+      for (var rti = 0; rti < relicTorchCands.length && wallTorches.length < 1; rti++) {
+        var rct = relicTorchCands[rti];
+        var tooCloseR = false;
+        for (var rwt = 0; rwt < wallTorches.length; rwt++) {
+          if (manhattan(rct.tileX, rct.tileY, wallTorches[rwt].tileX, wallTorches[rwt].tileY) < 2) {
+            tooCloseR = true;
+            break;
+          }
+        }
+        if (tooCloseR) continue;
+        wallTorches.push({
+          id: 'wt_' + depth + '_relic_' + (wallTorches.length + 1),
+          x: rct.x,
+          y: rct.y,
+          tileX: rct.tileX,
+          tileY: rct.tileY,
+          wallX: rct.wallX,
+          wallY: rct.wallY,
+          phase: Math.random() * 12
+        });
+      }
+    }
+
     for (var tc = 0; tc < torchCandidates.length && wallTorches.length < targetTorches; tc++) {
       var cand = torchCandidates[tc];
       var tooClose = false;
@@ -796,6 +966,9 @@ window.DF = window.DF || {};
       startPos: startPos,
       startDir: startDir,
       stairs: stairs,
+      relicRoom: relicRoom,
+      pedestal: pedestal,
+      doors: doors,
       chests: chests,
       enemies: enemies,
       wallTorches: wallTorches,
@@ -811,6 +984,11 @@ window.DF = window.DF || {};
     getEnemyAt: getEnemyAt,
     getChestAt: getChestAt,
     getLootAt: getLootAt,
+    getPedestalAt: getPedestalAt,
+    getDoorAt: getDoorAt,
+    getClosedDoorAt: getClosedDoorAt,
+    isRelicRoomTile: isRelicRoomTile,
+    isRelicWall: isRelicWall,
     hasLineOfSight: hasLineOfSight,
     manhattan: manhattan,
     tileDist: tileDist,
