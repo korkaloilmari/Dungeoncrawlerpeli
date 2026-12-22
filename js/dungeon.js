@@ -8,7 +8,7 @@ window.DF = window.DF || {};
 
   var CHEST_SURVIVAL_POOL = [
     'dried_meat',
-    'stale_bread',
+    'dried_meat',
     'waterskin',
     'health_potion',
     'mana_potion',
@@ -23,6 +23,7 @@ window.DF = window.DF || {};
     'wood_shield',
     'iron_shield',
     'oak_staff',
+    'birch_staff',
     'short_bow',
     'long_bow',
     'chain_tunic',
@@ -32,8 +33,7 @@ window.DF = window.DF || {};
   ];
 
   var ORC_SURVIVAL_POOL = [
-    'orc_ration',
-    'orc_ration',
+    'dried_meat',
     'dried_meat',
     'waterskin',
     'health_potion',
@@ -185,7 +185,43 @@ window.DF = window.DF || {};
     return true;
   }
 
-  function rollLoot(depth, source) {
+  function isItemAllowed(templateId, allowedCats) {
+    if (!allowedCats || allowedCats.length === 0) return true;
+    var tpl = (DF.ITEMS && templateId) ? DF.ITEMS[templateId] : null;
+    if (!tpl || !tpl.weaponCategory) return true;
+    return allowedCats.indexOf(tpl.weaponCategory) !== -1;
+  }
+
+  function filterItemPool(pool, allowedCats) {
+    if (!pool || pool.length === 0) return [];
+    if (!allowedCats || allowedCats.length === 0) return pool.slice();
+    var out = [];
+    for (var i = 0; i < pool.length; i++) {
+      if (isItemAllowed(pool[i], allowedCats)) {
+        out.push(pool[i]);
+      }
+    }
+    return out;
+  }
+
+  function pickAllowedItemId(pool, allowedCats, fallbackPool) {
+    var filtered = filterItemPool(pool, allowedCats);
+    if (filtered.length > 0) return pick(filtered);
+    if (fallbackPool) {
+      var fb = filterItemPool(fallbackPool, allowedCats);
+      if (fb.length > 0) return pick(fb);
+    }
+    return null;
+  }
+
+  function pushAllowedLoot(items, pool, allowedCats, fallbackPool) {
+    var id = pickAllowedItemId(pool, allowedCats, fallbackPool);
+    if (id) {
+      items.push(DF.Inventory.createItem(id));
+    }
+  }
+
+  function rollLoot(depth, source, allowedWeaponCategories) {
     depth = Math.max(1, depth || 1);
     var items = [];
 
@@ -199,7 +235,7 @@ window.DF = window.DF || {};
       // Occasional gear / weapon / bigger pack / coat
       var gearChance = Math.min(0.70, 0.45 + (depth - 1) * 0.05);
       if (Math.random() < gearChance) {
-        items.push(DF.Inventory.createItem(pick(CHEST_GEAR_POOL)));
+        pushAllowedLoot(items, CHEST_GEAR_POOL, allowedWeaponCategories);
       }
 
       // 52% chance per chest to contain one of the 5 Isaac-style magic relics
@@ -212,20 +248,20 @@ window.DF = window.DF || {};
       }
       var skGearChance = Math.min(0.55, 0.35 + (depth - 1) * 0.04);
       if (Math.random() < skGearChance) {
-        items.push(DF.Inventory.createItem(pick(SKELETON_GEAR_POOL)));
+        pushAllowedLoot(items, SKELETON_GEAR_POOL, allowedWeaponCategories, CHEST_GEAR_POOL);
       }
       if (Math.random() < 0.24) {
         items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       if (items.length === 0) {
-        items.push(DF.Inventory.createItem(pick(['short_bow', 'mana_potion', 'waterskin'])));
+        pushAllowedLoot(items, ['short_bow', 'mana_potion', 'waterskin'], allowedWeaponCategories);
       }
     } else if (source === 'spider') {
       if (Math.random() < 0.78) {
         items.push(DF.Inventory.createItem(pick(['health_potion', 'mana_potion', 'waterskin', 'dried_meat', 'whetstone'])));
       }
       if (Math.random() < 0.40) {
-        items.push(DF.Inventory.createItem(pick(['rusty_dagger', 'short_bow', 'oak_staff', 'leather_belt', 'torch'])));
+        pushAllowedLoot(items, ['rusty_dagger', 'short_bow', 'oak_staff', 'leather_belt', 'torch'], allowedWeaponCategories, CHEST_GEAR_POOL);
       }
       if (Math.random() < 0.28) {
         items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
@@ -243,18 +279,18 @@ window.DF = window.DF || {};
         items.push(DF.Inventory.createItem(pick(['mana_potion', 'mana_potion', 'health_potion', 'whetstone'])));
       }
       if (Math.random() < 0.55) {
-        items.push(DF.Inventory.createItem(pick(['oak_staff', 'oak_staff', 'mage_robe', 'rusty_dagger', 'short_bow'])));
+        pushAllowedLoot(items, ['oak_staff', 'birch_staff', 'mage_robe', 'rusty_dagger', 'short_bow'], allowedWeaponCategories, CHEST_GEAR_POOL);
       }
       if (Math.random() < 0.36) {
         items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       if (items.length === 0) {
-        items.push(DF.Inventory.createItem(pick(['oak_staff', 'mana_potion'])));
+        pushAllowedLoot(items, ['oak_staff', 'mana_potion'], allowedWeaponCategories);
       }
     } else if (source === 'boss_minotaur') {
       // Boss hoard: guaranteed Magic Relic + top-tier gear + survival supplies!
       items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
-      items.push(DF.Inventory.createItem(pick(['orc_cleaver', 'iron_shield', 'long_bow', 'oak_staff', 'chain_tunic', 'expedition_pack'])));
+      pushAllowedLoot(items, ['orc_cleaver', 'iron_shield', 'long_bow', 'birch_staff', 'chain_tunic', 'expedition_pack'], allowedWeaponCategories, CHEST_GEAR_POOL);
       items.push(DF.Inventory.createItem('health_potion'));
       items.push(DF.Inventory.createItem(pick(['whetstone', 'mana_potion', 'dried_meat'])));
     } else {
@@ -264,14 +300,14 @@ window.DF = window.DF || {};
       }
       var orcGearChance = Math.min(0.45, 0.25 + (depth - 1) * 0.04);
       if (Math.random() < orcGearChance) {
-        items.push(DF.Inventory.createItem(pick(ORC_GEAR_POOL)));
+        pushAllowedLoot(items, ORC_GEAR_POOL, allowedWeaponCategories, CHEST_GEAR_POOL);
       }
       if (Math.random() < 0.22) {
         items.push(DF.Inventory.createItem(pick(DF.RELIC_IDS)));
       }
       // Guarantee at least 1 drop so killing an orc is rewarding
       if (items.length === 0) {
-        items.push(DF.Inventory.createItem(pick(['orc_ration', 'health_potion', 'whetstone'])));
+        items.push(DF.Inventory.createItem(pick(['dried_meat', 'health_potion', 'whetstone'])));
       }
     }
 
@@ -385,7 +421,6 @@ window.DF = window.DF || {};
     var dmgMin = tpl.baseDmgMin + (depth - 1) * tpl.dmgPerFloor;
     var dmgMax = tpl.baseDmgMax + (depth - 1) * tpl.dmgPerFloor;
     var armor = tpl.baseArmor + (depth - 1) * tpl.armorPerFloor;
-    var xp = tpl.xp + (depth - 1) * (tpl.isSummon ? 3 : 12);
     var name = tpl.name;
     if (tpl.id === 'orc' && (depth >= 3 || (depth === 2 && Math.random() < 0.35))) {
       name = 'Syväörkki';
@@ -413,7 +448,6 @@ window.DF = window.DF || {};
       dmgMax: dmgMax,
       armor: armor,
       attackRange: tpl.attackRange || 1,
-      xp: xp,
       poisonTurns: tpl.poisonTurns || 0,
       poisonDmg: tpl.poisonDmg || 0,
       spawnInterval: tpl.spawnInterval || 0,
@@ -446,7 +480,7 @@ window.DF = window.DF || {};
     };
   }
 
-  function generate(depth) {
+  function generate(depth, allowedWeaponCategories) {
     depth = Math.max(1, depth || 1);
 
     var width = pick(ODD_SIZES);
@@ -592,9 +626,8 @@ window.DF = window.DF || {};
     occupied[startPos.x + ',' + startPos.y] = true;
     occupied[stairs.x + ',' + stairs.y] = true;
 
-    // Spawn 2-5 chests depending on floor size
-    var chestCount = Math.min(5, Math.max(2, Math.round(area / 95) + (Math.random() < 0.35 ? 1 : 0)));
-    chestCount = Math.min(5, Math.max(2, chestCount));
+    // Spawn 1-2 chests depending on floor size (rarer, more rewarding finds)
+    var chestCount = area >= 340 ? 2 : (Math.random() < 0.35 ? 2 : 1);
 
     var chestCandidates = [];
     for (var tc = 0; tc < reachableTiles.length; tc++) {
@@ -625,7 +658,7 @@ window.DF = window.DF || {};
         x: ct.x,
         y: ct.y,
         opened: false,
-        items: rollLoot(depth, 'chest')
+        items: rollLoot(depth, 'chest', allowedWeaponCategories)
       });
     }
 
@@ -645,9 +678,11 @@ window.DF = window.DF || {};
       }
     }
 
-    // Spawn 4-8 enemies scaled by depth & floor size, at least 3 tiles away from startPos
-    var enemyCount = 4 + Math.floor((depth - 1) * 0.85) + Math.floor((area - 169) / 145) + randInt(0, 1);
-    enemyCount = Math.max(4, Math.min(8, enemyCount));
+    // Spawn fewer (2-5) but stronger enemies scaled by depth & floor size, at least 3 tiles away from startPos
+    var isBossFloor = (depth % 3 === 0);
+    var enemyCount = 2 + Math.floor(depth * 0.5) + Math.floor((area - 169) / 220) + (Math.random() < 0.45 ? 1 : 0);
+    if (isBossFloor) enemyCount -= 1;
+    enemyCount = Math.max(2, Math.min(5, enemyCount));
 
     var enemyCandidates = [];
     for (var te = 0; te < reachableTiles.length; te++) {
@@ -659,18 +694,17 @@ window.DF = window.DF || {};
     }
     shuffle(enemyCandidates);
 
+    // Shuffle base enemy roster per floor so smaller 2-3 enemy floors still get full variety
+    var varietyOrder = shuffle(['orc', 'skeleton', 'spider', 'ghost']);
     var enemies = [];
     for (var en = 0; en < enemyCandidates.length && enemies.length < enemyCount; en++) {
       var pos = enemyCandidates[en];
       occupied[pos.x + ',' + pos.y] = true;
 
-      // Guarantee variety: at least 1 Orc, 1 Skeleton, 1 Spider, and 1 Ghost on every floor!
       var pickTplId;
-      if (enemies.length === 0) pickTplId = 'orc';
-      else if (enemies.length === 1) pickTplId = 'skeleton';
-      else if (enemies.length === 2) pickTplId = 'spider';
-      else if (enemies.length === 3) pickTplId = 'ghost';
-      else {
+      if (enemies.length < varietyOrder.length) {
+        pickTplId = varietyOrder[enemies.length];
+      } else {
         var rType = Math.random();
         pickTplId = rType < 0.27 ? 'orc' : (rType < 0.52 ? 'skeleton' : (rType < 0.76 ? 'spider' : 'ghost'));
       }
@@ -679,7 +713,6 @@ window.DF = window.DF || {};
     }
 
     // Spawn the Minotaur Boss inside the normal procedural dungeon on every 3rd floor (3, 6, 9...) near the stairs!
-    var isBossFloor = (depth % 3 === 0);
     if (isBossFloor) {
       var bestBossTile = null;
       var bestBossScore = 99999;

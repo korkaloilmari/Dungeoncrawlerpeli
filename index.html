@@ -7,16 +7,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=MedievalSharp&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=44" />
+  <link rel="stylesheet" href="css/style.css?v=68" />
 </head>
 <body>
 
+  <!-- Shared live 3D endless mossy labyrinth backdrop (Title + Character Creation) -->
+  <canvas id="title-bg-canvas" class="title-bg-canvas" width="320" height="180"></canvas>
+  <div id="title-fade-overlay" class="title-fade-overlay" aria-hidden="true"></div>
+
   <!-- ===================== TITLE SCREEN ===================== -->
   <div id="screen-title" class="screen active">
-    <canvas id="title-bg-canvas" class="title-bg-canvas" width="192" height="108"></canvas>
+    <div class="title-shadow-veil" aria-hidden="true"></div>
 
-    <div class="title-top-bar">
-      <button type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
+    <div class="title-audio-corner">
       <div class="audio-control-wrap">
         <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
         <div class="audio-popover hidden">
@@ -36,42 +39,75 @@
       </div>
     </div>
 
-    <div class="title-stage">
-      <div class="title-hero-frame">
-        <canvas id="title-jester-canvas" class="title-jester-canvas" width="240" height="120"></canvas>
-        <div class="title-brand">
-          <canvas id="title-brand-stone" class="cobble-slab-canvas" width="168" height="62"></canvas>
-          <h1 class="title-main-logo">Kryptblight</h1>
-          <div class="title-ornament" aria-hidden="true">❖ ══════ ✠ ══════ ❖</div>
-          <p class="title-tagline">Kuolema ei tuonut rauhaa.</p>
+    <div class="title-left-col">
+      <header class="title-logo-block">
+        <h1 class="title-logo" aria-label="KRYPTBLIGHT"><span class="tl" style="--i:0" aria-hidden="true">K</span><span class="tl" style="--i:1" aria-hidden="true">R</span><span class="tl" style="--i:2" aria-hidden="true">Y</span><span class="tl" style="--i:3" aria-hidden="true">P</span><span class="tl" style="--i:4" aria-hidden="true">T</span><span class="tl" style="--i:5" aria-hidden="true">B</span><span class="tl" style="--i:6" aria-hidden="true">L</span><span class="tl" style="--i:7" aria-hidden="true">I</span><span class="tl" style="--i:8" aria-hidden="true">G</span><span class="tl" style="--i:9" aria-hidden="true">H</span><span class="tl" style="--i:10" aria-hidden="true">T</span></h1>
+        <div class="title-logo-rule" aria-hidden="true">
+          <span class="title-logo-glyph">❖</span>
+          <span class="title-logo-line"></span>
         </div>
-      </div>
+      </header>
 
-      <div class="title-stone-box">
-        <canvas id="title-menu-stone" class="cobble-slab-canvas" width="144" height="84"></canvas>
-        <div class="title-stone-inner">
-          <button id="btn-title-saves" type="button" class="title-stone-btn">
-            <span class="title-stone-lbl">❖ Tallennukset ❖</span>
-          </button>
-          <button id="btn-title-continue" type="button" class="title-stone-btn">
-            <span class="title-stone-lbl">❖ Jatka ❖</span>
-            <span id="title-continue-meta" class="title-stone-sub">Ei tallennusta</span>
-          </button>
-          <button id="btn-title-play" type="button" class="title-stone-btn is-primary">
-            <span class="title-stone-lbl">✠ Pelaa ✠</span>
-          </button>
-        </div>
-      </div>
+      <nav class="title-nav" aria-label="Päävalikko">
+        <button id="btn-title-continue" type="button" class="title-nav-btn is-continue hidden">
+          <span class="title-nav-row">
+            <span class="title-nav-orn" aria-hidden="true">❖</span>
+            <span class="title-nav-label">Jatka</span>
+          </span>
+          <span id="title-continue-meta" class="title-nav-meta"></span>
+        </button>
+
+        <button id="btn-title-play" type="button" class="title-nav-btn is-primary">
+          <span class="title-nav-row">
+            <span class="title-nav-orn" aria-hidden="true">❖</span>
+            <span class="title-nav-label">Pelaa</span>
+          </span>
+        </button>
+
+        <button id="btn-title-saves" type="button" class="title-nav-btn">
+          <span class="title-nav-row">
+            <span class="title-nav-orn" aria-hidden="true">❖</span>
+            <span class="title-nav-label">Tallennukset</span>
+          </span>
+        </button>
+
+        <button id="btn-title-codex" type="button" class="title-nav-btn js-open-codex">
+          <span class="title-nav-row">
+            <span class="title-nav-orn" aria-hidden="true">❖</span>
+            <span class="title-nav-label">Kortit</span>
+          </span>
+        </button>
+
+        <button id="btn-title-tutorial" type="button" class="title-nav-btn js-open-tutorial">
+          <span class="title-nav-row">
+            <span class="title-nav-orn" aria-hidden="true">❖</span>
+            <span class="title-nav-label">Tutoriaali</span>
+          </span>
+        </button>
+      </nav>
     </div>
   </div>
 
   <!-- ===================== CHARACTER CREATION SCREEN ===================== -->
   <div id="screen-create" class="screen">
-    <div class="create-panel">
-      <header class="title-header">
-        <button id="btn-back-title" type="button" class="btn-hud create-back-btn">← Otsikko</button>
-        <div class="title-top-actions">
-          <button type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
+    <div class="create-shadow-veil" aria-hidden="true"></div>
+
+    <div class="create-stage">
+      <header class="create-topbar">
+        <button id="btn-back-title" type="button" class="create-bare-btn">
+          <span class="cb-orn" aria-hidden="true">←</span>
+          <span>Valikko</span>
+        </button>
+
+        <div class="create-topbar-right">
+          <button type="button" class="create-bare-btn js-open-tutorial" title="Avaa visuaalinen tutoriaali [H]">
+            <span class="cb-orn" aria-hidden="true">?</span>
+            <span>Opas</span>
+          </button>
+          <button type="button" class="create-bare-btn js-open-codex" title="Näytä kaikki pelin kortit [C]">
+            <span class="cb-orn" aria-hidden="true">❖</span>
+            <span>Kortit</span>
+          </button>
           <div class="audio-control-wrap">
             <button type="button" class="btn-hud js-audio-menu-btn" title="Ääni- ja musiikkiasetukset [M]">♪ Ääni</button>
             <div class="audio-popover hidden">
@@ -90,32 +126,63 @@
             </div>
           </div>
         </div>
-        <h1>KRYPTBLIGHT</h1>
-        <p class="title-lore">Kuolema ei tuonut rauhaa.</p>
       </header>
 
+      <div class="create-title-row">
+        <h1 class="create-page-title">VALMISTAUDU</h1>
+        <div class="title-logo-rule create-title-rule" aria-hidden="true">
+          <span class="title-logo-glyph">❖</span>
+          <span class="title-logo-line"></span>
+        </div>
+      </div>
+
       <div class="create-grid">
-        <section class="create-box">
-          <h2>1. Valitse rotu (+5 korttia)</h2>
+        <section class="create-col">
+          <div class="create-col-head">
+            <span class="step-roman">I</span>
+            <div class="create-col-titles">
+              <h2>Rotu</h2>
+              <span class="create-col-sub">+5 rotukorttia</span>
+            </div>
+          </div>
           <div id="race-list" class="choice-list"></div>
         </section>
 
-        <section class="create-box">
-          <h2>2. Valitse 2 asetta (+5/ase)</h2>
+        <section class="create-col">
+          <div class="create-col-head">
+            <span class="step-roman">II</span>
+            <div class="create-col-titles">
+              <h2>Aseet</h2>
+              <span class="create-col-sub">Oikea &amp; vasen käsi • +5 korttia / ase</span>
+            </div>
+          </div>
           <div id="class-list" class="choice-list"></div>
         </section>
 
-        <section class="create-box summary-box">
-          <h2>Hahmon yhteenveto</h2>
+        <section class="create-col summary-col">
+          <div class="create-col-head">
+            <span class="step-roman">III</span>
+            <div class="create-col-titles">
+              <h2>Retkikunta</h2>
+              <span class="create-col-sub">Yhteenveto &amp; aloituspakka</span>
+            </div>
+          </div>
           <div id="create-summary"></div>
-          <button id="btn-start-game" class="btn-primary btn-large">LASKEUDU LUOLASTOON</button>
+          <div class="create-start-wrap">
+            <button id="btn-start-game" type="button" class="title-nav-btn is-primary create-descend-btn">
+              <span class="title-nav-row">
+                <span class="title-nav-orn" aria-hidden="true">❖</span>
+                <span class="title-nav-label">Laskeudu luolastoon</span>
+              </span>
+            </button>
+          </div>
         </section>
       </div>
 
       <footer class="controls-hint">
         <span><strong>WASD/QE</strong> Liiku</span>
         <span><strong>1–5</strong> Kortit</span>
-        <span><strong>Space</strong> Lopeta vuoro</span>
+        <span><strong>Space</strong> Vuoro</span>
         <span><strong>F</strong> Tutki</span>
         <span><strong>I</strong> Reppu</span>
         <span><strong>K</strong> Pakka</span>
@@ -131,8 +198,6 @@
       <div class="top-left">
         <span id="hud-char-title" class="gold-text">Ihminen Soturi</span>
         <span class="sep">|</span>
-        <span>T<strong id="hud-level">1</strong> (<span id="hud-xp">0/100</span>)</span>
-        <span class="sep">|</span>
         <span class="depth-badge">Kerros <strong id="hud-depth">1</strong></span>
         <span class="sep">|</span>
         <span>☠ <strong id="hud-kills">0</strong></span>
@@ -142,6 +207,7 @@
         <button id="btn-open-inv" class="btn-hud">[I] Reppu <span id="hud-relic-badge" class="relic-pill">★ 0</span></button>
         <button id="btn-open-talents" class="btn-hud">[K] Pakka <span id="hud-tp-badge" class="tp-pill hidden">0</span></button>
         <button id="btn-open-codex" type="button" class="btn-hud js-open-codex" title="Näytä kaikki pelin kortit [C]">[C] Kortit</button>
+        <button id="btn-open-tutorial" type="button" class="btn-hud js-open-tutorial" title="Avaa visuaalinen tutoriaali [H]">[H] Opas</button>
         <button id="btn-racial" class="btn-hud">[G] Kyky</button>
         <button id="btn-open-saves" class="btn-hud" title="Tallennukset &amp; Päävalikko">Tall.</button>
         <div class="audio-control-wrap">
@@ -170,6 +236,7 @@
       <section class="viewport-column">
         <div class="viewport-frame">
           <canvas id="game-canvas" width="288" height="180"></canvas>
+          <div id="enemy-intent-layer" class="enemy-intent-layer" aria-hidden="true"></div>
           <div id="viewport-compass" class="viewport-overlay top-center">Pohjoinen</div>
           <div id="boss-hud-bar" class="boss-hud-bar hidden">
             <div class="boss-hud-head">
@@ -347,13 +414,57 @@
     </div>
   </div>
 
+  <!-- ===================== MODAL: PAUSE / ESC MENU ===================== -->
+  <div id="modal-pause" class="modal hidden">
+    <div class="modal-card pause-modal">
+      <div class="modal-header">
+        <div>
+          <h2>Valikko</h2>
+          <div id="pause-subtitle" class="meta-sub">Peli tauolla</div>
+        </div>
+        <button id="btn-pause-close" type="button" class="btn-close">✕ [Esc]</button>
+      </div>
+      <div id="pause-feedback" class="pause-feedback hidden"></div>
+      <div class="pause-menu-actions">
+        <button id="btn-pause-resume" type="button" class="btn-primary btn-large">Jatka peliä</button>
+        <button id="btn-pause-quicksave" type="button" class="btn-large">Tallenna peli</button>
+        <button id="btn-pause-saves" type="button" class="btn-large btn-secondary">Tallennukset / Lataa</button>
+        <button id="btn-pause-tutorial" type="button" class="btn-large btn-secondary">Tutoriaali</button>
+        <button id="btn-pause-to-title" type="button" class="btn-large btn-secondary">Alkuvalikkoon</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: VISUAL TUTORIAL ===================== -->
+  <div id="modal-tutorial" class="modal hidden">
+    <div class="modal-card tutorial-modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="tutorial-page-title">Tutoriaali</h2>
+          <div id="tutorial-page-sub" class="meta-sub">Visuaalinen pikaopas Kryptblightiin</div>
+        </div>
+        <button id="btn-tut-close" type="button" class="btn-close">✕ [Esc]</button>
+      </div>
+      <div id="tutorial-tabs" class="tut-tabs"></div>
+      <div class="tut-body">
+        <div id="tutorial-visual" class="tut-visual"></div>
+        <ul id="tutorial-points" class="tut-points"></ul>
+      </div>
+      <div class="tut-footer">
+        <button id="btn-tut-prev" type="button" class="btn-secondary">← Edellinen</button>
+        <span id="tutorial-counter" class="tut-counter">1 / 6</span>
+        <button id="btn-tut-next" type="button" class="btn-primary">Seuraava →</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== MODAL: SAVES ===================== -->
   <div id="modal-saves" class="modal hidden">
     <div class="modal-card saves-modal">
       <div class="modal-header">
         <div>
           <h2>Tallennukset</h2>
-          <div id="saves-subtitle" class="meta-sub">Valitse tallennus tai palaa otsikkoruutuun</div>
+          <div id="saves-subtitle" class="meta-sub">Valitse tallennus tai palaa päävalikkoon</div>
         </div>
         <div class="header-actions">
           <button id="btn-saves-to-title" type="button" class="btn-secondary hidden">Päävalikkoon</button>
@@ -398,15 +509,16 @@
   <div id="drag-ghost" class="drag-ghost hidden"></div>
 
   <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
-  <script src="js/data.js?v=46"></script>
-  <script src="js/textures.js?v=46"></script>
-  <script src="js/inventory.js?v=29"></script>
-  <script src="js/dungeon.js?v=46"></script>
-  <script src="js/deck.js?v=46"></script>
-  <script src="js/combat.js?v=46"></script>
-  <script src="js/raycaster.js?v=46"></script>
-  <script src="js/audio.js?v=46"></script>
-  <script src="js/main.js?v=44"></script>
-  <script src="js/devmode.js?v=46"></script>
+  <script src="js/data.js?v=64"></script>
+  <script src="js/textures.js?v=64"></script>
+  <script src="js/inventory.js?v=50"></script>
+  <script src="js/dungeon.js?v=69"></script>
+  <script src="js/deck.js?v=58"></script>
+  <script src="js/combat.js?v=67"></script>
+  <script src="js/raycaster.js?v=70"></script>
+  <script src="js/audio.js?v=67"></script>
+  <script src="js/tutorial.js?v=68"></script>
+  <script src="js/main.js?v=68"></script>
+  <script src="js/devmode.js?v=58"></script>
 </body>
 </html>

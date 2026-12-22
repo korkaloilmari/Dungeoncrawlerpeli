@@ -330,9 +330,9 @@ window.DF = window.DF || {};
       rc.shakeIntensity = 5.0;
     };
 
-    rc.setHoveredTarget = function (target, meta) {
-      rc.hoveredTarget = target || null;
-      rc.hoverMeta = meta || null;
+    rc.setHoveredTarget = function () {
+      rc.hoveredTarget = null;
+      rc.hoverMeta = null;
     };
 
     // Hit-test using CSS canvas-relative coordinates (e.g. e.clientX - rect.left, e.clientY - rect.top)
@@ -521,7 +521,7 @@ window.DF = window.DF || {};
         var tx = x + drawW * (flipX ? 0.54 : 0.46);
         var ty = y + drawH * 0.25;
         drawTorchFlame(tx, ty, rc.time, scale * 0.78);
-      } else if (vmKey === 'staff') {
+      } else if (vmKey === 'staff' || vmKey === 'staff_birch') {
         var stx = x + drawW * (flipX ? 0.75 : 0.25);
         var sty = y + drawH * 0.16;
         drawArcaneSparks(stx, sty, rc.time, false);
@@ -549,15 +549,9 @@ window.DF = window.DF || {};
       ctx.lineWidth = 1.5;
       drawCornerLines(x, y, w, h, corner);
 
-      // Crisp small hover label above box (Slay-the-Spire style, no body-part aiming)
-      var meta = rc.hoverMeta;
+      // Hover label only for non-enemy world objects (enemies already have the crisp overhead intent badge)
       var label = '';
-      if (hb.type === 'enemy' && hb.ref) {
-        var blkTxt = hb.ref.block > 0 ? (' 🛡' + hb.ref.block) : '';
-        label = (meta && meta.label)
-          ? meta.label
-          : ((hb.ref.name || 'Örkki') + ' [' + Math.max(0, hb.ref.hp | 0) + '/' + (hb.ref.maxHp | 0) + blkTxt + ']');
-      } else if (hb.type === 'chest') {
+      if (hb.type === 'chest') {
         label = hb.ref && hb.ref.opened ? 'Avattu arkku' : 'Arkku';
       } else if (hb.type === 'loot') {
         label = 'Saalis (' + (hb.ref && hb.ref.items ? hb.ref.items.length : 0) + ')';
@@ -594,6 +588,149 @@ window.DF = window.DF || {};
       ctx.stroke();
     }
 
+    function hasClearCameraRay(grid, mapW, mapH, wallTile, x0, y0, x1, y1) {
+      var dx = x1 - x0;
+      var dy = y1 - y0;
+      var dist = Math.hypot(dx, dy);
+      if (dist <= 0.05) return true;
+      var steps = Math.ceil(dist * 8);
+      var inv = 1 / steps;
+      var targetTx = Math.floor(x1);
+      var targetTy = Math.floor(y1);
+      for (var s = 1; s < steps; s++) {
+        var t = s * inv;
+        var tx = Math.floor(x0 + dx * t);
+        var ty = Math.floor(y0 + dy * t);
+        if (tx === targetTx && ty === targetTy) continue;
+        if (ty < 0 || ty >= mapH || tx < 0 || tx >= mapW) return false;
+        if (grid[ty][tx] === wallTile) return false;
+      }
+      return true;
+    }
+
+    function syncEnemyIntentOverlay(hudList, state) {
+      var layer = document.getElementById('enemy-intent-layer');
+      if (!layer) return;
+
+      var cLeft = canvas.offsetLeft || 0;
+      var cTop = canvas.offsetTop || 0;
+      var cW = canvas.offsetWidth || 0;
+      var cH = canvas.offsetHeight || 0;
+      if (cW <= 0 || cH <= 0) {
+        layer.innerHTML = '';
+        return;
+      }
+
+      var entries = [];
+      for (var i = 0; i < hudList.length; i++) {
+        var info = hudList[i];
+        var enemy = info.ref;
+        if (!enemy || enemy.hp <= 0 || !enemy.intent || info.dist > 6.2) continue;
+        var maxHp = Math.max(1, enemy.maxHp || 1);
+        var hp = clamp(enemy.hp || 0, 0, maxHp);
+        var wounds = extractWounds(enemy.wounds);
+        if (hp >= maxHp && wounds.length === 0 && info.dist > 5.8 && !info.isHovered && !enemy.alerted) continue;
+
+        var by = clamp(Math.round(info.topY - 9), 15, height - 20);
+        var disp = (DF.Combat && DF.Combat.formatEnemyIntentDisplay)
+          ? DF.Combat.formatEnemyIntentDisplay(state, enemy, false)
+          : { kind: enemy.intent.type || 'attack', action: enemy.intent.label || '', hasDamage: false, detailPrefix: '', resultText: '', detailSuffix: '', fullText: enemy.intent.label || '', finalDmg: 0 };
+
+        entries.push({
+          enemy: enemy,
+          info: info,
+          by: by,
+          disp: disp
+        });
+      }
+
+      // Reuse existing badge DOM nodes to avoid per-frame DOM churn
+      while (layer.children.length > entries.length) {
+        layer.removeChild(layer.lastChild);
+      }
+      while (layer.children.length < entries.length) {
+        var el = document.createElement('div');
+        el.className = 'enemy-intent-badge';
+        el.innerHTML =
+          '<div class="ei-head">' +
+            '<span class="ei-action"></span>' +
+            '<span class="ei-block hidden"></span>' +
+          '</div>' +
+          '<div class="ei-detail hidden"></div>';
+        layer.appendChild(el);
+      }
+
+      for (var j = 0; j < entries.length; j++) {
+        var item = entries[j];
+        var badge = layer.children[j];
+        var d = item.disp;
+        var kind = d.kind || 'attack';
+        var cls = 'enemy-intent-badge kind-' + kind + (item.info.dist > 3.6 ? ' is-far' : '');
+        if (badge.className !== cls) badge.className = cls;
+
+        var actionEl = badge.firstChild.firstChild;
+        var blockEl = badge.firstChild.lastChild;
+        var detailEl = badge.lastChild;
+
+        if (actionEl.textContent !== d.action) {
+          actionEl.textContent = d.action;
+        }
+
+        if (item.enemy.block > 0) {
+          var blkTxt = 'Suoja ' + item.enemy.block;
+          if (blockEl.textContent !== blkTxt) blockEl.textContent = blkTxt;
+          blockEl.classList.remove('hidden');
+        } else {
+          blockEl.classList.add('hidden');
+        }
+
+        var detailSig = d.hasDamage
+          ? ('D|' + d.detailPrefix + '|' + d.resultText + '|' + d.detailSuffix + '|' + d.finalDmg)
+          : ('T|' + (d.detailPrefix || ''));
+        if (badge._detailSig !== detailSig) {
+          badge._detailSig = detailSig;
+          if (d.hasDamage) {
+            detailEl.innerHTML = '';
+            if (d.detailPrefix) {
+              var preSpan = document.createElement('span');
+              preSpan.className = 'ei-math';
+              preSpan.textContent = d.detailPrefix;
+              detailEl.appendChild(preSpan);
+            }
+            var resSpan = document.createElement('span');
+            resSpan.className = 'ei-res' + (d.finalDmg === 0 ? ' is-zero' : '');
+            resSpan.textContent = d.resultText;
+            detailEl.appendChild(resSpan);
+            if (d.detailSuffix) {
+              var sufSpan = document.createElement('span');
+              sufSpan.className = 'ei-suf';
+              sufSpan.textContent = d.detailSuffix;
+              detailEl.appendChild(sufSpan);
+            }
+            detailEl.classList.remove('hidden');
+          } else if (d.detailPrefix) {
+            detailEl.textContent = d.detailPrefix;
+            detailEl.classList.remove('hidden');
+          } else {
+            detailEl.textContent = '';
+            detailEl.classList.add('hidden');
+          }
+        }
+
+        var sx = cLeft + (item.info.centerX / width) * cW;
+        var sy = cTop + (item.by / height) * cH - 8;
+        var halfW = Math.max(44, (badge.offsetWidth || 110) * 0.5);
+        var minX = cLeft + halfW + 4;
+        var maxX = cLeft + cW - halfW - 4;
+        if (maxX < minX) sx = cLeft + cW * 0.5;
+        else sx = clamp(sx, minX, maxX);
+        sy = Math.max(cTop + (badge.offsetHeight || 38) + 26, sy);
+
+        badge.style.left = Math.round(sx) + 'px';
+        badge.style.top = Math.round(sy) + 'px';
+      }
+    }
+
     function drawEnemyOverheadHUD(info) {
       var enemy = info.ref;
       if (!enemy) return;
@@ -601,7 +738,7 @@ window.DF = window.DF || {};
       var hp = clamp(enemy.hp || 0, 0, maxHp);
       var wounds = extractWounds(enemy.wounds);
 
-      // Show intent & HP bar whenever enemy is visible within 6 tiles, damaged, or hovered
+      // Show HP bar whenever enemy is visible within 6 tiles, damaged, or hovered
       if (hp >= maxHp && wounds.length === 0 && info.dist > 5.8 && !info.isHovered && !enemy.alerted) {
         return;
       }
@@ -611,29 +748,11 @@ window.DF = window.DF || {};
       var bx = clamp(Math.round(info.centerX - barW * 0.5), 4, width - barW - 4);
       var by = clamp(Math.round(info.topY - 9), 15, height - 20);
 
-      // Telegraphed Slay-the-Spire Intent badge directly above HP bar!
-      if (enemy.intent && enemy.intent.label && info.dist <= 6.2) {
-        var intentTxt = enemy.intent.label + (enemy.block > 0 ? (' [🛡' + enemy.block + ']') : '');
-        ctx.font = '9px "MedievalSharp", monospace';
-        var itw = Math.ceil(ctx.measureText(intentTxt).width);
-        var ix = clamp(Math.round(info.centerX - itw * 0.5 - 3), 2, width - itw - 8);
-        var iy = Math.max(2, by - 13);
-        var iCol = enemy.intent.type === 'defend' ? '#5ea4e6'
-          : (enemy.intent.type === 'stunned' ? '#f2d65c'
-            : (enemy.intent.type === 'heavy' ? '#ff4433' : '#eb8634'));
-        ctx.fillStyle = 'rgba(6, 5, 5, 0.88)';
-        ctx.fillRect(ix, iy, itw + 6, 11);
-        ctx.strokeStyle = iCol;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(ix + 0.5, iy + 0.5, itw + 5, 10);
-        ctx.fillStyle = iCol;
-        ctx.fillText(intentTxt, ix + 3, iy + 8.5);
-      }
-
-      // Dark backing & border
-      ctx.fillStyle = 'rgba(8, 6, 6, 0.85)';
+      // Dark backing & border (bright blue shield border when enemy has active block!)
+      var hasBlk = (enemy.block || 0) > 0;
+      ctx.fillStyle = hasBlk ? '#5cc6ff' : 'rgba(8, 6, 6, 0.85)';
       ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-      ctx.fillStyle = '#3a1414';
+      ctx.fillStyle = hasBlk ? '#162d47' : '#3a1414';
       ctx.fillRect(bx, by, barW, barH);
 
       var fillW = Math.round((hp / maxHp) * barW);
@@ -641,6 +760,13 @@ window.DF = window.DF || {};
       ctx.fillRect(bx, by, fillW, barH);
       ctx.fillStyle = 'rgba(255, 200, 180, 0.32)';
       ctx.fillRect(bx, by, fillW, 1);
+
+      // Visible blue shield strip across the bottom of the HP bar while block > 0
+      if (hasBlk) {
+        var blkW = Math.max(4, Math.min(barW, Math.round((enemy.block / maxHp) * barW * 2.2)));
+        ctx.fillStyle = '#4fb8ff';
+        ctx.fillRect(bx, by + barH - 2, blkW, 2);
+      }
 
       // Wound pips directly below bar
       if (wounds.length > 0) {
@@ -1306,19 +1432,29 @@ window.DF = window.DF || {};
           hitboxes.push(hb);
 
           if (sp.type === 'enemy') {
-            var isHov =
-              activeHover &&
-              ((activeHover.type === 'enemy' && activeHover.id === sp.id) ||
-                activeHover.ref === sp.ref ||
-                activeHover === sp.ref);
-            enemyHudList.push({
-              ref: sp.ref,
-              dist: transformY,
-              centerX: (visMinX + visMaxX) * 0.5,
-              topY: visMinY,
-              spriteWidth: visMaxX - visMinX + 1,
-              isHovered: !!isHov
-            });
+            var onScreenW = clipEndX - clipStartX + 1;
+            var centerOk = spriteScreenX >= 0 && spriteScreenX < width && transformY < zBuffer[spriteScreenX];
+            var hasGridLos = !(DF.Dungeon && DF.Dungeon.hasLineOfSight) ||
+              DF.Dungeon.hasLineOfSight(dungeon, state.player.x, state.player.y, sp.ref.x, sp.ref.y);
+            var hasCamLos = hasClearCameraRay(grid, mapW, mapH, wallTile, rc.visX, rc.visY, sp.x, sp.y);
+            var enoughCols = visCols >= Math.max(4, Math.floor(onScreenW * 0.25));
+            var litEnough = spShade > 0.08 || spTorchBoost > 0.06 || transformY <= 2.4;
+
+            if (centerOk && hasGridLos && hasCamLos && enoughCols && litEnough) {
+              var isHov =
+                activeHover &&
+                ((activeHover.type === 'enemy' && activeHover.id === sp.id) ||
+                  activeHover.ref === sp.ref ||
+                  activeHover === sp.ref);
+              enemyHudList.push({
+                ref: sp.ref,
+                dist: transformY,
+                centerX: (visMinX + visMaxX) * 0.5,
+                topY: visMinY,
+                spriteWidth: visMaxX - visMinX + 1,
+                isHovered: !!isHov
+              });
+            }
           }
         }
       }
@@ -1358,30 +1494,10 @@ window.DF = window.DF || {};
       for (var eh = 0; eh < enemyHudList.length; eh++) {
         drawEnemyOverheadHUD(enemyHudList[eh]);
       }
+      syncEnemyIntentOverlay(enemyHudList, state);
 
       // =====================================================================
-      // 5. HOVER HIGHLIGHT BRACKETS
-      // =====================================================================
-      var matchedHoverHb = null;
-      if (activeHover) {
-        for (var hi = 0; hi < hitboxes.length; hi++) {
-          var candidate = hitboxes[hi];
-          if (
-            (activeHover.type === candidate.type && activeHover.id === candidate.id) ||
-            (activeHover.ref && activeHover.ref === candidate.ref) ||
-            activeHover === candidate.ref
-          ) {
-            matchedHoverHb = candidate;
-            break;
-          }
-        }
-        if (matchedHoverHb) {
-          drawHoverBrackets(matchedHoverHb);
-        }
-      }
-
-      // =====================================================================
-      // 6. FIRST-PERSON HANDS OVERLAY (LEFT & RIGHT)
+      // 5. FIRST-PERSON HANDS OVERLAY (LEFT & RIGHT)
       // =====================================================================
       var inv = state.inventory || {};
       var leftItem = inv.leftHand || null;
@@ -1410,7 +1526,7 @@ window.DF = window.DF || {};
       // Subtle center reticle
       var cx = Math.floor(width * 0.5);
       var cy = Math.floor(height * 0.5);
-      ctx.fillStyle = matchedHoverHb ? 'rgba(255, 210, 90, 0.85)' : 'rgba(215, 200, 175, 0.35)';
+      ctx.fillStyle = 'rgba(215, 200, 175, 0.35)';
       ctx.fillRect(cx - 5, cy, 3, 1);
       ctx.fillRect(cx + 3, cy, 3, 1);
       ctx.fillRect(cx, cy - 5, 1, 3);
@@ -1429,7 +1545,587 @@ window.DF = window.DF || {};
     return rc;
   }
 
+  // =========================================================================
+  // TITLE SCREEN: ENDLESS 3D DREAM-LABYRINTH RAYCASTER
+  // =========================================================================
+  function createTitleRenderer(canvas) {
+    if (!canvas) return null;
+    if (DF.Textures && !DF.Textures.initialized) {
+      DF.Textures.init();
+    }
+
+    var W = canvas.width || 320;
+    var H = canvas.height || 180;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    var frameImg = ctx.createImageData(W, H);
+    var frameData = frameImg.data;
+    var zBuffer = new Float32Array(W);
+
+    // 19x19 endless mossy labyrinth with side alcoves and dark branches
+    var GRID = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,1,1,0,1,1,1,1,0,1,1,1,1,1,0,1,1,1,1],
+      [1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1],
+      [1,1,0,1,1,1,0,1,1,1,1,0,1,1,1,0,1,1,1],
+      [1,0,0,1,1,1,0,1,1,1,1,0,1,1,1,0,0,1,1],
+      [1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1],
+      [1,1,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1,1,1],
+      [1,1,1,1,1,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
+      [1,1,1,1,1,1,0,0,0,1,1,0,0,0,1,1,1,1,1],
+      [1,1,1,1,1,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
+      [1,1,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1],
+      [1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1],
+      [1,0,0,1,1,0,1,1,1,1,1,1,0,1,1,1,0,0,1],
+      [1,1,0,1,1,0,1,1,1,1,1,1,0,1,1,1,0,1,1],
+      [1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
+      [1,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,1],
+      [1,1,1,1,0,1,1,1,1,0,1,1,1,1,1,1,1,1,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    var MAP_H = GRID.length;
+    var MAP_W = GRID[0].length;
+
+    // Closed 72-tile orthogonal waypoint loop (tile centers)
+    var WAYPOINTS = [
+      [2.5, 2.5], [15.5, 2.5], [15.5, 6.5], [11.5, 6.5],
+      [11.5, 10.5], [16.5, 10.5], [16.5, 14.5], [2.5, 14.5],
+      [2.5, 10.5], [8.5, 10.5], [8.5, 6.5], [2.5, 6.5]
+    ];
+
+    // Precompute segment cumulative arc lengths
+    var segLens = [];
+    var segCum = [0];
+    var totalLoopLen = 0;
+    for (var wi = 0; wi < WAYPOINTS.length; wi++) {
+      var a = WAYPOINTS[wi];
+      var b = WAYPOINTS[(wi + 1) % WAYPOINTS.length];
+      var len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      segLens.push(len);
+      totalLoopLen += len;
+      segCum.push(totalLoopLen);
+    }
+
+    function sampleLoopRaw(s) {
+      var u = ((s % totalLoopLen) + totalLoopLen) % totalLoopLen;
+      for (var i = 0; i < segLens.length; i++) {
+        if (u <= segCum[i + 1] || i === segLens.length - 1) {
+          var t = segLens[i] > 0 ? (u - segCum[i]) / segLens[i] : 0;
+          var p0 = WAYPOINTS[i];
+          var p1 = WAYPOINTS[(i + 1) % WAYPOINTS.length];
+          return {
+            x: p0[0] + (p1[0] - p0[0]) * t,
+            y: p0[1] + (p1[1] - p0[1]) * t
+          };
+        }
+      }
+      return { x: WAYPOINTS[0][0], y: WAYPOINTS[0][1] };
+    }
+
+    // Subtle 3-point smoothed position (max corner cut < 0.16 tiles -> safe from walls!)
+    function sampleLoopSmooth(s) {
+      var pPrev = sampleLoopRaw(s - 0.18);
+      var pMid  = sampleLoopRaw(s);
+      var pNext = sampleLoopRaw(s + 0.18);
+      return {
+        x: pPrev.x * 0.22 + pMid.x * 0.56 + pNext.x * 0.22,
+        y: pPrev.y * 0.22 + pMid.y * 0.56 + pNext.y * 0.22
+      };
+    }
+
+    // Atmospheric wall torches mounted strictly on solid corridor walls
+    var WALL_TORCHES = [
+      { x: 5.5,  y: 2.08, phase: 0.4 },
+      { x: 7.5,  y: 2.92, phase: 1.8 },
+      { x: 10.5, y: 2.92, phase: 3.1 },
+      { x: 13.5, y: 2.08, phase: 4.3 },
+      { x: 15.92, y: 5.5, phase: 1.5 },
+      { x: 12.5, y: 6.08, phase: 3.7 },
+      { x: 11.08, y: 8.5, phase: 5.2 },
+      { x: 14.5, y: 10.08, phase: 0.9 },
+      { x: 16.08, y: 13.5, phase: 2.8 },
+      { x: 13.5, y: 14.92, phase: 4.6 },
+      { x: 7.5,  y: 14.08, phase: 1.2 },
+      { x: 3.5,  y: 14.92, phase: 3.3 },
+      { x: 2.08, y: 11.5, phase: 5.8 },
+      { x: 5.5,  y: 10.92, phase: 2.4 },
+      { x: 8.92, y: 8.5,  phase: 4.1 },
+      { x: 5.5,  y: 6.08, phase: 0.7 },
+      { x: 2.92, y: 4.5,  phase: 3.9 }
+    ];
+
+    // Subtle background props tucked into side alcoves
+    var STATIC_PROPS = [
+      { x: 6.5,  y: 4.5,  spriteKey: 'chest_closed', scaleW: 0.55, scaleH: 0.55, vMove: 0.28 },
+      { x: 11.5, y: 4.5,  spriteKey: 'stairs',       scaleW: 0.72, scaleH: 0.72, vMove: 0.16 },
+      { x: 9.5,  y: 16.3, spriteKey: 'stairs',       scaleW: 0.72, scaleH: 0.72, vMove: 0.16 },
+      { x: 5.5,  y: 12.5, spriteKey: 'chest_closed', scaleW: 0.55, scaleH: 0.55, vMove: 0.28 }
+    ];
+
+    // State
+    var state = {
+      time: 0,
+      progress: 1.4, // Starts looking straight down the long torchlit mossy hall!
+      baseSpeed: 0.62,
+      surgeActive: false,
+      surgeTimer: 0,
+      surgeDuration: 0.95
+    };
+
+    function render(dt) {
+      if (!DF.Textures.initialized) DF.Textures.init();
+      var delta = typeof dt === 'number' && isFinite(dt) ? clamp(dt, 0, 0.08) : 0.016;
+      state.time += delta;
+
+      var surgeT = 0;
+      var speed = state.baseSpeed;
+      if (state.surgeActive) {
+        state.surgeTimer += delta;
+        surgeT = clamp(state.surgeTimer / state.surgeDuration, 0, 1);
+        speed = state.baseSpeed + surgeT * surgeT * 5.2;
+      }
+
+      state.progress = (state.progress + speed * delta) % totalLoopLen;
+
+      var camPos = sampleLoopSmooth(state.progress);
+      var lookPt = sampleLoopSmooth(state.progress + 1.45);
+      var baseAngle = Math.atan2(lookPt.y - camPos.y, lookPt.x - camPos.x);
+
+      // Gentle dreamlike head sway & hypnotic walking bob
+      var sway = Math.sin(state.time * 0.41) * 0.055 * (1 - surgeT * 0.85);
+      var camAngle = baseAngle + sway;
+      var camBobY = Math.sin(state.time * 1.65) * 2.1 * (1 - surgeT * 0.5);
+      var horizon = Math.floor(H * 0.5 + camBobY);
+
+      // FOV rush during forward surge transition
+      var fov = 0.66 - surgeT * 0.22;
+      var dirX = Math.cos(camAngle);
+      var dirY = Math.sin(camAngle);
+      var planeX = -dirY * fov;
+      var planeY = dirX * fov;
+
+      // Shift vanishing point slightly right so corridor breathes beside the left-anchored UI!
+      var centerShift = 0.56;
+      var invW = 1 / W;
+      var halfH = H * 0.5;
+
+      // Dark oppressively dim camera sight (same as unlit dungeon in-game!) so wall torches truly illuminate the world
+      var lightRad = 2.15;
+      var lightR = 0.42;
+      var lightG = 0.47;
+      var lightB = 0.46;
+
+      // Deep near-black abyss with a whisper of mossy-twilight mist
+      var mistWave = 0.5 + 0.5 * Math.sin(state.time * 0.45);
+      var mistR = 2 + mistWave * 4;
+      var mistG = 4 - mistWave * 1;
+      var mistB = 3 + mistWave * 5;
+
+      var walls = DF.Textures.walls;
+      var numWalls = walls.length;
+      var wallPix = [];
+      for (var wpi = 0; wpi < numWalls; wpi++) {
+        wallPix.push(DF.Textures.getPixels(walls[wpi]));
+      }
+      var floorPix = DF.Textures.getPixels(DF.Textures.floor);
+      var ceilPix = DF.Textures.getPixels(DF.Textures.ceiling);
+
+      // Active wall torch light pools (matching in-game torch illumination!)
+      var activeTorches = [];
+      for (var ti0 = 0; ti0 < WALL_TORCHES.length; ti0++) {
+        var wt = WALL_TORCHES[ti0];
+        var dtx0 = wt.x - camPos.x;
+        var dty0 = wt.y - camPos.y;
+        if (dtx0 * dtx0 + dty0 * dty0 > 144) continue;
+        var ph = wt.phase;
+        var tf = 1.0 + Math.sin(state.time * 8.2 + ph) * 0.065 + Math.cos(state.time * 19.1 + ph * 1.6) * 0.038;
+        var tr = 3.85 * tf;
+        activeTorches.push({
+          x: wt.x, y: wt.y, rad: tr, radSq: tr * tr, invRad: 1 / tr, flicker: tf, phase: ph
+        });
+      }
+      var numTorches = activeTorches.length;
+
+      function sampleTorch(wx, wy) {
+        var boost = 0;
+        for (var i = 0; i < numTorches; i++) {
+          var at = activeTorches[i];
+          var dx = wx - at.x;
+          var dy = wy - at.y;
+          var dSq = dx * dx + dy * dy;
+          if (dSq < at.radSq) {
+            var nt = 1 - Math.sqrt(dSq) * at.invRad;
+            boost += nt * nt * 0.94 * at.flicker;
+          }
+        }
+        return boost > 1.22 ? 1.22 : boost;
+      }
+
+      // 1. FLOOR & CEILING WITH MOSSY MIST & BAYER DITHERING
+      var camLeftX = (0 - centerShift) * 2;
+      var camRightX = (1 - centerShift) * 2;
+      var rayDirX0 = dirX + planeX * camLeftX;
+      var rayDirY0 = dirY + planeY * camLeftX;
+      var rayDirX1 = dirX + planeX * camRightX;
+      var rayDirY1 = dirY + planeY * camRightX;
+
+      var fData = floorPix.data;
+      var fW = floorPix.width;
+      var fH = floorPix.height;
+      var cData = ceilPix.data;
+      var cW = ceilPix.width;
+      var cH = ceilPix.height;
+
+      for (var y = 0; y < H; y++) {
+        var rowOff = y * W * 4;
+        var bRowOff = (y & 3) * 4;
+        var scanDim = (y & 1) === 1 ? 0.88 : 1.0; // Subtle CRT scanline
+        var p = y - horizon;
+        if (p === 0) {
+          for (var x0 = 0; x0 < W; x0++) {
+            var i0 = rowOff + x0 * 4;
+            frameData[i0] = mistR;
+            frameData[i0 + 1] = mistG;
+            frameData[i0 + 2] = mistB;
+            frameData[i0 + 3] = 255;
+          }
+          continue;
+        }
+
+        var isFloor = p > 0;
+        var absP = isFloor ? p : -p;
+        var rowDist = halfH / absP;
+        var baseShade = computeShade(rowDist, lightRad) * (isFloor ? 0.92 : 0.68);
+        var farMist = clamp((rowDist - 2.4) / 5.5, 0, 1);
+
+        if (baseShade <= 0.004 && (numTorches === 0 || rowDist > 10.5)) {
+          for (var xb = 0; xb < W; xb++) {
+            var ib = rowOff + xb * 4;
+            frameData[ib] = mistR * scanDim;
+            frameData[ib + 1] = mistG * scanDim;
+            frameData[ib + 2] = mistB * scanDim;
+            frameData[ib + 3] = 255;
+          }
+          continue;
+        }
+
+        var stepX = (rowDist * (rayDirX1 - rayDirX0)) * invW;
+        var stepY = (rowDist * (rayDirY1 - rayDirY0)) * invW;
+        var fx = camPos.x + rowDist * rayDirX0;
+        var fy = camPos.y + rowDist * rayDirY0;
+        var srcD = isFloor ? fData : cData;
+        var sw = isFloor ? fW : cW;
+        var sh = isFloor ? fH : cH;
+
+        for (var x = 0; x < W; x++) {
+          var tb = numTorches > 0 ? sampleTorch(fx, fy) * (isFloor ? 0.95 : 0.72) : 0;
+          var dither = BAYER4[bRowOff + (x & 3)] * 0.055;
+          var shVal = baseShade + dither;
+          if (shVal < 0) shVal = 0;
+
+          var idx = rowOff + x * 4;
+          if (shVal <= 0.003 && tb <= 0.004) {
+            frameData[idx] = mistR * scanDim;
+            frameData[idx + 1] = mistG * scanDim;
+            frameData[idx + 2] = mistB * scanDim;
+            frameData[idx + 3] = 255;
+          } else {
+            var tx = ((Math.floor(fx * sw) % sw) + sw) % sw;
+            var ty = ((Math.floor(fy * sh) % sh) + sh) % sh;
+            var ti = (ty * sw + tx) * 4;
+
+            var rm = shVal * lightR + tb * 1.24;
+            var gm = shVal * lightG + tb * 0.76;
+            var bm = shVal * lightB + tb * 0.34;
+
+            var rr = (srcD[ti] * rm * (1 - farMist * 0.30) + mistR * farMist) * scanDim;
+            var gg = (srcD[ti + 1] * gm * (1 - farMist * 0.28) + mistG * farMist) * scanDim;
+            var bb = (srcD[ti + 2] * bm * (1 - farMist * 0.30) + mistB * farMist) * scanDim;
+            frameData[idx] = rr > 255 ? 255 : rr;
+            frameData[idx + 1] = gg > 255 ? 255 : gg;
+            frameData[idx + 2] = bb > 255 ? 255 : bb;
+            frameData[idx + 3] = 255;
+          }
+          fx += stepX;
+          fy += stepY;
+        }
+      }
+
+      // 2. WALLS WITH DREAMLIKE PSYCHEDELIC SIDE-WALL RIPPLE, BREATHING & HUE DRIFT
+      for (var col = 0; col < W; col++) {
+        var camX = (col * invW - centerShift) * 2;
+        var rdx = dirX + planeX * camX;
+        var rdy = dirY + planeY * camX;
+
+        var mapX = Math.floor(camPos.x);
+        var mapY = Math.floor(camPos.y);
+        var dDistX = rdx === 0 ? 1e30 : Math.abs(1 / rdx);
+        var dDistY = rdy === 0 ? 1e30 : Math.abs(1 / rdy);
+
+        var stX, stY, sDistX, sDistY;
+        if (rdx < 0) {
+          stX = -1;
+          sDistX = (camPos.x - mapX) * dDistX;
+        } else {
+          stX = 1;
+          sDistX = (mapX + 1.0 - camPos.x) * dDistX;
+        }
+        if (rdy < 0) {
+          stY = -1;
+          sDistY = (camPos.y - mapY) * dDistY;
+        } else {
+          stY = 1;
+          sDistY = (mapY + 1.0 - camPos.y) * dDistY;
+        }
+
+        var hit = false;
+        var side = 0;
+        var steps = 26;
+        while (!hit && steps-- > 0) {
+          if (sDistX < sDistY) {
+            sDistX += dDistX;
+            mapX += stX;
+            side = 0;
+          } else {
+            sDistY += dDistY;
+            mapY += stY;
+            side = 1;
+          }
+          if (mapY < 0 || mapY >= MAP_H || mapX < 0 || mapX >= MAP_W || GRID[mapY][mapX] === 1) {
+            hit = true;
+          }
+        }
+
+        var perpDist = side === 0 ? sDistX - dDistX : sDistY - dDistY;
+        if (perpDist < 0.05) perpDist = 0.05;
+        zBuffer[col] = perpDist;
+
+        // Stronger dreamlike warp on side walls & mid-to-far corridor depths
+        var sideFactor = clamp(Math.abs(camX), 0, 1.15);
+        var distDream = clamp((perpDist - 0.65) / 3.2, 0, 1);
+        var wallWarp = clamp(distDream * 0.85 + sideFactor * 0.70, 0, 1.35);
+
+        var waveY = (
+          Math.sin(state.time * 1.45 + col * 0.045 + perpDist * 1.15) * 4.2 +
+          Math.cos(state.time * 0.82 - perpDist * 0.72 + col * 0.02) * 2.0
+        ) * wallWarp;
+
+        // Subtle breathing wall height distortion
+        var heightBreath = 1.0 + Math.sin(state.time * 0.95 + perpDist * 0.9 + col * 0.028) * 0.048 * wallWarp;
+        var lineH = Math.floor((H / perpDist) * heightBreath);
+        var drawStart = Math.floor(horizon - lineH * 0.5 + waveY);
+        var drawEnd = drawStart + lineH;
+        var yStart = drawStart < 0 ? 0 : drawStart;
+        var yEnd = drawEnd >= H ? H - 1 : drawEnd;
+
+        var sideShade = side === 1 ? 0.74 : 1.0;
+        var wShade = computeShade(perpDist, lightRad) * sideShade;
+        var hitX = camPos.x + perpDist * rdx;
+        var hitY = camPos.y + perpDist * rdy;
+        var wTorch = numTorches > 0 ? sampleTorch(hitX, hitY) * (side === 1 ? 0.86 : 1.0) : 0;
+        var wMist = clamp((perpDist - 2.0) / 5.0, 0, 1);
+
+        if (wShade <= 0.004 && wTorch <= 0.004) {
+          for (var wy0 = yStart; wy0 <= yEnd; wy0++) {
+            var sd0 = (wy0 & 1) === 1 ? 0.88 : 1.0;
+            var wi0 = (wy0 * W + col) * 4;
+            frameData[wi0] = mistR * sd0;
+            frameData[wi0 + 1] = mistG * sd0;
+            frameData[wi0 + 2] = mistB * sd0;
+            frameData[wi0 + 3] = 255;
+          }
+          continue;
+        }
+
+        var wallIdx = (((mapX * 7 + mapY * 13) % numWalls) + numWalls) % numWalls;
+        var wTex = wallPix[wallIdx];
+        var wData = wTex.data;
+        var texW = wTex.width;
+        var texH = wTex.height;
+
+        var wallX = side === 0 ? camPos.y + perpDist * rdy : camPos.x + perpDist * rdx;
+        wallX -= Math.floor(wallX);
+
+        var baseTexX = Math.floor(wallX * texW);
+        if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) {
+          baseTexX = texW - baseTexX - 1;
+        }
+        baseTexX = clamp(baseTexX, 0, texW - 1);
+
+        var texStep = texH / Math.max(1, lineH);
+        var texPos = (yStart - drawStart) * texStep;
+
+        // Traveling muted psychedelic hue shimmer along torchlit side walls (mossy verdigris <-> rust <-> twilight plum)
+        var colHue = Math.sin(state.time * 0.88 + perpDist * 1.2 + col * 0.035);
+        var colHue2 = Math.cos(state.time * 0.56 - perpDist * 0.85 + sideFactor * 2.1);
+        var tintAmp = 0.22 * wallWarp;
+        var baseR = wShade * lightR + wTorch * 1.24;
+        var baseG = wShade * lightG + wTorch * 0.76;
+        var baseB = wShade * lightB + wTorch * 0.34;
+        var rMult = baseR * (0.98 + colHue * tintAmp);
+        var gMult = baseG * (1.03 + colHue2 * tintAmp * 0.95);
+        var bMult = baseB * (0.96 - colHue * tintAmp * 1.1 + colHue2 * tintAmp * 0.65);
+
+        var vRippleCol = Math.sin(state.time * 1.12 + col * 0.075 + perpDist) * wallWarp * 1.4;
+        var litStrength = wShade + wTorch;
+
+        for (var wy = yStart; wy <= yEnd; wy++) {
+          var rawTexY = (texPos + vRippleCol) | 0;
+          var texY = ((rawTexY % texH) + texH) % texH;
+          texPos += texStep;
+
+          var texX = baseTexX;
+          if (wallWarp > 0.06) {
+            var uOff = Math.round(
+              Math.sin(state.time * 1.55 + wy * 0.13 + perpDist * 1.25) * wallWarp * 2.6 +
+              Math.cos(state.time * 0.88 - wy * 0.065 + col * 0.03) * wallWarp * 1.1
+            );
+            texX = ((baseTexX + uOff) % texW + texW) % texW;
+          }
+
+          var tIdx = (texY * texW + texX) * 4;
+          var fIdx = (wy * W + col) * 4;
+          var sd = (wy & 1) === 1 ? 0.88 : 1.0;
+          var bDith = BAYER4[(wy & 3) * 4 + (col & 3)] * 5 * wMist;
+
+          // Subtle vertical chromatic breath across the rippling torchlit stone
+          var yTint = Math.sin(state.time * 0.72 + wy * 0.055 + perpDist) * 0.09 * wallWarp;
+
+          var wr = (wData[tIdx] * (rMult + yTint * litStrength) * (1 - wMist * 0.25) + mistR * wMist + bDith) * sd;
+          var wg = (wData[tIdx + 1] * (gMult - yTint * 0.5 * litStrength) * (1 - wMist * 0.22) + mistG * wMist + bDith) * sd;
+          var wb = (wData[tIdx + 2] * (bMult + yTint * 1.2 * litStrength) * (1 - wMist * 0.25) + mistB * wMist + bDith) * sd;
+          frameData[fIdx] = wr < 0 ? 0 : (wr > 255 ? 255 : wr);
+          frameData[fIdx + 1] = wg < 0 ? 0 : (wg > 255 ? 255 : wg);
+          frameData[fIdx + 2] = wb < 0 ? 0 : (wb > 255 ? 255 : wb);
+          frameData[fIdx + 3] = 255;
+        }
+      }
+
+      // 3. SUBTLE RETRO ANALOG CRT GRAIN (lightweight sparse noise specks in darks)
+      var grainSeed = (state.time * 24) | 0;
+      for (var g = 0; g < 260; g++) {
+        var gx = ((g * 73856093 ^ grainSeed * 19349663) >>> 0) % W;
+        var gy = ((g * 83492791 ^ grainSeed * 297121507) >>> 0) % H;
+        var gi = (gy * W + gx) * 4;
+        var gn = ((g + grainSeed) & 1) ? 10 : -8;
+        frameData[gi] = clamp(frameData[gi] + gn, 0, 255);
+        frameData[gi + 1] = clamp(frameData[gi + 1] + gn, 0, 255);
+        frameData[gi + 2] = clamp(frameData[gi + 2] + gn, 0, 255);
+      }
+
+      ctx.putImageData(frameImg, 0, 0);
+
+      // 4. Z-BUFFERED SPRITES: WALL TORCHES & ALCOVE PROPS
+      var invDet = 1.0 / (planeX * dirY - dirX * planeY);
+      var sprites = [];
+
+      // Wall torches
+      for (var st = 0; st < numTorches; st++) {
+        var at2 = activeTorches[st];
+        var fIdxT = Math.floor(state.time * 7.5 + at2.phase * 2) % 3;
+        sprites.push({
+          kind: 'torch',
+          x: at2.x, y: at2.y,
+          spriteKey: 'wall_torch_' + fIdxT,
+          scaleW: 0.34, scaleH: 0.44, vMove: -0.06,
+          selfLit: true,
+          alpha: 1.0,
+          distSq: (at2.x - camPos.x) * (at2.x - camPos.x) + (at2.y - camPos.y) * (at2.y - camPos.y)
+        });
+      }
+
+      // Alcove props
+      for (var sp = 0; sp < STATIC_PROPS.length; sp++) {
+        var pr = STATIC_PROPS[sp];
+        var pdx = pr.x - camPos.x;
+        var pdy = pr.y - camPos.y;
+        var pdSq = pdx * pdx + pdy * pdy;
+        if (pdSq > 75) continue;
+        sprites.push({
+          kind: 'prop',
+          x: pr.x, y: pr.y,
+          spriteKey: pr.spriteKey,
+          scaleW: pr.scaleW, scaleH: pr.scaleH, vMove: pr.vMove,
+          selfLit: false,
+          alpha: 1.0,
+          distSq: pdSq
+        });
+      }
+
+      sprites.sort(function (a, b) { return b.distSq - a.distSq; });
+
+      for (var si = 0; si < sprites.length; si++) {
+        var s = sprites[si];
+        var sx = s.x - camPos.x;
+        var sy = s.y - camPos.y;
+        var transformX = invDet * (dirY * sx - dirX * sy);
+        var transformY = invDet * (-planeY * sx + planeX * sy);
+        if (transformY <= 0.18 || transformY > 9.5) continue;
+
+        var screenX = Math.floor(W * (centerShift + 0.5 * (transformX / transformY)));
+
+        var sprCanvas = DF.Textures.sprites[s.spriteKey];
+        if (!sprCanvas) continue;
+
+        var sprH = Math.abs(Math.floor((H / transformY) * s.scaleH));
+        var sprW = Math.abs(Math.floor((H / transformY) * s.scaleW));
+        if (sprH < 2 || sprW < 2) continue;
+
+        var vShift = Math.floor((H / transformY) * s.vMove);
+        var drawStartY = Math.floor(horizon - sprH * 0.5 + vShift);
+        var drawStartX = Math.floor(screenX - sprW * 0.5);
+        var drawEndX = drawStartX + sprW;
+
+        var x0s = Math.max(0, drawStartX);
+        var x1s = Math.min(W - 1, drawEndX);
+
+        var shadeS = s.selfLit ? 1.0 : clamp(computeShade(transformY, lightRad) + sampleTorch(s.x, s.y) * 0.9, 0, 1);
+        if (shadeS <= 0.05) continue;
+
+        ctx.save();
+        ctx.globalAlpha = s.alpha * (s.selfLit ? 1.0 : clamp(shadeS * 1.15, 0.15, 1.0));
+
+        var srcW = sprCanvas.width;
+        var srcH = sprCanvas.height;
+        var spanStart = -1;
+        for (var stripe = x0s; stripe <= x1s + 1; stripe++) {
+          var visCol = stripe <= x1s && transformY < zBuffer[stripe];
+          if (visCol && spanStart === -1) {
+            spanStart = stripe;
+          } else if (!visCol && spanStart !== -1) {
+            var spanW = stripe - spanStart;
+            var u0 = ((spanStart - drawStartX) / sprW) * srcW;
+            var uW = (spanW / sprW) * srcW;
+            if (uW > 0.01) {
+              ctx.drawImage(sprCanvas, u0, 0, uW, srcH, spanStart, drawStartY, spanW, sprH);
+            }
+            spanStart = -1;
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    return {
+      render: render,
+      reset: function () {
+        state.surgeActive = false;
+        state.surgeTimer = 0;
+      },
+      triggerSurge: function () {
+        state.surgeActive = true;
+        state.surgeTimer = 0;
+      },
+      getSurgeDuration: function () {
+        return state.surgeDuration;
+      }
+    };
+  }
+
   DF.Raycaster = {
-    create: createRaycaster
+    create: createRaycaster,
+    createTitleRenderer: createTitleRenderer
   };
 })(window.DF);

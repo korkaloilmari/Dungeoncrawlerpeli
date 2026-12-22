@@ -1691,6 +1691,19 @@ window.DF = window.DF || {};
       toneEnv('triangle', midiToFreq(N.A4), midiToFreq(N.A4), now, 0.22, 0.15, 0.005, 0.4);
       toneEnv('triangle', midiToFreq(N.D5), midiToFreq(N.D5), now + 0.08, 0.38, 0.18, 0.005, 0.55);
       toneEnv('sine', midiToFreq(N.A5), midiToFreq(N.A5), now + 0.14, 0.42, 0.12, 0.01, 0.6);
+    },
+
+    titleSurge: function () {
+      var now = engine.ctx.currentTime;
+      // Deep subterranean stone rumble diving into the dark corridor (~0.95s)
+      toneEnv('sawtooth', 82, 30, now, 0.96, 0.22, 0.05, 0.72);
+      toneEnv('sine', 112, 42, now, 0.92, 0.25, 0.04, 0.65);
+      // Accelerating rushing corridor wind + stone tunnel pressure
+      noiseBurst(now, 0.94, 'bandpass', 210, 1480, 1.8, 0.25, 0.76);
+      noiseBurst(now + 0.10, 0.80, 'lowpass', 640, 170, 1.1, 0.20, 0.70);
+      // Faint eerie dark-dungeon harmonic bend echoing into the depths
+      toneEnv('triangle', midiToFreq(N.D4), midiToFreq(N.D4) * 0.95, now + 0.04, 0.86, 0.09, 0.14, 0.84);
+      toneEnv('sine', midiToFreq(N.A4), midiToFreq(N.A4 - 1), now + 0.12, 0.82, 0.07, 0.18, 0.88);
     }
   };
 
@@ -1728,7 +1741,7 @@ window.DF = window.DF || {};
       return;
     }
     var tpl = DF.Inventory ? DF.Inventory.getTemplate(item) : null;
-    if (tpl && tpl.repairAll) {
+    if (tpl && (tpl.repairAll || tpl.repairOne)) {
       playSfx('consumeRepair');
     } else if (tpl && (tpl.thirst >= 8 && !tpl.hunger)) {
       playSfx('consumeDrink');
@@ -1972,6 +1985,8 @@ window.DF = window.DF || {};
           setTimeout(function () { playSfx('manaDrain'); }, 110);
         } else if (ev.type === 'poison_dmg' || ev.type === 'player_poisoned') {
           setTimeout(function () { playSfx('poisonTick'); }, 90);
+        } else if (ev.type === 'enemy_defend') {
+          setTimeout(function () { playSfx('shieldBlock'); }, 70);
         } else if (ev.type === 'enemy_attack') {
           var eAtk = findEnemyById(state, ev.enemyId);
           var isRanged = eAtk && (eAtk.attackRange || 1) > 1;

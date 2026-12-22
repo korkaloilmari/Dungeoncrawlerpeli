@@ -16,7 +16,10 @@ window.DF = window.DF || {};
     activeModal: null, // 'inventory' | 'talents' | 'death' | null
     rafId: null,
     lastTs: 0,
-    titleAnim: null,
+    titleRenderer: null,
+    titleAnimId: null,
+    titleLastTs: 0,
+    titleTransitioning: false,
     deathAnim: null,
     deathSkullBase: null,
 
@@ -64,11 +67,14 @@ window.DF = window.DF || {};
       screens[i].classList.remove('active');
     }
     $(screenId).classList.add('active');
-    if (screenId === 'screen-title') {
-      refreshTitleContinueButton();
-      startTitleScreenAnimation();
+    var isMenu = (screenId === 'screen-title' || screenId === 'screen-create');
+    var bgCanvas = $('title-bg-canvas');
+    if (bgCanvas) bgCanvas.classList.toggle('hidden', !isMenu);
+    if (isMenu) {
+      if (screenId === 'screen-title') refreshTitleContinueButton();
+      startTitleScreen();
     } else {
-      stopTitleScreenAnimation();
+      stopTitleScreen();
     }
   }
 
@@ -146,11 +152,51 @@ window.DF = window.DF || {};
     return deckIds;
   }
 
-  function renderWeaponPickerGrid(parentEl, labelText, selectedId, onPick) {
-    var lbl = document.createElement('div');
-    lbl.className = 'weapon-hand-label';
-    lbl.textContent = labelText;
-    parentEl.appendChild(lbl);
+  function renderHandsPreviewCanvas(canvas, leftItemId, rightItemId) {
+    if (!canvas || !DF.Textures) return;
+    if (!DF.Textures.initialized) DF.Textures.init();
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width;
+    var H = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, W, H);
+
+    // Soft transparent torch-ember halo behind the floating weapon hands (lets 3D dungeon breathe behind!)
+    var grad = ctx.createRadialGradient(W * 0.5, H * 0.66, 8, W * 0.5, H * 0.62, W * 0.48);
+    grad.addColorStop(0, 'rgba(196, 114, 46, 0.24)');
+    grad.addColorStop(0.52, 'rgba(52, 68, 46, 0.12)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    function drawHandPreview(itemId, isLeft) {
+      var tpl = DF.ITEMS[itemId];
+      var vmKey = tpl && tpl.icon && DF.Textures.viewmodels[tpl.icon] ? tpl.icon : 'bare';
+      var vm = DF.Textures.viewmodels[vmKey];
+      if (!vm) return;
+      var isShield = vmKey === 'shield_wood' || vmKey === 'shield_iron';
+      var flipX = isShield ? !isLeft : isLeft;
+      var drawSize = isShield ? 86 : 88;
+      var cx = isLeft ? W * 0.27 : W * 0.73;
+      var cy = H - drawSize * 0.42;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(vm, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    }
+
+    drawHandPreview(leftItemId, true);
+    drawHandPreview(rightItemId, false);
+  }
+
+  function renderWeaponPickerGrid(parentEl, labelText, handBadge, selectedId, onPick) {
+    var head = document.createElement('div');
+    head.className = 'weapon-hand-header';
+    head.innerHTML =
+      '<span class="weapon-hand-badge">' + escapeHtml(handBadge) + '</span>' +
+      '<span class="weapon-hand-label">' + escapeHtml(labelText) + '</span>';
+    parentEl.appendChild(head);
 
     var grid = document.createElement('div');
     grid.className = 'weapon-mini-grid';
@@ -162,19 +208,23 @@ window.DF = window.DF || {};
         var cardTpl = DF.CARDS[w.cardId];
         if (!tpl) return;
         var iconUrl = DF.Textures ? DF.Textures.getIconDataUrl(tpl.icon || 'sword') : '';
+        var roleShort = (w.role || '').split('•')[1] ? (w.role.split('•')[1].trim()) : (w.role || '');
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'choice-card weapon-mini-card' + (selectedId === w.itemId ? ' selected' : '');
         btn.innerHTML =
           '<div class="weapon-choice-row">' +
-            '<img class="weapon-choice-icon mini" src="' + iconUrl + '" alt="" />' +
+            '<div class="weapon-icon-frame">' +
+              '<img class="weapon-choice-icon mini" src="' + iconUrl + '" alt="" />' +
+            '</div>' +
             '<div class="weapon-choice-info">' +
               '<div class="choice-name mini">' + escapeHtml(tpl.name) + '</div>' +
-              '<div class="choice-meta">+' + (w.cardCount || 5) + '× ' + escapeHtml(cardTpl ? cardTpl.name : w.cardId) + '</div>' +
+              '<div class="weapon-role-sub">' + escapeHtml(roleShort) + '</div>' +
+              '<div class="weapon-card-pill">+' + (w.cardCount || 5) + '× ' + escapeHtml(cardTpl ? cardTpl.name : w.cardId) + '</div>' +
             '</div>' +
           '</div>';
         btn.onclick = function () {
-          if (DF.Audio) DF.Audio.play('uiClick');
+          if (DF.Audio) DF.Audio.play('itemEquip');
           onPick(w.itemId);
           renderCharacterCreation();
         };
@@ -192,26 +242,50 @@ window.DF = window.DF || {};
     var raceList = $('race-list');
     raceList.innerHTML = '';
     var raceIds = Object.keys(DF.RACES);
+    var raceCrests = { ihminen: '✠', haltia: '✦', kaapio: '❖' };
+
     for (var i = 0; i < raceIds.length; i++) {
       (function (r) {
         var locked = !UNLOCKED_RACES[r.id];
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'choice-card' +
+        btn.className = 'choice-card race-card' +
           (app.selectedRace === r.id ? ' selected' : '') +
           (locked ? ' locked-choice' : '');
         btn.disabled = locked;
-        var rCardsText = (r.starterCards && r.starterCards.length > 0)
-          ? r.starterCards.map(function (cid) { return DF.CARDS[cid] ? DF.CARDS[cid].name : cid; }).join(', ')
-          : '';
+
+        var chipsHtml = '';
+        if (!locked && r.starterCards && r.starterCards.length > 0) {
+          chipsHtml = '<div class="race-card-chips">';
+          for (var rc = 0; rc < r.starterCards.length; rc++) {
+            var cTpl = DF.CARDS[r.starterCards[rc]];
+            if (!cTpl) continue;
+            chipsHtml +=
+              '<span class="mini-card-chip" title="' + escapeHtml(cTpl.desc || '') + '">' +
+                '<span class="chip-mana">' + (cTpl.manaCost || 0) + '</span>' +
+                escapeHtml(cTpl.name) +
+              '</span>';
+          }
+          chipsHtml += '</div>';
+        }
+
         btn.innerHTML =
           '<div class="choice-head">' +
-            '<div class="choice-name">' + escapeHtml(r.name) + '</div>' +
+            '<div class="race-title-wrap">' +
+              '<span class="race-crest" aria-hidden="true">' + (raceCrests[r.id] || '❖') + '</span>' +
+              '<div class="choice-name">' + escapeHtml(r.name) + '</div>' +
+            '</div>' +
             (locked ? '<span class="lock-tag">LUKITTU</span>' : '<span class="race-tag">+5 KORTTIA</span>') +
           '</div>' +
-          (locked ? '' : ('<div class="choice-desc">' + escapeHtml(r.desc) + '</div>')) +
-          (locked ? '' : ('<div class="choice-meta">HP ' + r.stats.maxHp + ' • Mana ' + r.stats.maxMana + ' • ' + escapeHtml(r.racialSkill.name) + '</div>')) +
-          (!locked && rCardsText ? ('<div class="choice-meta" style="color:#dec07c;">Kortit: ' + escapeHtml(rCardsText) + '</div>') : '');
+          (locked
+            ? '<div class="choice-desc locked-desc">Avautuu myöhemmin syvyyksissä.</div>'
+            : ('<div class="choice-desc">' + escapeHtml(r.desc) + '</div>' +
+               '<div class="race-stat-pills">' +
+                 '<span class="rpill is-hp">HP ' + r.stats.maxHp + '</span>' +
+                 '<span class="rpill is-mana">Mana ' + r.stats.maxMana + '</span>' +
+                 '<span class="rpill is-skill">Kyky: ' + escapeHtml(r.racialSkill.name) + '</span>' +
+               '</div>' +
+               chipsHtml));
         if (!locked) {
           btn.onclick = function () {
             if (DF.Audio) DF.Audio.play('uiClick');
@@ -226,10 +300,10 @@ window.DF = window.DF || {};
     // Column 2: Two-weapon selector (Right hand + Left hand, 5 basic cards each)
     var weaponsCol = $('class-list');
     weaponsCol.innerHTML = '';
-    renderWeaponPickerGrid(weaponsCol, 'Oikea käsi (+5 peruskorttia)', app.selectedRightWeapon, function (id) {
+    renderWeaponPickerGrid(weaponsCol, 'Oikea käsi', 'OIK', app.selectedRightWeapon, function (id) {
       app.selectedRightWeapon = id;
     });
-    renderWeaponPickerGrid(weaponsCol, 'Vasen käsi (+5 peruskorttia)', app.selectedLeftWeapon, function (id) {
+    renderWeaponPickerGrid(weaponsCol, 'Vasen käsi', 'VAS', app.selectedLeftWeapon, function (id) {
       app.selectedLeftWeapon = id;
     });
 
@@ -247,29 +321,62 @@ window.DF = window.DF || {};
 
     var rItem = DF.ITEMS[app.selectedRightWeapon];
     var lItem = DF.ITEMS[app.selectedLeftWeapon];
-    var starterDeck = getSelectedStarterDeck();
+    var baseArmor = (race.stats.armor || 0) + (mods.armor || 0) +
+      (coatTpl && coatTpl.armorBonus ? coatTpl.armorBonus : 0) +
+      (rItem && rItem.armorBonus ? rItem.armorBonus : 0) +
+      (lItem && lItem.armorBonus ? lItem.armorBonus : 0);
 
-    var gearNames = [];
-    if (rItem) gearNames.push(rItem.name);
-    if (lItem) gearNames.push(lItem.name);
-    if (cls.startingGear.coat) gearNames.push(DF.ITEMS[cls.startingGear.coat].name);
-    if (cls.startingGear.backpack) gearNames.push(DF.ITEMS[cls.startingGear.backpack].name);
+    var starterDeck = getSelectedStarterDeck();
+    var deckCounts = {};
+    var deckOrder = [];
+    for (var di = 0; di < starterDeck.length; di++) {
+      var did = starterDeck[di];
+      if (!deckCounts[did]) { deckCounts[did] = 0; deckOrder.push(did); }
+      deckCounts[did] += 1;
+    }
+
+    var deckChipsHtml = '<div class="summary-deck-chips">';
+    for (var dj = 0; dj < deckOrder.length; dj++) {
+      var cid = deckOrder[dj];
+      var ct = DF.CARDS[cid];
+      var reqCls = ct && ct.requires ? (' req-' + ct.requires) : ' req-race';
+      deckChipsHtml +=
+        '<span class="mini-card-chip' + reqCls + '" title="' + escapeHtml(ct ? (ct.desc || '') : '') + '">' +
+          '<span class="chip-count">' + deckCounts[cid] + '×</span>' +
+          escapeHtml(ct ? ct.name : cid) +
+        '</span>';
+    }
+    deckChipsHtml += '</div>';
 
     $('create-summary').innerHTML =
-      '<div class="gold-text" style="font-family:var(--font-pixel-ui);font-size:13px;">' +
-        escapeHtml(race.name + ' • ' + (rItem ? rItem.name : '') + ' & ' + (lItem ? lItem.name : '')) +
+      '<div class="create-preview-stage">' +
+        '<canvas id="create-hands-preview" class="create-hands-canvas" width="240" height="92"></canvas>' +
+        '<div class="preview-hand-tags">' +
+          '<span>VAS: <strong>' + escapeHtml(lItem ? lItem.name : '—') + '</strong></span>' +
+          '<span>OIK: <strong>' + escapeHtml(rItem ? rItem.name : '—') + '</strong></span>' +
+        '</div>' +
       '</div>' +
-      '<div class="summary-stats">' +
-        '<div>HP: <strong>' + maxHp + '</strong></div>' +
-        '<div>Mana: <strong>' + maxMana + '</strong></div>' +
-        '<div>Stamina: <strong>' + maxStamina + '</strong></div>' +
-        '<div>VOI: <strong>' + str + '</strong></div>' +
-        '<div>KET: <strong>' + dex + '</strong></div>' +
-        '<div>ÄLY: <strong>' + intel + '</strong></div>' +
+      '<div class="summary-hero-bar">' +
+        '<span class="summary-hero-name">' + escapeHtml(race.name) + '</span>' +
+        '<span class="summary-hero-skill">Kyky: ' + escapeHtml(race.racialSkill.name) + '</span>' +
       '</div>' +
-      '<div><strong>Rotukyky:</strong> ' + escapeHtml(race.racialSkill.name) + '</div>' +
-      '<div><strong>Kädet:</strong> ' + escapeHtml((rItem ? rItem.name : '—') + ' + ' + (lItem ? lItem.name : '—')) + '</div>' +
-      '<div><strong>Aloituspakka (' + starterDeck.length + '):</strong> ' + escapeHtml(formatDeckSummary(starterDeck)) + '</div>';
+      '<div class="summary-vitals">' +
+        '<div class="svital is-hp"><span class="sv-lbl">HP</span><strong>' + maxHp + '</strong></div>' +
+        '<div class="svital is-mana"><span class="sv-lbl">Mana</span><strong>' + maxMana + '</strong></div>' +
+        '<div class="svital is-armor"><span class="sv-lbl">Panssari</span><strong>' + baseArmor + '</strong></div>' +
+      '</div>' +
+      '<div class="summary-attrs">' +
+        '<span>VOI <strong>' + str + '</strong></span>' +
+        '<span>KET <strong>' + dex + '</strong></span>' +
+        '<span>ÄLY <strong>' + intel + '</strong></span>' +
+        '<span>STA <strong>' + maxStamina + '</strong></span>' +
+      '</div>' +
+      '<div class="summary-deck-section">' +
+        '<div class="summary-deck-label">Aloituspakka (' + starterDeck.length + ' korttia)</div>' +
+        deckChipsHtml +
+      '</div>';
+
+    renderHandsPreviewCanvas($('create-hands-preview'), app.selectedLeftWeapon, app.selectedRightWeapon);
   }
 
   function fitCanvas() {
@@ -332,6 +439,10 @@ window.DF = window.DF || {};
     refreshHud();
     fitCanvas();
 
+    if (DF.Tutorial && !DF.Tutorial.hasSeen()) {
+      openTutorialModal(0);
+    }
+
     if (!app.rafId) {
       app.lastTs = performance.now();
       app.rafId = requestAnimationFrame(gameLoop);
@@ -366,8 +477,6 @@ window.DF = window.DF || {};
     var magic = DF.Inventory.getMagicSummary(inv);
 
     $('hud-char-title').textContent = p.raceName + ' ' + p.className;
-    $('hud-level').textContent = p.level;
-    $('hud-xp').textContent = p.xp + '/' + p.xpToNext;
     $('hud-depth').textContent = st.dungeon.depth;
     $('hud-turns').textContent = p.turns;
     $('hud-kills').textContent = p.kills;
@@ -989,7 +1098,7 @@ window.DF = window.DF || {};
           '<div class="sc-desc">' + formatCardDescHtml(cs.desc) + '</div>' +
         '</div>' +
         '<div class="sc-footer">' +
-          '<span class="sc-type">ETÄ: ' + (cs.range || 0) + '</span>' +
+          '<span class="sc-type">KANTAMA: ' + (cs.range || 0) + '</span>' +
           footerRightHtml +
         '</div>' +
       '</div>'
@@ -1303,7 +1412,10 @@ window.DF = window.DF || {};
 
     var metaParts = [];
     if (activeBoss.intent && activeBoss.intent.label) {
-      metaParts.push('<span class="boss-meta-tag intent">Aie: ' + escapeHtml(activeBoss.intent.label) + '</span>');
+      var bossDisp = (DF.Combat && DF.Combat.formatEnemyIntentDisplay)
+        ? DF.Combat.formatEnemyIntentDisplay(app.state, activeBoss, true)
+        : null;
+      metaParts.push('<span class="boss-meta-tag intent">Aie: ' + escapeHtml(bossDisp ? bossDisp.fullText : activeBoss.intent.label) + '</span>');
     }
     if (activeBoss.armor > 0) metaParts.push('<span class="boss-meta-tag">Panssari ' + activeBoss.armor + '</span>');
     if (activeBoss.wounds) {
@@ -1440,24 +1552,18 @@ window.DF = window.DF || {};
     var fx = p.x + dir.dx;
     var fy = p.y + dir.dy;
 
-    // 1. Enemy directly ahead -> play first playable attack card!
-    var enemy = DF.Dungeon.getEnemyAt(d, fx, fy);
-    if (enemy) {
-      tryPlayFirstAttackCardOn(enemy);
-      return;
-    }
-    // 2. Stairs under feet or directly ahead?
+    // 1. Stairs under feet or directly ahead?
     if ((d.stairs.x === p.x && d.stairs.y === p.y) || (d.stairs.x === fx && d.stairs.y === fy)) {
       tryDescendStairs();
       return;
     }
-    // 3. Chest ahead or under feet?
+    // 2. Chest ahead or under feet?
     var chest = DF.Dungeon.getChestAt(d, fx, fy) || DF.Dungeon.getChestAt(d, p.x, p.y);
     if (chest) {
       openChestLoot(chest);
       return;
     }
-    // 4. Loot pile under feet or ahead?
+    // 3. Loot pile under feet or ahead?
     var loot = DF.Dungeon.getLootAt(d, p.x, p.y) || DF.Dungeon.getLootAt(d, fx, fy);
     if (loot) {
       openInventoryModal({ type: 'loot', ref: loot });
@@ -1513,15 +1619,7 @@ window.DF = window.DF || {};
     if (!app.state || !app.raycaster || app.activeModal) return;
     var rect = e.target.getBoundingClientRect();
     var hit = app.raycaster.pickAt(e.clientX - rect.left, e.clientY - rect.top);
-    if (hit && hit.type === 'enemy' && hit.ref) {
-      var dist = DF.Dungeon.tileDist(app.state.player.x, app.state.player.y, hit.ref.x, hit.ref.y);
-      var intentLbl = hit.ref.intent ? (' • Aikomus: ' + hit.ref.intent.label) : '';
-      app.raycaster.setHoveredTarget(hit, {
-        label: hit.ref.name + ' [' + hit.ref.hp + '/' + hit.ref.maxHp + '] (' + dist + ' r)' + intentLbl
-      });
-    } else {
-      app.raycaster.setHoveredTarget(hit, null);
-    }
+    app.raycaster.setHoveredTarget(hit, null);
   }
 
   function handleCanvasClick(e) {
@@ -2065,6 +2163,11 @@ window.DF = window.DF || {};
               ev.stopPropagation();
               var tplDbl = DF.Inventory.getTemplate(it);
               if (tplDbl && tplDbl.category === 'consumable') {
+                if (tplDbl.repairOne) {
+                  app.invUi.selectedUid = it.uid;
+                  renderInventoryModal();
+                  return;
+                }
                 var rDbl = DF.Inventory.useConsumable(app.state, it.uid);
                 if (rDbl.ok && DF.Audio) DF.Audio.playConsumable(it);
                 app.invUi.selectedUid = null;
@@ -2111,7 +2214,7 @@ window.DF = window.DF || {};
       var mParts = [];
       if (tpl.multipliers.dmgMult != null) mParts.push('Vahinko ×' + tpl.multipliers.dmgMult);
       if (tpl.multipliers.blockMult != null) mParts.push('Torjunta ×' + tpl.multipliers.blockMult);
-      if (tpl.multipliers.spellDmgMult != null) mParts.push('Loitsut ×' + tpl.multipliers.spellDmgMult);
+      if (tpl.multipliers.spellDmgMult != null) mParts.push('Loitsuvahinko ×' + tpl.multipliers.spellDmgMult);
       if (tpl.multipliers.critMult != null) mParts.push('Kriittinen ×' + tpl.multipliers.critMult);
       if (mParts.length > 0) metaLines.push('Kertoimet: <strong style="color:#9ff08d;">' + mParts.join(', ') + '</strong>');
     }
@@ -2130,15 +2233,87 @@ window.DF = window.DF || {};
 
     // Consumable
     if (tpl.category === 'consumable' && found.location !== 'loot') {
-      addBtn(actEl, 'Käytä / Syö / Juo', function () {
-        var r = DF.Inventory.useConsumable(app.state, it.uid);
-        if (r.ok) {
-          if (DF.Audio) DF.Audio.playConsumable(it);
-          app.invUi.selectedUid = null;
-          refreshHud();
-          renderInventoryModal();
+      if (tpl.repairOne) {
+        var allGear = DF.Inventory.getAllItems(app.state.inventory);
+        var damaged = [];
+        for (var d = 0; d < allGear.length; d++) {
+          var g = allGear[d];
+          if (g.maxDurability != null && g.durability < g.maxDurability) {
+            damaged.push(g);
+          }
         }
-      }, true);
+        if (damaged.length === 0) {
+          var noDmgNote = document.createElement('div');
+          noDmgNote.className = 'muted';
+          noDmgNote.style.width = '100%';
+          noDmgNote.style.fontSize = '11px';
+          noDmgNote.textContent = 'Kaikki varusteesi ovat jo täydessä kunnossa.';
+          actEl.appendChild(noDmgNote);
+        } else {
+          var pickLbl = document.createElement('div');
+          pickLbl.className = 'muted';
+          pickLbl.style.width = '100%';
+          pickLbl.style.fontSize = '11px';
+          pickLbl.textContent = 'Valitse korjattava varuste (+' + tpl.repairOne + ' kuntoa):';
+          actEl.appendChild(pickLbl);
+
+          for (var dm = 0; dm < damaged.length; dm++) {
+            (function (targetItem) {
+              addBtn(
+                actEl,
+                'Korjaa: ' + targetItem.name + ' (' + targetItem.durability + '/' + targetItem.maxDurability + ')',
+                function () {
+                  var rRep = DF.Inventory.useConsumable(app.state, it.uid, targetItem.uid);
+                  if (rRep.ok) {
+                    if (DF.Audio) DF.Audio.playConsumable(it);
+                    DF.Combat.syncDerivedStats(app.state);
+                    app.invUi.selectedUid = rRep.consumed ? null : it.uid;
+                    refreshHud();
+                    renderInventoryModal();
+                  }
+                },
+                true
+              );
+            })(damaged[dm]);
+          }
+        }
+      } else {
+        addBtn(actEl, 'Käytä / Syö / Juo', function () {
+          var r = DF.Inventory.useConsumable(app.state, it.uid);
+          if (r.ok) {
+            if (DF.Audio) DF.Audio.playConsumable(it);
+            app.invUi.selectedUid = null;
+            refreshHud();
+            renderInventoryModal();
+          }
+        }, true);
+      }
+    }
+
+    // Quick-repair button directly on a damaged piece of gear if player has a Korjaussarja
+    if (found.location !== 'loot' && it.maxDurability != null && it.durability < it.maxDurability) {
+      var invItems = DF.Inventory.getAllItems(app.state.inventory);
+      var repairKit = null;
+      var repairKitTpl = null;
+      for (var rk = 0; rk < invItems.length; rk++) {
+        var candTpl = DF.Inventory.getTemplate(invItems[rk]);
+        if (candTpl && candTpl.category === 'consumable' && candTpl.repairOne) {
+          repairKit = invItems[rk];
+          repairKitTpl = candTpl;
+          break;
+        }
+      }
+      if (repairKit && repairKitTpl) {
+        addBtn(actEl, 'Korjaa (+' + repairKitTpl.repairOne + ') • ' + repairKit.name, function () {
+          var rQuick = DF.Inventory.useConsumable(app.state, repairKit.uid, it.uid);
+          if (rQuick.ok) {
+            if (DF.Audio) DF.Audio.playConsumable(repairKit);
+            DF.Combat.syncDerivedStats(app.state);
+            refreshHud();
+            renderInventoryModal();
+          }
+        }, true);
+      }
     }
 
     // Equip to hands (weapons, shields, light)
@@ -3232,7 +3407,6 @@ window.DF = window.DF || {};
     $('death-stats').innerHTML =
       '<div>Hahmo: <strong>' + escapeHtml(p.raceName + ' ' + p.className) + '</strong></div>' +
       '<div>Kerros: <strong>' + st.dungeon.depth + '</strong></div>' +
-      '<div>Taso: <strong>' + p.level + '</strong></div>' +
       '<div>Kaadetut viholliset: <strong>' + p.kills + '</strong></div>' +
       '<div>Selvityt vuorot: <strong>' + p.turns + '</strong></div>' +
       '<div>Taikaesineitä: <strong>' + magic.totalRelics + '</strong></div>';
@@ -3240,887 +3414,6 @@ window.DF = window.DF || {};
     if (contentEl) contentEl.classList.remove('revealed');
     openModal('death');
     startDeathSequence();
-  }
-
-  // ===================== PROCEDURAL JAGGED COBBLESTONE SLABS (TITLE BOXES) =====================
-  function renderRoughCobbleSlab(canvas, seed) {
-    if (!canvas || canvas._cobbleRendered) return;
-    canvas._cobbleRendered = true;
-
-    var W = canvas.width;
-    var H = canvas.height;
-    var ctx = canvas.getContext('2d');
-    var img = ctx.createImageData(W, H);
-    var d = img.data;
-
-    // Seeded deterministic PRNG (mulberry32)
-    var s = seed >>> 0;
-    function rand() {
-      s = (s + 0x6D2B79F5) >>> 0;
-      var t = Math.imul(s ^ (s >>> 15), 1 | s);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    }
-
-    // Generate irregular Voronoi cobblestone centers (uneven, rocky, non-uniform sizes!)
-    var cellW = 13;
-    var cellH = 10;
-    var cols = Math.ceil(W / cellW) + 2;
-    var rows = Math.ceil(H / cellH) + 2;
-    var stones = [];
-
-    // Varied weathered medieval dungeon stone shades (slate, granite, mossy rock, ironstone)
-    var stoneTones = [
-      [58, 53, 49],
-      [48, 44, 41],
-      [68, 61, 55],
-      [42, 40, 38],
-      [54, 52, 46],
-      [63, 56, 50],
-      [46, 48, 40], // slight mossy damp stone
-      [74, 67, 60]
-    ];
-
-    for (var gy = -1; gy <= rows; gy++) {
-      for (var gx = -1; gx <= cols; gx++) {
-        var sx = (gx + 0.1 + rand() * 0.8) * cellW;
-        var sy = (gy + 0.1 + rand() * 0.8) * cellH;
-        var tone = stoneTones[Math.floor(rand() * stoneTones.length)];
-        // Mark whether this stone belongs to the jagged irregular slab interior
-        // (irregular margin with chipped corners & uneven protruding stones!)
-        var marginX = 6.5 + Math.sin(sy * 0.19 + seed) * 2.2 + (rand() - 0.5) * 3.8;
-        var marginY = 5.5 + Math.cos(sx * 0.14 + seed * 1.7) * 1.8 + (rand() - 0.5) * 3.2;
-        var cornerCut =
-          ((sx < 14 && sy < 12) ||
-           (sx > W - 14 && sy < 12) ||
-           (sx < 14 && sy > H - 12) ||
-           (sx > W - 14 && sy > H - 12)) && rand() < 0.65;
-        var inside = !cornerCut && sx >= marginX && sx <= W - marginX - 3 && sy >= marginY && sy <= H - marginY - 3;
-
-        stones.push({
-          x: sx,
-          y: sy,
-          r: tone[0],
-          g: tone[1],
-          b: tone[2],
-          inside: inside,
-          mossy: rand() < 0.24,
-          rough: 0.85 + rand() * 0.35
-        });
-      }
-    }
-
-    // Pass 1: Build irregular stone mask + per-pixel Voronoi stone ID & edge distance
-    var mask = new Uint8Array(W * H); // 1 = stone, 2 = mortar fissure, 0 = air
-    var stoneId = new Int16Array(W * H);
-    var edgeDistArr = new Float32Array(W * H);
-
-    for (var y = 0; y < H; y++) {
-      for (var x = 0; x < W; x++) {
-        var idx = y * W + x;
-        // Organic coordinate warp so every rock seam & outer edge wiggles jaggedly!
-        var wx = x + Math.sin(y * 0.31 + seed) * 1.6 + Math.cos(x * 0.23 - y * 0.17) * 0.9;
-        var wy = y + Math.cos(x * 0.27 + seed * 1.3) * 1.5 + Math.sin(y * 0.29 + x * 0.13) * 0.9;
-
-        var d1 = 1e9, d2 = 1e9;
-        var bestIdx = 0;
-        for (var k = 0; k < stones.length; k++) {
-          var st = stones[k];
-          var dx = wx - st.x;
-          var dy = wy - st.y;
-          var dist = Math.hypot(dx, dy * 1.12);
-          if (dist < d1) {
-            d2 = d1;
-            d1 = dist;
-            bestIdx = k;
-          } else if (dist < d2) {
-            d2 = dist;
-          }
-        }
-
-        stoneId[idx] = bestIdx;
-        var ed = d2 - d1;
-        edgeDistArr[idx] = ed;
-
-        var owner = stones[bestIdx];
-        // Also clip strictly inside canvas with jagged rock margin
-        if (owner.inside && x >= 2 && x <= W - 5 && y >= 2 && y <= H - 5) {
-          // Chipped jagged notch bites along outer edges
-          var nearBorder = (x < 9 || x > W - 12 || y < 8 || y > H - 11);
-          if (nearBorder && ed < 1.35) {
-            mask[idx] = 0; // Crumbled missing chip between edge stones!
-          } else {
-            mask[idx] = ed < 1.18 ? 2 : 1;
-          }
-        } else {
-          mask[idx] = 0;
-        }
-      }
-    }
-
-    // Pass 2: Carve random jagged cracks across several cobblestones
-    var crackMask = new Uint8Array(W * H);
-    for (var c = 0; c < 11; c++) {
-      var cx = Math.floor(10 + rand() * (W - 22));
-      var cy = Math.floor(8 + rand() * (H - 18));
-      var len = 7 + Math.floor(rand() * 14);
-      var dirX = (rand() - 0.5) * 1.8;
-      var dirY = (rand() - 0.5) * 1.8;
-      for (var stp = 0; stp < len; stp++) {
-        var px = Math.round(cx);
-        var py = Math.round(cy);
-        if (px >= 1 && px < W - 1 && py >= 1 && py < H - 1 && mask[py * W + px] === 1) {
-          crackMask[py * W + px] = 1;
-        }
-        cx += dirX + (rand() - 0.5) * 1.1;
-        cy += dirY + (rand() - 0.5) * 1.1;
-      }
-    }
-
-    // Pass 3: Render rocky cobblestones, beveled lighting, cracks, moss, outline & hard shadow!
-    for (var py2 = 0; py2 < H; py2++) {
-      var bRow = DEATH_BAYER4[py2 & 3];
-      for (var px2 = 0; px2 < W; px2++) {
-        var pidx = py2 * W + px2;
-        var out = pidx * 4;
-        var m = mask[pidx];
-
-        if (m === 0) {
-          // Crisp 1px pitch-black pixel outline hugging every protruding cobblestone
-          var touchesRock =
-            (px2 > 0 && mask[pidx - 1] > 0) ||
-            (px2 < W - 1 && mask[pidx + 1] > 0) ||
-            (py2 > 0 && mask[pidx - W] > 0) ||
-            (py2 < H - 1 && mask[pidx + W] > 0);
-          if (touchesRock) {
-            d[out] = 6; d[out + 1] = 5; d[out + 2] = 6; d[out + 3] = 255;
-            continue;
-          }
-          // Hard offset 3px drop shadow behind the jagged rocky slab
-          var shX = px2 - 3;
-          var shY = py2 - 3;
-          if (shX >= 0 && shY >= 0 && mask[shY * W + shX] > 0) {
-            d[out] = 0; d[out + 1] = 0; d[out + 2] = 0; d[out + 3] = 215;
-            continue;
-          }
-          d[out] = 0; d[out + 1] = 0; d[out + 2] = 0; d[out + 3] = 0;
-          continue;
-        }
-
-        var st2 = stones[stoneId[pidx]];
-        var bayer = (bRow[px2 & 3] / 16) - 0.5;
-        var grain = Math.sin(px2 * 12.9898 + py2 * 78.233 + seed) * 43758.5453;
-        grain = (grain - Math.floor(grain)) - 0.5;
-
-        if (m === 2 || crackMask[pidx] === 1) {
-          // Deep crooked mortar fissure or rock fracture crack (occasionally mossy!)
-          if (m === 2 && st2.mossy && grain > 0.16) {
-            d[out] = 36; d[out + 1] = 54; d[out + 2] = 26; d[out + 3] = 255;
-          } else {
-            d[out] = 11; d[out + 1] = 9; d[out + 2] = 10; d[out + 3] = 255;
-          }
-          continue;
-        }
-
-        // Individual cobblestone 3D chiseled relief shading (top-left bright, bottom-right shadowed)
-        var ed2 = edgeDistArr[pidx];
-        var relX = px2 - st2.x;
-        var relY = py2 - st2.y;
-        var bevel = 0;
-
-        // Strong outer-edge highlight if top/left neighbor is air or mortar
-        var topAir = (py2 > 0 && mask[pidx - W] !== 1);
-        var leftAir = (px2 > 0 && mask[pidx - 1] !== 1);
-        var botAir = (py2 < H - 1 && mask[pidx + W] !== 1);
-        var rightAir = (px2 < W - 1 && mask[pidx + 1] !== 1);
-
-        if (topAir || leftAir) bevel += 24;
-        if (botAir || rightAir) bevel -= 26;
-        if (ed2 < 2.4) {
-          bevel += (relX + relY < 0) ? 14 : -16;
-        }
-
-        // Subtle damp grime darkening toward the bottom of the slab
-        var damp = (py2 / H) * 14;
-        var grit = grain * 20 * st2.rough + bayer * 14;
-
-        var r = st2.r + bevel + grit - damp;
-        var g = st2.g + bevel + grit - damp;
-        var b = st2.b + bevel + grit - damp;
-
-        // Occasional chipped pale flint speck or mossy corner on rough stones
-        if (st2.mossy && (topAir || ed2 < 2.0) && grain > 0.28) {
-          r = 46; g = 66; b = 32;
-        }
-
-        // Crisp stepped 16-bit pixel quantization
-        d[out]     = Math.max(8, Math.min(130, Math.round(r / 12) * 12));
-        d[out + 1] = Math.max(7, Math.min(122, Math.round(g / 12) * 12));
-        d[out + 2] = Math.max(7, Math.min(115, Math.round(b / 12) * 12));
-        d[out + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(img, 0, 0);
-  }
-
-  function initTitleCobbleSlabs() {
-    renderRoughCobbleSlab($('title-brand-stone'), 13379);
-    renderRoughCobbleSlab($('title-menu-stone'), 42817);
-  }
-
-  // ===================== TITLE SCREEN: BALATRO SWIRL + DARK LAUGHING JESTER =====================
-  function stopTitleScreenAnimation() {
-    if (app.titleAnim && app.titleAnim.rafId) {
-      cancelAnimationFrame(app.titleAnim.rafId);
-    }
-    app.titleAnim = null;
-  }
-
-  function startTitleScreenAnimation() {
-    stopTitleScreenAnimation();
-    initTitleCobbleSlabs();
-    var bgCanvas = $('title-bg-canvas');
-    var jesterCanvas = $('title-jester-canvas');
-    if (!bgCanvas || !jesterCanvas) return;
-
-    var W = bgCanvas.width;
-    var H = bgCanvas.height;
-    var bgCtx = bgCanvas.getContext('2d');
-    var img = bgCtx.createImageData(W, H);
-    var data = img.data;
-
-    // Precompute polar & aspect-corrected normalized coords for fast 60fps Balatro swirl
-    var totalPx = W * H;
-    var radArr = new Float32Array(totalPx);
-    var angArr = new Float32Array(totalPx);
-    var vigArr = new Float32Array(totalPx);
-    var aspect = W / H;
-
-    for (var y = 0; y < H; y++) {
-      var ny = (y / H - 0.5) * 2.0;
-      for (var x = 0; x < W; x++) {
-        var nx = (x / W - 0.5) * 2.0 * aspect;
-        var idx = y * W + x;
-        var r = Math.hypot(nx, ny);
-        radArr[idx] = r;
-        angArr[idx] = Math.atan2(ny, nx);
-        // Stepped dark corner vignette baked into pixels (zero smooth CSS gradient)
-        var edge = Math.max(0, (r - 0.42) * 0.62);
-        vigArr[idx] = Math.max(0.14, 1.0 - edge);
-      }
-    }
-
-    // Psychedelic dark Balatro crimson & royal-purple color ramp (quantized via 4x4 Bayer)
-    var swirlPalette = [
-      [10,   2,  14], // 0: pitch abyssal violet-black
-      [34,   6,  54], // 1: deep midnight purple
-      [76,  12, 122], // 2: royal psychedelic violet
-      [126, 22, 178], // 3: vivid dark purple highlight
-      [142, 14,  88], // 4: crimson-magenta twist bridge
-      [148, 11,  30], // 5: deep arterial blood red
-      [198, 20,  44], // 6: vivid Balatro crimson
-      [234, 42,  66]  // 7: incandescent crimson swirl crest
-    ];
-
-    var jCtx = jesterCanvas.getContext('2d');
-    jCtx.imageSmoothingEnabled = false;
-
-    var animState = {
-      rafId: null,
-      startTs: performance.now()
-    };
-    app.titleAnim = animState;
-
-    function drawBalatroSwirl(t) {
-      var spin = t * 0.34;
-      var t1 = t * 0.82;
-      var t2 = t * 0.64;
-      var t3 = t * 0.52;
-      var twistMod = 2.75 + Math.sin(t * 0.42) * 0.55;
-
-      for (var py = 0; py < H; py++) {
-        var rowOff = py * W;
-        var bayerRow = DEATH_BAYER4[py & 3];
-        for (var px = 0; px < W; px++) {
-          var idx = rowOff + px;
-          var r = radArr[idx];
-          var a = angArr[idx] + spin - r * twistMod;
-
-          var ux = Math.cos(a) * r * 1.45;
-          var uy = Math.sin(a) * r * 1.45;
-
-          // Domain-warped Balatro liquid paint folding
-          var wx = ux + Math.sin(uy * 2.15 + t1) * 0.72 + Math.cos(ux * 1.5 - t2) * 0.35;
-          var wy = uy + Math.cos(ux * 2.15 - t2) * 0.72 - Math.sin(uy * 1.5 + t1) * 0.35;
-
-          var fx = Math.sin(wy * 1.85 - t3) + Math.cos(wx * 1.65 + t2);
-          var fy = Math.cos(wx * 1.85 + t3) - Math.sin(wy * 1.65 - t1);
-
-          // Combine spiral bands & warped paint into [0..1]
-          var v1 = 0.5 + 0.5 * Math.sin(fx * 1.55 + fy * 1.45 + r * 2.6 - t * 0.95);
-          var v2 = 0.5 + 0.5 * Math.cos(fx * 2.05 - fy * 1.75 + a * 2.0 + t * 0.6);
-          var field = v1 * 0.66 + v2 * 0.34;
-
-          var bayer = (bayerRow[px & 3] / 16) - 0.5;
-          var vig = vigArr[idx];
-          var palPos = (field * vig) * (swirlPalette.length - 1) + bayer * 0.95;
-          var ci = Math.max(0, Math.min(swirlPalette.length - 1, Math.round(palPos)));
-          var col = swirlPalette[ci];
-
-          var out = idx * 4;
-          data[out]     = col[0];
-          data[out + 1] = col[1];
-          data[out + 2] = col[2];
-          data[out + 3] = 255;
-        }
-      }
-      bgCtx.putImageData(img, 0, 0);
-    }
-
-    // Helper: draw curved tapered jester horn + swinging tarnished gold bell
-    function drawJesterHorn(ctx, pts, baseW, fillMain, fillHi, fillDark, bellX, bellY) {
-      // Build left & right offset polygon edges along Bezier samples
-      var samples = 14;
-      var leftPts = [];
-      var rightPts = [];
-      var p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
-
-      for (var s = 0; s <= samples; s++) {
-        var u = s / samples;
-        var inv = 1 - u;
-        var bx = inv * inv * inv * p0[0] + 3 * inv * inv * u * p1[0] + 3 * inv * u * u * p2[0] + u * u * u * p3[0];
-        var by = inv * inv * inv * p0[1] + 3 * inv * inv * u * p1[1] + 3 * inv * u * u * p2[1] + u * u * u * p3[1];
-
-        var tx = 3 * inv * inv * (p1[0] - p0[0]) + 6 * inv * u * (p2[0] - p1[0]) + 3 * u * u * (p3[0] - p2[0]);
-        var ty = 3 * inv * inv * (p1[1] - p0[1]) + 6 * inv * u * (p2[1] - p1[1]) + 3 * u * u * (p3[1] - p2[1]);
-        var tLen = Math.hypot(tx, ty) || 1;
-        var nx = -ty / tLen;
-        var ny = tx / tLen;
-        var halfW = baseW * Math.pow(1 - u * 0.88, 1.15);
-
-        leftPts.push([Math.round(bx + nx * halfW), Math.round(by + ny * halfW)]);
-        rightPts.push([Math.round(bx - nx * halfW), Math.round(by - ny * halfW)]);
-      }
-
-      // Main silhouette
-      ctx.beginPath();
-      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
-      for (var i = 1; i <= samples; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
-      for (var j = samples; j >= 0; j--) ctx.lineTo(rightPts[j][0], rightPts[j][1]);
-      ctx.closePath();
-      ctx.fillStyle = fillMain;
-      ctx.fill();
-
-      // Inner shadow stripe along bottom half of horn
-      ctx.beginPath();
-      ctx.moveTo(rightPts[0][0], rightPts[0][1]);
-      for (var k = 1; k <= samples; k++) ctx.lineTo(rightPts[k][0], rightPts[k][1]);
-      for (var m = samples; m >= 0; m--) {
-        ctx.lineTo(Math.round((leftPts[m][0] + rightPts[m][0]) * 0.5), Math.round((leftPts[m][1] + rightPts[m][1]) * 0.5));
-      }
-      ctx.closePath();
-      ctx.fillStyle = fillDark;
-      ctx.fill();
-
-      // Upper specular ridge highlight
-      ctx.strokeStyle = fillHi;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (var h = 1; h < samples - 1; h++) {
-        var hx = Math.round(leftPts[h][0] * 0.72 + rightPts[h][0] * 0.28);
-        var hy = Math.round(leftPts[h][1] * 0.72 + rightPts[h][1] * 0.28);
-        if (h === 1) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.stroke();
-
-      // Crisp dark outline
-      ctx.strokeStyle = '#08010c';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
-      for (var o1 = 1; o1 <= samples; o1++) ctx.lineTo(leftPts[o1][0], leftPts[o1][1]);
-      for (var o2 = samples; o2 >= 0; o2--) ctx.lineTo(rightPts[o2][0], rightPts[o2][1]);
-      ctx.closePath();
-      ctx.stroke();
-
-      // Tarnished antique gold jester bell at tip
-      var bx2 = Math.round(bellX);
-      var by2 = Math.round(bellY);
-      ctx.fillStyle = '#08010c';
-      ctx.beginPath();
-      ctx.arc(bx2, by2, 5.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#996c22';
-      ctx.beginPath();
-      ctx.arc(bx2, by2, 3.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e0b34c';
-      ctx.fillRect(bx2 - 2, by2 - 2, 3, 2);
-      ctx.fillStyle = '#fff0b8';
-      ctx.fillRect(bx2 - 2, by2 - 2, 1, 1);
-      // Dark bell slit
-      ctx.fillStyle = '#1a0c04';
-      ctx.fillRect(bx2 - 2, by2 + 1, 4, 1);
-      ctx.fillRect(bx2, by2, 1, 3);
-    }
-
-    // Helper: draw one massive articulated clawed shadow-jester finger
-    function drawShadowFinger(ctx, pts, baseW, rimColor, clawColor) {
-      var segs = 10;
-      var lPts = [];
-      var rPts = [];
-      var p0 = pts[0], p1 = pts[1], p2 = pts[2];
-      for (var s = 0; s <= segs; s++) {
-        var u = s / segs;
-        var inv = 1 - u;
-        var bx = inv * inv * p0[0] + 2 * inv * u * p1[0] + u * u * p2[0];
-        var by = inv * inv * p0[1] + 2 * inv * u * p1[1] + u * u * p2[1];
-        var tx = 2 * inv * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]);
-        var ty = 2 * inv * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
-        var tl = Math.hypot(tx, ty) || 1;
-        var nx = -ty / tl;
-        var ny = tx / tl;
-        // Slight bony knuckle bulge around u=0.45, tapering to sharp claw tip
-        var knuckle = Math.exp(-Math.pow((u - 0.45) / 0.14, 2)) * (baseW * 0.22);
-        var hw = baseW * Math.pow(1 - u * 0.86, 0.9) + knuckle;
-        lPts.push([bx + nx * hw, by + ny * hw]);
-        rPts.push([bx - nx * hw, by - ny * hw]);
-      }
-
-      // Pitch-black shadowed finger mass
-      ctx.beginPath();
-      ctx.moveTo(lPts[0][0], lPts[0][1]);
-      for (var i = 1; i <= segs; i++) ctx.lineTo(lPts[i][0], lPts[i][1]);
-      for (var j = segs; j >= 0; j--) ctx.lineTo(rPts[j][0], rPts[j][1]);
-      ctx.closePath();
-      ctx.fillStyle = '#08010d';
-      ctx.fill();
-
-      // Subtle shadowed inner tone + sharp rim highlight along outer edge
-      ctx.strokeStyle = rimColor;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (var h = 1; h <= segs - 1; h++) {
-        if (h === 1) ctx.moveTo(lPts[h][0], lPts[h][1]);
-        else ctx.lineTo(lPts[h][0], lPts[h][1]);
-      }
-      ctx.stroke();
-
-      // Sharp pale bone claw tip
-      ctx.fillStyle = clawColor;
-      ctx.fillRect(Math.round(p2[0] - 1), Math.round(p2[1] - 1), 3, 2);
-    }
-
-    // Draw large shadowed jester hand peeking out & curling around left/right side of "Kryptblight"
-    function drawMassiveJesterHand(ctx, side, t, laughEnv, cackle) {
-      // side: -1 = left hand peeking around left edge, +1 = right hand peeking around right edge
-      var isLeft = side < 0;
-      var rimCol = isLeft ? '#a81430' : '#7822c4';
-      var cuffCol = isLeft ? '#3d0614' : '#24073d';
-      var cuffHi = isLeft ? '#c41d3c' : '#8e32de';
-      var clawCol = '#c4b4bc';
-
-      var heaveY = Math.sin(t * 2.0 + (isLeft ? 0 : 1.1)) * 1.8 - laughEnv * (2.5 + cackle * 2.5);
-      var reachOut = laughEnv * (2.0 + cackle * 1.8) + Math.sin(t * 1.5 + (isLeft ? 0 : 2.0)) * 1.2;
-
-      ctx.save();
-      if (!isLeft) {
-        ctx.translate(240, 0);
-        ctx.scale(-1, 1);
-      }
-
-      // Hand anchored right at the outer edge of the Kryptblight plaque (x ≈ 32, y ≈ 86)
-      var baseY = Math.round(88 + heaveY);
-      var palmX = Math.round(32 - reachOut * 0.4);
-
-      // 1) Shadowed wrist & medieval spiked jester cuff emerging from behind plaque
-      ctx.fillStyle = '#060109';
-      ctx.beginPath();
-      ctx.moveTo(palmX + 14, baseY - 12);
-      ctx.lineTo(palmX + 14, baseY + 18);
-      ctx.lineTo(palmX - 4, baseY + 14);
-      ctx.lineTo(palmX - 6, baseY - 10);
-      ctx.closePath();
-      ctx.fill();
-
-      var cuffSpikes = [
-        [palmX + 12, baseY - 10, palmX + 20, baseY - 22],
-        [palmX + 12, baseY + 14, palmX + 18, baseY + 26]
-      ];
-      for (var cs = 0; cs < cuffSpikes.length; cs++) {
-        var sp = cuffSpikes[cs];
-        var sw = Math.sin(t * 8 + cs + (isLeft ? 0 : 2)) * laughEnv * 2.0;
-        ctx.fillStyle = cuffCol;
-        ctx.beginPath();
-        ctx.moveTo(sp[0] - 5, sp[1]);
-        ctx.lineTo(sp[2] + sw, sp[3]);
-        ctx.lineTo(sp[0] + 5, sp[1]);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = cuffHi;
-        ctx.lineWidth = 1.0;
-        ctx.stroke();
-      }
-
-      // 2) Shadowed palm curving out around the left side of Kryptblight
-      ctx.fillStyle = '#07010c';
-      ctx.beginPath();
-      ctx.moveTo(palmX + 10, baseY - 14);
-      ctx.lineTo(palmX - 10, baseY - 12);
-      ctx.lineTo(palmX - 16, baseY + 2);
-      ctx.lineTo(palmX - 8, baseY + 16);
-      ctx.lineTo(palmX + 10, baseY + 14);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = rimCol;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(palmX + 8, baseY - 13);
-      ctx.lineTo(palmX - 10, baseY - 11);
-      ctx.lineTo(palmX - 15, baseY + 2);
-      ctx.stroke();
-
-      // 3) 5 long gnarled shadow fingers flaring & curling menacingly around the side of Kryptblight
-      var spread = laughEnv * (2.6 + cackle * 2.2);
-      var f1 = Math.sin(t * 2.6 + (isLeft ? 0.0 : 1.4)) * 2.2;
-      var f2 = Math.sin(t * 2.6 + (isLeft ? 0.8 : 2.2)) * 2.6;
-      var f3 = Math.sin(t * 2.6 + (isLeft ? 1.6 : 3.0)) * 2.4;
-      var f4 = Math.sin(t * 2.6 + (isLeft ? 2.4 : 3.8)) * 2.0;
-      var f5 = Math.sin(t * 2.4 + (isLeft ? 3.1 : 0.6)) * 1.8;
-
-      // Upper index claw arching up & inward over top-left corner of Kryptblight
-      drawShadowFinger(ctx, [
-        [palmX - 6, baseY - 12],
-        [palmX - 18, baseY - 26 - spread + f1 * 0.4],
-        [palmX + 2, baseY - 30 - spread * 0.5 + f1]
-      ], 3.3, rimCol, clawCol);
-
-      // Longest middle claw arching outward & curving back in
-      drawShadowFinger(ctx, [
-        [palmX - 11, baseY - 6],
-        [palmX - 27, baseY - 14 - spread * 0.4 + f2 * 0.5],
-        [palmX - 16, baseY - 24 - spread * 0.3 + f2]
-      ], 3.5, rimCol, clawCol);
-
-      // Ring claw flaring out beside the plaque
-      drawShadowFinger(ctx, [
-        [palmX - 13, baseY + 2],
-        [palmX - 28, baseY + 2 + f3 * 0.5],
-        [palmX - 22, baseY - 9 + f3]
-      ], 3.2, rimCol, clawCol);
-
-      // Pinky claw lower side
-      drawShadowFinger(ctx, [
-        [palmX - 10, baseY + 10],
-        [palmX - 24, baseY + 15 + spread * 0.4 + f4 * 0.5],
-        [palmX - 18, baseY + 5 + f4]
-      ], 2.8, rimCol, clawCol);
-
-      // Lower gripping thumb curving toward bottom corner
-      drawShadowFinger(ctx, [
-        [palmX - 2, baseY + 13],
-        [palmX - 12, baseY + 24 + spread * 0.3],
-        [palmX + 4, baseY + 23 + f5]
-      ], 3.4, rimCol, clawCol);
-
-      ctx.restore();
-    }
-
-    function drawLaughingJester(t) {
-      var JW = jesterCanvas.width;  // 240
-      var JH = jesterCanvas.height; // 120
-      jCtx.clearRect(0, 0, JW, JH);
-
-      // Organic laughing cycle: ominous dark stare -> shuddering cackle -> eerie settle
-      var cycle = t % 4.6;
-      var laughEnv = 0;
-      if (cycle > 1.0 && cycle < 3.6) {
-        var u = (cycle - 1.0) / 2.6;
-        laughEnv = Math.pow(Math.sin(u * Math.PI), 0.52);
-      }
-      var cackle = 0.5 + 0.5 * Math.sin(t * 21.5);
-      var jawOpen = laughEnv * (0.38 + 0.62 * cackle);
-      var headBob = Math.sin(t * 2.0) * 1.3 - laughEnv * (2.4 + cackle * 3.2);
-      var headShakeX = laughEnv * Math.sin(t * 17.0) * 2.2;
-      var headTilt = Math.sin(t * 1.3) * 0.03 + laughEnv * Math.sin(t * 10.5) * 0.085;
-
-      var swingL = Math.sin(t * 2.3) * 4.0 + laughEnv * Math.sin(t * 15.5 - 0.9) * 9.5;
-      var swingR = Math.sin(t * 2.3 + 1.1) * 4.0 + laughEnv * Math.sin(t * 15.5 + 0.7) * 9.5;
-      var swingMid = Math.sin(t * 2.0 + 0.4) * 2.8 + laughEnv * Math.sin(t * 14.0) * 6.5;
-
-      var cx = 120;
-
-      // 1) NO BODY / NO SHOULDERS — ONLY the Jester's shadowed head & horns peeking right over Kryptblight!
-      jCtx.save();
-      // Clip cleanly along the top edge of the Kryptblight banner (y = 74) so nothing leaks beneath
-      jCtx.beginPath();
-      jCtx.rect(0, 0, JW, 76);
-      jCtx.clip();
-
-      jCtx.translate(Math.round(cx + headShakeX), Math.round(39 + headBob));
-      jCtx.rotate(headTilt);
-
-      // Crown back horn peeking up at top
-      var midTipX = 2 + swingMid;
-      var midTipY = -36 + laughEnv * 2;
-      drawJesterHorn(
-        jCtx,
-        [[0, -12], [-5, -24], [midTipX * 0.6, -33], [midTipX, midTipY]],
-        7.5, '#1b042e', '#691ca6', '#090212',
-        midTipX, midTipY + 2
-      );
-
-      // Left crimson-in-shadow jester horn arching menacingly over the logo
-      var leftTipX = -68 + swingL * 0.55;
-      var leftTipY = 10 + Math.abs(swingL) * 0.3 - laughEnv * 6;
-      drawJesterHorn(
-        jCtx,
-        [[-11, -12], [-35, -35], [-66, -20], [leftTipX, leftTipY]],
-        10.8, '#380512', '#c41a38', '#120208',
-        leftTipX, leftTipY + 3
-      );
-
-      // Right violet-in-shadow jester horn arching menacingly over the logo
-      var rightTipX = 68 + swingR * 0.55;
-      var rightTipY = 11 + Math.abs(swingR) * 0.3 - laughEnv * 6;
-      drawJesterHorn(
-        jCtx,
-        [[11, -12], [35, -35], [66, -19], [rightTipX, rightTipY]],
-        10.8, '#20053b', '#8326d4', '#0b0217',
-        rightTipX, rightTipY + 3
-      );
-
-      // Narrow, sharply pointed pitch-black gothic hood cowl (suippo silhouette!)
-      var jawDrop = Math.round(jawOpen * 9.5);
-      jCtx.beginPath();
-      jCtx.moveTo(0, -24);
-      jCtx.bezierCurveTo(-20, -22, -23, -4, -18, 12 + jawDrop * 0.35);
-      jCtx.lineTo(-9, 26 + jawDrop * 0.75);
-      jCtx.lineTo(0, 35 + jawDrop);
-      jCtx.lineTo(9, 26 + jawDrop * 0.75);
-      jCtx.lineTo(18, 12 + jawDrop * 0.35);
-      jCtx.bezierCurveTo(23, -4, 20, -22, 0, -24);
-      jCtx.closePath();
-      jCtx.fillStyle = '#050008';
-      jCtx.fill();
-
-      // Razor-sharp crimson (left) & violet (right) rim highlights tracing the pointed hood
-      jCtx.strokeStyle = '#990d28';
-      jCtx.lineWidth = 1.4;
-      jCtx.beginPath();
-      jCtx.moveTo(0, -23);
-      jCtx.bezierCurveTo(-19, -21, -22, -4, -17, 12 + jawDrop * 0.35);
-      jCtx.lineTo(0, 34 + jawDrop);
-      jCtx.stroke();
-
-      jCtx.strokeStyle = '#6818ad';
-      jCtx.lineWidth = 1.4;
-      jCtx.beginPath();
-      jCtx.moveTo(0, -23);
-      jCtx.bezierCurveTo(19, -21, 22, -4, 17, 12 + jawDrop * 0.35);
-      jCtx.lineTo(0, 34 + jawDrop);
-      jCtx.stroke();
-
-      // GAUNT, RAZOR-POINTED CORPSE-PALE JESTER FACE (narrow angular cheekbones -> sharp needle chin!)
-      jCtx.beginPath();
-      jCtx.moveTo(0, -12);
-      jCtx.lineTo(-16, -9);
-      jCtx.lineTo(-18, 1);
-      jCtx.lineTo(-12, 13 + jawDrop * 0.45);
-      jCtx.lineTo(-5, 24 + jawDrop * 0.8);
-      jCtx.lineTo(0, 31 + jawDrop);
-      jCtx.lineTo(5, 24 + jawDrop * 0.8);
-      jCtx.lineTo(12, 13 + jawDrop * 0.45);
-      jCtx.lineTo(18, 1);
-      jCtx.lineTo(16, -9);
-      jCtx.closePath();
-      jCtx.fillStyle = '#241822';
-      jCtx.fill();
-
-      // Stark corpse-pale angular cheekbones, bony nose & sharp pointed chin emerging from shadow
-      jCtx.fillStyle = '#8c7e88';
-      jCtx.beginPath();
-      jCtx.moveTo(-16, -1);
-      jCtx.lineTo(-7, -3);
-      jCtx.lineTo(-9, 8);
-      jCtx.lineTo(-14, 7);
-      jCtx.closePath();
-      jCtx.fill();
-      jCtx.beginPath();
-      jCtx.moveTo(16, -1);
-      jCtx.lineTo(7, -3);
-      jCtx.lineTo(9, 8);
-      jCtx.lineTo(14, 7);
-      jCtx.closePath();
-      jCtx.fill();
-
-      // Razor-bright gaunt cheekbone crests & pointed chin highlight
-      jCtx.fillStyle = '#cfc3c0';
-      jCtx.fillRect(-15, -1, 5, 3);
-      jCtx.fillRect(10, -1, 5, 3);
-      jCtx.fillRect(-2, 22 + jawDrop, 4, 6);
-      jCtx.fillStyle = '#e6dad5';
-      jCtx.fillRect(-1, 25 + jawDrop, 2, 4);
-
-      // Deep gaunt hollow skull-cheek shadows beneath the sharp cheekbones
-      jCtx.fillStyle = '#08010c';
-      jCtx.fillRect(-13, 6, 4, 7);
-      jCtx.fillRect(9, 6, 4, 7);
-
-      // Sharp skeletal nose bridge & dark hollow slit nostrils
-      jCtx.fillStyle = '#a3959c';
-      jCtx.fillRect(-1, -6, 2, 7);
-      jCtx.fillStyle = '#050008';
-      jCtx.fillRect(-2, 0, 1, 3);
-      jCtx.fillRect(1, 0, 1, 3);
-
-      // Deep pitch-black demonic widow's peak hood shadow plunging sharply between the eyes!
-      jCtx.fillStyle = '#050008';
-      jCtx.beginPath();
-      jCtx.moveTo(-20, -23);
-      jCtx.lineTo(20, -23);
-      jCtx.lineTo(18, -9);
-      jCtx.lineTo(0, -2);
-      jCtx.lineTo(-18, -9);
-      jCtx.closePath();
-      jCtx.fill();
-
-      // Subtle dark porcelain crack on left temple
-      jCtx.fillStyle = '#07010a';
-      jCtx.fillRect(-11, -11, 1, 5);
-      jCtx.fillRect(-12, -6, 1, 4);
-
-      // CAVERNOUS, SLANTED SCREAMING-SKULL EYE PITS + TINY UNBLINKING PINPRICK HORROR EYES!
-      var eyeXs = [-8, 8];
-      for (var eIdx = 0; eIdx < 2; eIdx++) {
-        var ex = eyeXs[eIdx];
-        var dir = eIdx === 0 ? -1 : 1;
-
-        // Huge slanted pitch-black abyssal socket
-        jCtx.beginPath();
-        jCtx.moveTo(ex + dir * 6, -11);
-        jCtx.lineTo(ex - dir * 5, -5);
-        jCtx.lineTo(ex - dir * 3, 2);
-        jCtx.lineTo(ex + dir * 5, 0);
-        jCtx.closePath();
-        jCtx.fillStyle = '#030005';
-        jCtx.fill();
-
-        // Tiny manic twitching needle-pinprick glowing eye deep inside the black void (10x scarier!)
-        var twitchX = laughEnv > 0.2 ? Math.round(Math.sin(t * 37 + eIdx * 3) * 1.1) : 0;
-        var twitchY = laughEnv > 0.2 ? Math.round(Math.cos(t * 31 + eIdx * 2) * 0.9) : 0;
-        var eyePulse = 0.78 + 0.22 * Math.sin(t * 13 + eIdx);
-
-        if (laughEnv > 0.45) {
-          // Wicked sharp demonic slit-crescent blazing blood-red while cackling
-          jCtx.strokeStyle = 'rgba(255, 24, 62, ' + eyePulse.toFixed(2) + ')';
-          jCtx.lineWidth = 1.4;
-          jCtx.beginPath();
-          jCtx.moveTo(ex - 3, -4);
-          jCtx.lineTo(ex + twitchX, -7);
-          jCtx.lineTo(ex + 3, -4);
-          jCtx.stroke();
-          jCtx.fillStyle = '#ffffff';
-          jCtx.fillRect(ex + twitchX, -6, 1, 1);
-        } else {
-          // Unblinking tiny crimson-white pinprick staring straight into the player's soul
-          jCtx.fillStyle = 'rgba(215, 12, 48, ' + eyePulse.toFixed(2) + ')';
-          jCtx.fillRect(ex - 2 + twitchX, -6 + twitchY, 4, 3);
-          jCtx.fillStyle = '#fff5f7';
-          jCtx.fillRect(ex + twitchX, -5 + twitchY, 1, 1);
-        }
-      }
-
-      // GROTESQUE EAR-TO-EAR SLASH GRIN -> UNHINGED NEEDLE-FANGED SCREAMING/LAUGHING MAW!
-      var mouthTopY = 7;
-      var mouthBotY = 12 + Math.round(jawOpen * 12);
-
-      // Pitch-black unhinged gaping horror maw
-      jCtx.beginPath();
-      jCtx.moveTo(-15, -1);
-      jCtx.quadraticCurveTo(0, mouthTopY + 2, 15, -1);
-      jCtx.quadraticCurveTo(11, mouthBotY + 3, 0, mouthBotY + 5);
-      jCtx.quadraticCurveTo(-11, mouthBotY + 3, -15, -1);
-      jCtx.closePath();
-      jCtx.fillStyle = '#030004';
-      jCtx.fill();
-
-      // Dark abyssal crimson rot deep inside open throat
-      if (jawOpen > 0.22) {
-        jCtx.fillStyle = 'rgba(115, 4, 32, ' + (jawOpen * 0.65).toFixed(2) + ')';
-        jCtx.fillRect(-5, mouthTopY + 3, 10, Math.max(2, mouthBotY - mouthTopY - 2));
-      }
-
-      // LONG, RAZOR-SHARP, UNEVEN NEEDLE-FANGS lining the upper grin!
-      var fangXs = [-12, -9, -6, -3, 0, 3, 6, 9, 12];
-      for (var ut = 0; ut < fangXs.length; ut++) {
-        var ux2 = fangXs[ut];
-        var curveOff = Math.round((ux2 * ux2) * 0.036);
-        var ty2 = mouthTopY + 1 - curveOff;
-        var fangLen = (Math.abs(ux2) === 6 || Math.abs(ux2) === 3) ? 5 : 3;
-        // Tapered sharp needle fang
-        jCtx.fillStyle = '#ebe0d5';
-        jCtx.fillRect(ux2 - 1, ty2, 2, fangLen - 1);
-        jCtx.fillStyle = '#ffffff';
-        jCtx.fillRect(ux2, ty2 + fangLen - 2, 1, 2);
-      }
-
-      // Sharp jagged lower needle-fangs rising from the unhinged pointed jaw!
-      if (jawOpen > 0.12) {
-        for (var lt = 0; lt < fangXs.length; lt++) {
-          var lx2 = fangXs[lt];
-          if (Math.abs(lx2) > 9) continue;
-          var lCurve = Math.round((lx2 * lx2) * 0.032);
-          var ly2 = mouthBotY + 2 - lCurve;
-          var lLen = (Math.abs(lx2) === 3 || Math.abs(lx2) === 6) ? 4 : 3;
-          jCtx.fillStyle = '#d4c6bc';
-          jCtx.fillRect(lx2 - 1, ly2 - lLen + 2, 2, lLen - 1);
-          jCtx.fillStyle = '#f2e8df';
-          jCtx.fillRect(lx2, ly2 - lLen + 1, 1, 2);
-        }
-      }
-
-      jCtx.restore();
-
-      // 2) Shadowed clawed hands peeking around the left & right edges of the Kryptblight plaque
-      drawMassiveJesterHand(jCtx, -1, t, laughEnv, cackle);
-      drawMassiveJesterHand(jCtx, +1, t, laughEnv, cackle);
-
-      // 3) Hard pixel-art quantization pass (zero anti-aliasing!)
-      var jImg = jCtx.getImageData(0, 0, JW, JH);
-      var jd = jImg.data;
-      for (var jy = 0; jy < JH; jy++) {
-        var jBayerRow = DEATH_BAYER4[jy & 3];
-        var jRowOff = jy * JW;
-        for (var jx = 0; jx < JW; jx++) {
-          var jOut = (jRowOff + jx) * 4;
-          var ja = jd[jOut + 3];
-          if (ja < 130) {
-            jd[jOut + 3] = 0;
-            continue;
-          }
-          var jb = ((jBayerRow[jx & 3] / 16) - 0.5) * 22;
-          jd[jOut]     = Math.max(0, Math.min(255, Math.round((jd[jOut]     + jb) / 24) * 24));
-          jd[jOut + 1] = Math.max(0, Math.min(255, Math.round((jd[jOut + 1] + jb) / 24) * 24));
-          jd[jOut + 2] = Math.max(0, Math.min(255, Math.round((jd[jOut + 2] + jb) / 24) * 24));
-          jd[jOut + 3] = 255;
-        }
-      }
-      jCtx.putImageData(jImg, 0, 0);
-    }
-
-    function frame(now) {
-      if (app.titleAnim !== animState) return;
-      var t = (now - animState.startTs) / 1000;
-      drawBalatroSwirl(t);
-      drawLaughingJester(t);
-      animState.rafId = requestAnimationFrame(frame);
-    }
-
-    animState.rafId = requestAnimationFrame(frame);
   }
 
   // ===================== LOCAL STORAGE SAVE SYSTEM & SAVES MODAL =====================
@@ -4163,7 +3456,6 @@ window.DF = window.DF || {};
       summary: {
         charTitle: (p.raceName || 'Ihminen') + ' ' + (p.className || 'Soturi'),
         depth: d ? d.depth : 1,
-        level: p.level || 1,
         hp: Math.max(0, Math.round(p.hp || 0)),
         maxHp: Math.max(1, Math.round(p.maxHp || 1)),
         kills: p.kills || 0,
@@ -4180,6 +3472,7 @@ window.DF = window.DF || {};
     var store = readSaveStore();
     store.autosave = rec;
     writeSaveStore(store);
+    refreshTitleContinueButton();
   }
 
   function clearAutoSave() {
@@ -4246,18 +3539,78 @@ window.DF = window.DF || {};
     }
   }
 
+  function stopTitleScreen() {
+    if (app.titleAnimId) {
+      cancelAnimationFrame(app.titleAnimId);
+      app.titleAnimId = null;
+    }
+    app.titleTransitioning = false;
+    var fadeEl = $('title-fade-overlay');
+    if (fadeEl) fadeEl.classList.remove('is-fading');
+    var titleEl = $('screen-title');
+    if (titleEl) titleEl.classList.remove('is-surging');
+  }
+
+  function startTitleScreen() {
+    var canvas = $('title-bg-canvas');
+    if (!canvas || !DF.Raycaster || !DF.Raycaster.createTitleRenderer) return;
+    canvas.classList.remove('hidden');
+    if (!app.titleRenderer) {
+      app.titleRenderer = DF.Raycaster.createTitleRenderer(canvas);
+    } else {
+      app.titleRenderer.reset();
+    }
+    if (app.titleAnimId) return; // Already gliding smoothly — keep seamless motion!
+    app.titleLastTs = performance.now();
+
+    function tick(now) {
+      var dt = Math.min(0.08, Math.max(0.001, (now - app.titleLastTs) / 1000));
+      app.titleLastTs = now;
+      if (app.titleRenderer) app.titleRenderer.render(dt);
+      app.titleAnimId = requestAnimationFrame(tick);
+    }
+    app.titleAnimId = requestAnimationFrame(tick);
+  }
+
   function refreshTitleContinueButton() {
     var btn = $('btn-title-continue');
     var meta = $('title-continue-meta');
-    if (!btn || !meta) return;
+    if (!btn) return;
     var latest = getLatestSaveRecord();
     if (latest && latest.summary) {
-      btn.disabled = false;
-      meta.textContent = latest.summary.charTitle + ' • Kerros ' + latest.summary.depth + ' • HP ' + latest.summary.hp + '/' + latest.summary.maxHp;
+      btn.classList.remove('hidden');
+      if (meta) {
+        meta.textContent = latest.summary.charTitle + ' • Kerros ' + latest.summary.depth + ' • HP ' + latest.summary.hp + '/' + latest.summary.maxHp;
+      }
     } else {
-      btn.disabled = true;
-      meta.textContent = 'Ei tallennusta';
+      btn.classList.add('hidden');
+      if (meta) meta.textContent = '';
     }
+  }
+
+  function surgeFromTitle(onComplete) {
+    if (app.titleTransitioning) return;
+    app.titleTransitioning = true;
+    if (DF.Audio) {
+      DF.Audio.unlock();
+      DF.Audio.play('titleSurge');
+    }
+    var durMs = 950;
+    if (app.titleRenderer) {
+      app.titleRenderer.triggerSurge();
+      durMs = Math.round(app.titleRenderer.getSurgeDuration() * 1000);
+    }
+    var titleEl = $('screen-title');
+    if (titleEl) titleEl.classList.add('is-surging');
+    var fadeEl = $('title-fade-overlay');
+    if (fadeEl) fadeEl.classList.add('is-fading');
+
+    setTimeout(function () {
+      app.titleTransitioning = false;
+      if (titleEl) titleEl.classList.remove('is-surging');
+      if (fadeEl) fadeEl.classList.remove('is-fading');
+      if (typeof onComplete === 'function') onComplete();
+    }, durMs);
   }
 
   function loadSavedRun(rec) {
@@ -4287,10 +3640,53 @@ window.DF = window.DF || {};
     refreshHud();
     fitCanvas();
 
+    if (DF.Tutorial && !DF.Tutorial.hasSeen()) {
+      openTutorialModal(0);
+    }
+
     if (!app.rafId) {
       app.lastTs = performance.now();
       app.rafId = requestAnimationFrame(gameLoop);
     }
+  }
+
+  function openTutorialModal(pageIdx) {
+    if (!DF.Tutorial) return;
+    if (DF.Audio) DF.Audio.play('uiClick');
+    if (typeof pageIdx === 'number') DF.Tutorial.setPage(pageIdx);
+    else DF.Tutorial.render();
+    DF.Tutorial.markSeen();
+    openModal('tutorial');
+  }
+
+  function openPauseModal() {
+    if (!app.state || !app.state.player || app.state.player.dead) return;
+    if (DF.Audio) DF.Audio.play('uiClick');
+    var p = app.state.player;
+    var subEl = $('pause-subtitle');
+    if (subEl) {
+      subEl.textContent =
+        p.raceName + ' ' + p.className +
+        ' • Kerros ' + (app.state.dungeon ? app.state.dungeon.depth : 1) +
+        ' • HP ' + Math.max(0, Math.round(p.hp)) + '/' + p.maxHp;
+    }
+    var fbEl = $('pause-feedback');
+    if (fbEl) {
+      fbEl.textContent = '';
+      fbEl.classList.add('hidden');
+    }
+    openModal('pause');
+  }
+
+  function returnToTitleFromRun() {
+    if (app.state && app.state.player && !app.state.player.dead) autoSaveCurrentRun();
+    if (DF.Audio) {
+      DF.Audio.play('uiClick');
+      DF.Audio.setMusicMode('title');
+    }
+    closeAllModals(true);
+    app.state = null;
+    showScreen('screen-title');
   }
 
   function openSavesModal() {
@@ -4339,7 +3735,6 @@ window.DF = window.DF || {};
         meta.textContent =
           rec.summary.charTitle +
           ' • Kerros ' + rec.summary.depth +
-          ' • Taso ' + rec.summary.level +
           ' • HP ' + rec.summary.hp + '/' + rec.summary.maxHp +
           ' • ☠ ' + rec.summary.kills;
       } else {
@@ -4414,9 +3809,10 @@ window.DF = window.DF || {};
     var btnTitlePlay = $('btn-title-play');
     if (btnTitlePlay) {
       btnTitlePlay.onclick = function () {
-        if (DF.Audio) DF.Audio.play('uiClick');
-        showScreen('screen-create');
-        renderCharacterCreation();
+        surgeFromTitle(function () {
+          showScreen('screen-create');
+          renderCharacterCreation();
+        });
       };
     }
     var btnTitleContinue = $('btn-title-continue');
@@ -4424,15 +3820,14 @@ window.DF = window.DF || {};
       btnTitleContinue.onclick = function () {
         var latest = getLatestSaveRecord();
         if (!latest) return;
-        if (DF.Audio) DF.Audio.play('uiClick');
-        loadSavedRun(latest);
+        surgeFromTitle(function () {
+          loadSavedRun(latest);
+        });
       };
     }
     var btnTitleSaves = $('btn-title-saves');
     if (btnTitleSaves) {
-      btnTitleSaves.onclick = function () {
-        openSavesModal();
-      };
+      btnTitleSaves.onclick = openSavesModal;
     }
     var btnBackTitle = $('btn-back-title');
     if (btnBackTitle) {
@@ -4452,16 +3847,81 @@ window.DF = window.DF || {};
     }
     var btnSavesToTitle = $('btn-saves-to-title');
     if (btnSavesToTitle) {
-      btnSavesToTitle.onclick = function () {
-        if (app.state && !app.state.player.dead) autoSaveCurrentRun();
-        if (DF.Audio) {
-          DF.Audio.play('uiClick');
-          DF.Audio.setMusicMode('title');
-        }
-        closeAllModals(true);
-        app.state = null;
-        showScreen('screen-title');
+      btnSavesToTitle.onclick = returnToTitleFromRun;
+    }
+
+    var btnPauseClose = $('btn-pause-close');
+    if (btnPauseClose) {
+      btnPauseClose.onclick = function () { closeAllModals(); };
+    }
+    var btnPauseResume = $('btn-pause-resume');
+    if (btnPauseResume) {
+      btnPauseResume.onclick = function () {
+        if (DF.Audio) DF.Audio.play('uiClick');
+        closeAllModals();
       };
+    }
+    var btnPauseQuickSave = $('btn-pause-quicksave');
+    if (btnPauseQuickSave) {
+      btnPauseQuickSave.onclick = function () {
+        if (!app.state || app.state.player.dead) return;
+        autoSaveCurrentRun();
+        if (DF.Audio) DF.Audio.play('magicChime');
+        var fbEl = $('pause-feedback');
+        if (fbEl) {
+          fbEl.textContent = 'Peli tallennettu!';
+          fbEl.classList.remove('hidden');
+        }
+      };
+    }
+    var btnPauseSaves = $('btn-pause-saves');
+    if (btnPauseSaves) {
+      btnPauseSaves.onclick = openSavesModal;
+    }
+    var btnPauseTutorial = $('btn-pause-tutorial');
+    if (btnPauseTutorial) {
+      btnPauseTutorial.onclick = function () { openTutorialModal(); };
+    }
+    var btnPauseToTitle = $('btn-pause-to-title');
+    if (btnPauseToTitle) {
+      btnPauseToTitle.onclick = returnToTitleFromRun;
+    }
+    var modalPauseEl = $('modal-pause');
+    if (modalPauseEl) {
+      modalPauseEl.addEventListener('click', function (e) {
+        if (e.target === modalPauseEl) closeAllModals();
+      });
+    }
+
+    var tutBtns = document.querySelectorAll('.js-open-tutorial');
+    for (var tb = 0; tb < tutBtns.length; tb++) {
+      tutBtns[tb].onclick = function () { openTutorialModal(); };
+    }
+    var btnTutClose = $('btn-tut-close');
+    if (btnTutClose) {
+      btnTutClose.onclick = function () { closeAllModals(!app.state); };
+    }
+    var btnTutPrev = $('btn-tut-prev');
+    if (btnTutPrev) {
+      btnTutPrev.onclick = function () {
+        if (DF.Audio) DF.Audio.play('uiClick');
+        if (DF.Tutorial) DF.Tutorial.stepPage(-1);
+      };
+    }
+    var btnTutNext = $('btn-tut-next');
+    if (btnTutNext) {
+      btnTutNext.onclick = function () {
+        if (DF.Audio) DF.Audio.play('uiClick');
+        if (DF.Tutorial && DF.Tutorial.stepPage(1) === 'done') {
+          closeAllModals(!app.state);
+        }
+      };
+    }
+    var modalTutEl = $('modal-tutorial');
+    if (modalTutEl) {
+      modalTutEl.addEventListener('click', function (e) {
+        if (e.target === modalTutEl) closeAllModals(!app.state);
+      });
     }
 
     $('btn-start-game').onclick = startNewRun;
@@ -4499,10 +3959,6 @@ window.DF = window.DF || {};
 
     // Canvas mouse events
     var canvas = $('game-canvas');
-    canvas.addEventListener('mousemove', handleCanvasMouseMove);
-    canvas.addEventListener('mouseleave', function () {
-      if (app.raycaster) app.raycaster.setHoveredTarget(null, null);
-    });
     canvas.addEventListener('click', handleCanvasClick);
 
     // Inventory modal buttons & global Drag-and-Drop listeners
@@ -4547,11 +4003,34 @@ window.DF = window.DF || {};
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       var k = e.key.toLowerCase();
 
-      // Title screen & pre-game modal shortcuts
+      // Pre-game modal & title shortcuts
       if (!app.state) {
-        if (k === 'escape' && app.activeModal) {
-          e.preventDefault();
-          closeAllModals(true);
+        if (k === 'escape') {
+          if (app.activeModal) {
+            e.preventDefault();
+            closeAllModals(true);
+            return;
+          }
+          var createScr = $('screen-create');
+          if (createScr && createScr.classList.contains('active')) {
+            e.preventDefault();
+            if (DF.Audio) DF.Audio.play('uiClick');
+            showScreen('screen-title');
+            return;
+          }
+          return;
+        }
+        if (app.activeModal === 'tutorial') {
+          if (k === 'h') {
+            e.preventDefault();
+            closeAllModals(true);
+          } else if (e.key === 'ArrowRight' || k === 'd') {
+            e.preventDefault();
+            if (DF.Tutorial && DF.Tutorial.stepPage(1) === 'done') closeAllModals(true);
+          } else if (e.key === 'ArrowLeft' || k === 'a') {
+            e.preventDefault();
+            if (DF.Tutorial) DF.Tutorial.stepPage(-1);
+          }
           return;
         }
         if (k === 'c') {
@@ -4559,13 +4038,19 @@ window.DF = window.DF || {};
           openCodexModal();
           return;
         }
+        if (k === 'h') {
+          e.preventDefault();
+          openTutorialModal();
+          return;
+        }
         if (app.activeModal) return;
         var titleScr = $('screen-title');
         if (titleScr && titleScr.classList.contains('active') && k === 'enter') {
           e.preventDefault();
-          if (DF.Audio) DF.Audio.play('uiClick');
-          showScreen('screen-create');
-          renderCharacterCreation();
+          surgeFromTitle(function () {
+            showScreen('screen-create');
+            renderCharacterCreation();
+          });
         }
         return;
       }
@@ -4585,6 +4070,11 @@ window.DF = window.DF || {};
         if (app.activeModal && app.activeModal !== 'death') {
           e.preventDefault();
           closeAllModals();
+          return;
+        }
+        if (!app.activeModal && !app.state.player.dead) {
+          e.preventDefault();
+          openPauseModal();
         }
         return;
       }
@@ -4616,7 +4106,21 @@ window.DF = window.DF || {};
         return;
       }
 
-      if (app.activeModal === 'draft' || app.activeModal === 'death') return;
+      if (app.activeModal === 'tutorial') {
+        if (k === 'h') {
+          e.preventDefault();
+          closeAllModals();
+        } else if (e.key === 'ArrowRight' || k === 'd') {
+          e.preventDefault();
+          if (DF.Tutorial && DF.Tutorial.stepPage(1) === 'done') closeAllModals();
+        } else if (e.key === 'ArrowLeft' || k === 'a') {
+          e.preventDefault();
+          if (DF.Tutorial) DF.Tutorial.stepPage(-1);
+        }
+        return;
+      }
+
+      if (app.activeModal === 'draft' || app.activeModal === 'death' || app.activeModal === 'pause' || app.activeModal === 'saves') return;
 
       // In-world controls
       if (k === 'w' || e.key === 'ArrowUp') { e.preventDefault(); doMove('forward'); }
@@ -4631,6 +4135,7 @@ window.DF = window.DF || {};
       else if (k === 'i' || k === 'tab') { e.preventDefault(); openInventoryModal(); }
       else if (k === 'k') { e.preventDefault(); openTalentsModal(); }
       else if (k === 'c') { e.preventDefault(); openCodexModal(); }
+      else if (k === 'h') { e.preventDefault(); openTutorialModal(); }
       else if (k >= '1' && k <= '8') {
         var idx = parseInt(k, 10) - 1;
         if (app.state.deck && app.state.deck.hand[idx]) {
@@ -4662,7 +4167,7 @@ window.DF = window.DF || {};
     bindEvents();
     renderCharacterCreation();
     refreshTitleContinueButton();
-    startTitleScreenAnimation();
+    startTitleScreen();
   });
 
 })(window.DF);

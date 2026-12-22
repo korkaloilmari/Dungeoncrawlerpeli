@@ -316,17 +316,16 @@ window.DF = window.DF || {};
       : (tpl.dmg ? (tpl.dmg + (up ? (tpl.upDmg || 0) : 0)) : 0);
     if (dmg > 0) {
       if (tpl.type === 'spell') {
-        var spMult = reqMults.spellDmgMult || reqMults.dmgMult || 0;
+        var spMult = reqMults.spellDmgMult || 0;
         if (!spMult) {
-          // Also apply Staff spellDmgMult if holding a staff in either hand
+          // Also apply best Staff spellDmgMult if holding a staff in either hand
           var handsS = [inv.rightHand, inv.leftHand];
           for (var hs = 0; hs < handsS.length; hs++) {
             var sIt = handsS[hs];
             if (!sIt || DF.Inventory.isBroken(sIt)) continue;
             var sTpl = DF.Inventory.getTemplate(sIt);
             if (sTpl && sTpl.multipliers && sTpl.multipliers.spellDmgMult) {
-              spMult = sTpl.multipliers.spellDmgMult;
-              break;
+              spMult = Math.max(spMult, sTpl.multipliers.spellDmgMult);
             }
           }
         }
@@ -466,7 +465,21 @@ window.DF = window.DF || {};
   }
 
   function rollDraftChoices(state) {
-    var pool = DF.DRAFT_POOL.slice();
+    var allowedCats = (DF.Combat && typeof DF.Combat.getAllowedWeaponCategories === 'function')
+      ? DF.Combat.getAllowedWeaponCategories(state)
+      : (state && state.player && Array.isArray(state.player.allowedWeaponCategories) ? state.player.allowedWeaponCategories : null);
+
+    var pool = [];
+    for (var p = 0; p < DF.DRAFT_POOL.length; p++) {
+      var id = DF.DRAFT_POOL[p];
+      var tpl = DF.CARDS[id];
+      if (!tpl) continue;
+      if (tpl.requires && allowedCats && allowedCats.length > 0 && allowedCats.indexOf(tpl.requires) === -1) {
+        continue;
+      }
+      pool.push(id);
+    }
+    if (pool.length === 0) pool = DF.DRAFT_POOL.slice();
     shuffle(pool);
     var maxChoices = Math.min(3, pool.length);
     var picks = [];
@@ -485,7 +498,7 @@ window.DF = window.DF || {};
       enemy.charged = false;
       enemy.chargeDirX = 0;
       enemy.chargeDirY = 0;
-      enemy.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
+      enemy.intent = { type: 'stunned', dmg: 0, block: 0, label: 'TAINNOKSISSA' };
       return enemy.intent;
     }
 
@@ -496,41 +509,39 @@ window.DF = window.DF || {};
     if (enemy.bullChargeInterval > 0) {
       if (enemy.charged) {
         var rushDmg = Math.max(5, Math.round(enemy.dmgMax * (enemy.chargeMult || 1.9) * phaseMult * armMult));
-        enemy.intent = { type: 'bull_rush', dmg: rushDmg, block: 0, label: '⚔ RYNNÄKKÖ ' + rushDmg + '!!' };
+        enemy.intent = { type: 'bull_rush', dmg: rushDmg, block: 0, label: 'RYNNÄKKÖ ' + rushDmg + '!!' };
         return enemy.intent;
       }
       var effInterval = (enemy.bossPhase >= 2) ? Math.max(2, enemy.bullChargeInterval - 1) : enemy.bullChargeInterval;
       if ((enemy.chargeCounter || 0) >= effInterval - 1) {
         var bBlk = (enemy.chargeBlock || 10) + (enemy.bossPhase >= 2 ? 4 : 0);
-        enemy.intent = { type: 'bull_charge', dmg: 0, block: bBlk, label: '⚡ KUOPII +🛡' + bBlk };
+        enemy.intent = { type: 'bull_charge', dmg: 0, block: bBlk, label: 'LATAA RYNNÄKKÖÄ +' + bBlk + ' suojaa' };
         return enemy.intent;
       }
     }
 
     // Telegraph spider spawning a mini spider every 3rd turn!
     if (enemy.spawnInterval > 0 && (enemy.spawnCounter || 0) >= enemy.spawnInterval - 1) {
-      enemy.intent = { type: 'spawn', dmg: 0, block: 0, label: '🕷 Synnyttää!' };
+      enemy.intent = { type: 'spawn', dmg: 0, block: 0, label: 'SYNNYTTÄÄ!' };
       return enemy.intent;
     }
 
     var r = Math.random();
     var isRanged = (enemy.attackRange || 1) > 1;
-    var isVenom = (enemy.poisonTurns || 0) > 0;
-    var isGhost = (enemy.manaDrain || 0) > 0;
-    var atkIcon = isRanged ? '🏹 ' : (isVenom ? '☠ ' : (isGhost ? '👻 ' : '⚔ '));
+    var atkWord = isRanged ? 'AMPUU ' : 'HYÖKKÄÄ ';
 
     if (r < 0.50) {
       var d1 = Math.max(1, Math.round((enemy.dmgMin + Math.random() * (enemy.dmgMax - enemy.dmgMin)) * phaseMult * armMult));
-      enemy.intent = { type: 'attack', dmg: d1, block: 0, label: atkIcon + d1 };
+      enemy.intent = { type: 'attack', dmg: d1, block: 0, label: atkWord + d1 };
     } else if (r < 0.76) {
       var d2 = Math.max(2, Math.round(enemy.dmgMax * 1.42 * phaseMult * armMult));
-      enemy.intent = { type: 'heavy', dmg: d2, block: 0, label: atkIcon + d2 + '!' };
+      enemy.intent = { type: 'heavy', dmg: d2, block: 0, label: 'RAJU ISKU ' + d2 + '!' };
     } else if (r < 0.90) {
       var blk = 6 + Math.floor(enemy.armor * 1.5);
-      enemy.intent = { type: 'defend', dmg: 0, block: blk, label: '🛡 +' + blk };
+      enemy.intent = { type: 'defend', dmg: 0, block: blk, label: 'PUOLUSTAA +' + blk };
     } else {
       var d3 = Math.max(2, Math.round(enemy.dmgMin * 0.95 * phaseMult * armMult));
-      enemy.intent = { type: 'rend', dmg: d3, block: 4, label: atkIcon + d3 + ' + 🛡4' };
+      enemy.intent = { type: 'rend', dmg: d3, block: 4, label: 'ISKU ' + d3 + ' + SUOJA 4' };
     }
     return enemy.intent;
   }

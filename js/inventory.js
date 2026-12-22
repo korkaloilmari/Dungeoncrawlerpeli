@@ -194,6 +194,9 @@ window.DF = window.DF || {};
     var sg = cls.startingGear;
     var rHandId = (loadout && loadout.rightHand) ? loadout.rightHand : sg.rightHand;
     var lHandId = (loadout && loadout.leftHand) ? loadout.leftHand : sg.leftHand;
+    var allowedCats = (loadout && Array.isArray(loadout.allowedWeaponCategories) && loadout.allowedWeaponCategories.length > 0)
+      ? loadout.allowedWeaponCategories
+      : null;
 
     var coat = sg.coat ? createItem(sg.coat) : null;
     var belt = sg.belt ? createItem(sg.belt) : null;
@@ -216,6 +219,10 @@ window.DF = window.DF || {};
 
     var packItems = sg.packItems || [];
     for (var i = 0; i < packItems.length; i++) {
+      var pTpl = DF.ITEMS[packItems[i]];
+      if (allowedCats && pTpl && pTpl.weaponCategory && allowedCats.indexOf(pTpl.weaponCategory) === -1) {
+        continue;
+      }
       var item = createItem(packItems[i]);
       // Put small 1x1 items into belt first, larger gear/provisions into backpack/coat first
       if (item.w === 1 && item.h === 1) {
@@ -499,7 +506,7 @@ window.DF = window.DF || {};
     };
   }
 
-  function useConsumable(state, uid) {
+  function useConsumable(state, uid, targetUid) {
     if (!state || !state.player || state.player.dead) {
       return { ok: false, log: 'Et voi käyttää esinettä nyt.' };
     }
@@ -516,6 +523,24 @@ window.DF = window.DF || {};
 
     var p = state.player;
     var effects = [];
+
+    if (tpl.repairOne) {
+      if (!targetUid) {
+        return { ok: false, needsTarget: true, log: 'Valitse yksi korjattava varuste.' };
+      }
+      var targetFound = findItem(state.inventory, targetUid);
+      if (!targetFound || !targetFound.item || targetFound.item.maxDurability == null) {
+        return { ok: false, log: 'Valittua esinettä ei voi korjata.' };
+      }
+      var tItem = targetFound.item;
+      if (tItem.durability >= tItem.maxDurability) {
+        return { ok: false, log: tItem.name + ' on jo täydessä kunnossa.' };
+      }
+      var prevDur = tItem.durability;
+      tItem.durability = Math.min(tItem.maxDurability, tItem.durability + tpl.repairOne);
+      var gainedDur = tItem.durability - prevDur;
+      effects.push('korjasi ' + tItem.name + ' (+' + gainedDur + ' → ' + tItem.durability + '/' + tItem.maxDurability + ')');
+    }
 
     if (tpl.hunger) {
       p.hunger = Math.max(0, Math.min(100, p.hunger + tpl.hunger));

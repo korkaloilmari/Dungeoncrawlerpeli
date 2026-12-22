@@ -73,21 +73,73 @@ window.DF = window.DF || {};
       state.player.coatManaBonus = newBonus;
     }
     state.player.lightBuffTurns = state.player.buffs ? (state.player.buffs.lightTurns || 0) : 0;
+    getAllowedWeaponCategories(state);
+  }
+
+  function getWeaponCategoryForTemplateId(templateId) {
+    var tpl = (templateId && DF.ITEMS) ? DF.ITEMS[templateId] : null;
+    return (tpl && tpl.weaponCategory) ? tpl.weaponCategory : null;
+  }
+
+  function computeAllowedWeaponCategories(rightId, leftId) {
+    var cats = [];
+    var ids = [rightId, leftId];
+    for (var i = 0; i < ids.length; i++) {
+      var cat = getWeaponCategoryForTemplateId(ids[i]);
+      if (cat && cats.indexOf(cat) === -1) {
+        cats.push(cat);
+      }
+    }
+    return cats;
+  }
+
+  function getAllowedWeaponCategories(state) {
+    if (!state || !state.player) return null;
+    if (Array.isArray(state.player.allowedWeaponCategories) && state.player.allowedWeaponCategories.length > 0) {
+      return state.player.allowedWeaponCategories;
+    }
+    var cats = [];
+    if (state.inventory) {
+      var hands = [state.inventory.rightHand, state.inventory.leftHand];
+      for (var h = 0; h < hands.length; h++) {
+        var hCat = hands[h] ? getWeaponCategoryForTemplateId(hands[h].templateId) : null;
+        if (hCat && cats.indexOf(hCat) === -1) cats.push(hCat);
+      }
+    }
+    if (cats.length < 2 && state.deck && state.deck.master) {
+      for (var c = 0; c < state.deck.master.length; c++) {
+        var cTpl = DF.CARDS && DF.CARDS[state.deck.master[c].cardId];
+        if (cTpl && cTpl.requires && cats.indexOf(cTpl.requires) === -1) {
+          cats.push(cTpl.requires);
+        }
+      }
+    }
+    if (cats.length > 0) {
+      state.player.allowedWeaponCategories = cats;
+      return cats;
+    }
+    return null;
   }
 
   function createGameState(raceId, classId, loadout) {
     var race = DF.RACES[raceId] || DF.RACES.ihminen;
     var cls = DF.CLASSES[classId] || DF.CLASSES.soturi;
     var mods = cls.statMods || {};
+    var sg = cls.startingGear || {};
 
-    var inventory = DF.Inventory.createInitial(cls.id, loadout);
+    var rHandId = (loadout && loadout.rightHand) ? loadout.rightHand : sg.rightHand;
+    var lHandId = (loadout && loadout.leftHand) ? loadout.leftHand : sg.leftHand;
+    var allowedWeaponCategories = computeAllowedWeaponCategories(rHandId, lHandId);
+
+    var invLoadout = loadout ? Object.assign({}, loadout, { allowedWeaponCategories: allowedWeaponCategories }) : { allowedWeaponCategories: allowedWeaponCategories };
+    var inventory = DF.Inventory.createInitial(cls.id, invLoadout);
     var coatManaBonus = getCoatManaBonus(inventory);
 
     var maxHp = Math.max(30, race.stats.maxHp + (mods.maxHp || 0));
     var maxMana = Math.max(10, race.stats.maxMana + (mods.maxMana || 0) + coatManaBonus);
     var maxStamina = Math.max(30, race.stats.maxStamina + (mods.maxStamina || 0));
 
-    var dungeon = DF.Dungeon.generate(1);
+    var dungeon = DF.Dungeon.generate(1, allowedWeaponCategories);
 
     var startingTalents = {};
     var rankKeys = Object.keys(cls.startingRanks || {});
@@ -101,6 +153,7 @@ window.DF = window.DF || {};
         classId: cls.id,
         raceName: race.name,
         className: cls.name,
+        allowedWeaponCategories: allowedWeaponCategories,
         hp: maxHp,
         maxHp: maxHp,
         mana: maxMana,
@@ -114,9 +167,6 @@ window.DF = window.DF || {};
         coatManaBonus: coatManaBonus,
         hunger: 100,
         thirst: 100,
-        level: 1,
-        xp: 0,
-        xpToNext: 100,
         talentPoints: race.bonusTalentPoints || 0,
         talents: startingTalents,
         cooldowns: {},
@@ -207,6 +257,97 @@ window.DF = window.DF || {};
     }
 
     return total;
+  }
+
+  function previewEnemyIncomingDamage(state, rawDmg) {
+    if (!state || !state.player || !rawDmg || rawDmg <= 0) {
+      return { raw: 0, armorMit: 0, actualArmorMit: 0, afterArmor: 0, blockAbsorb: 0, finalDmg: 0 };
+    }
+    var p = state.player;
+    var armor = getPlayerArmor(state);
+    var armorMit = Math.floor(armor * 0.45);
+    var afterArmor = Math.max(1, rawDmg - armorMit);
+    var actualArmorMit = rawDmg - afterArmor;
+    var curBlock = (p.block || 0) + (p.buffs && p.buffs.blocking ? p.buffs.blocking : 0);
+    var blockAbsorb = Math.min(curBlock, afterArmor);
+    var finalDmg = p.godMode ? 0 : Math.max(0, afterArmor - blockAbsorb);
+    return {
+      raw: rawDmg,
+      armorMit: armorMit,
+      actualArmorMit: actualArmorMit,
+      afterArmor: afterArmor,
+      blockAbsorb: blockAbsorb,
+      finalDmg: finalDmg
+    };
+  }
+
+  function formatEnemyIntentDisplay(state, enemy, verbose) {
+    if (!enemy || !enemy.intent) return null;
+    var intent = enemy.intent;
+    var kind = intent.type || 'attack';
+    var isRanged = (enemy.attackRange || 1) > 1;
+
+    var action = 'HYÖKKÄÄ';
+    if (kind === 'attack') action = isRanged ? 'AMPUU' : 'HYÖKKÄÄ';
+    else if (kind === 'heavy') action = 'RAJU ISKU!';
+    else if (kind === 'rend') action = 'ISKU + SUOJA';
+    else if (kind === 'defend') action = 'PUOLUSTAA';
+    else if (kind === 'stunned') action = 'TAINNOKSISSA';
+    else if (kind === 'spawn') action = 'SYNNYTTÄÄ!';
+    else if (kind === 'bull_charge') action = 'LATAA RYNNÄKKÖÄ';
+    else if (kind === 'bull_rush') action = 'RYNNÄKKÖ!!';
+
+    if (!intent.dmg || intent.dmg <= 0) {
+      var detail = '';
+      if (kind === 'defend' || kind === 'bull_charge') {
+        detail = '+' + (intent.block || 0) + ' suojaa';
+      } else if (kind === 'stunned') {
+        detail = 'Menettää vuoron';
+      } else if (kind === 'spawn') {
+        detail = 'Uusi minihämähäkki';
+      }
+      var nonDmgFull = detail ? (action + ': ' + detail) : action;
+      return {
+        kind: kind,
+        action: action,
+        hasDamage: false,
+        detailPrefix: detail,
+        resultText: '',
+        detailSuffix: '',
+        fullText: nonDmgFull,
+        finalDmg: 0
+      };
+    }
+
+    var prev = previewEnemyIncomingDamage(state, intent.dmg);
+    var detailSuffix = (kind === 'rend' && intent.block > 0) ? (' (+' + intent.block + ' suojaa)') : '';
+
+    var calcStr = String(prev.raw);
+    var hasSub = false;
+    if (prev.actualArmorMit > 0) {
+      calcStr += verbose ? (' - ' + prev.actualArmorMit + ' panssari') : (' - ' + prev.actualArmorMit);
+      hasSub = true;
+    }
+    if (prev.blockAbsorb > 0) {
+      calcStr += verbose ? (' - ' + prev.blockAbsorb + ' torjunta') : (' - ' + prev.blockAbsorb);
+      hasSub = true;
+    }
+
+    var godMode = !!(state && state.player && state.player.godMode);
+    var detailPrefix = (hasSub || godMode) ? (calcStr + ' = ') : '';
+    var resultText = String(prev.finalDmg);
+    var fullText = action + ': ' + detailPrefix + resultText + detailSuffix;
+
+    return {
+      kind: kind,
+      action: action,
+      hasDamage: true,
+      detailPrefix: detailPrefix,
+      resultText: resultText,
+      detailSuffix: detailSuffix,
+      fullText: fullText,
+      finalDmg: prev.finalDmg
+    };
   }
 
   function getMaxRangeForHand(state, handKey) {
@@ -509,10 +650,9 @@ window.DF = window.DF || {};
 
     var p = state.player;
     p.kills += 1;
-    p.xp += enemy.xp;
 
-    addLog(state, enemy.name + ' kaatuu maahan! (+' + enemy.xp + ' XP)', 'combat');
-    if (events) events.push({ type: 'enemy_died', enemyId: enemy.id, xp: enemy.xp });
+    addLog(state, enemy.name + ' kaatuu maahan!', 'combat');
+    if (events) events.push({ type: 'enemy_died', enemyId: enemy.id });
 
     if (enemy.isBoss) {
       var prevBossHp = p.hp;
@@ -526,28 +666,8 @@ window.DF = window.DF || {};
       if (events) events.push({ type: 'boss_died', enemyId: enemy.id });
     }
 
-    // Level-up progression
-    while (p.xp >= p.xpToNext) {
-      p.xp -= p.xpToNext;
-      p.level += 1;
-      p.xpToNext = Math.round(p.xpToNext * 1.45);
-      p.maxHp += 12;
-      p.hp = Math.min(p.maxHp, p.hp + 12);
-      p.maxMana += 6;
-      p.mana = Math.min(p.maxMana, p.mana + 6);
-      p.maxStamina += 8;
-      p.stamina = Math.min(p.maxStamina, p.stamina + 8);
-      p.talentPoints += 1;
-      addLog(
-        state,
-        'TASO NOUSI! Olet nyt tasolla ' + p.level + ' (+12 HP, +6 Mana, +8 Stamina, +1 Taitopiste)!',
-        'system'
-      );
-      if (events) events.push({ type: 'level_up', level: p.level });
-    }
-
     // Drop loot into floor loot pile at enemy's position
-    var dropped = DF.Dungeon.rollLoot(state.dungeon.depth, enemy.templateId || 'orc');
+    var dropped = DF.Dungeon.rollLoot(state.dungeon.depth, enemy.templateId || 'orc', getAllowedWeaponCategories(state));
     if (dropped.length > 0) {
       addLootPile(state.dungeon, enemy.x, enemy.y, dropped);
       var names = [];
@@ -1067,7 +1187,7 @@ window.DF = window.DF || {};
     }
 
     var nextDepth = d.depth + 1;
-    state.dungeon = DF.Dungeon.generate(nextDepth);
+    state.dungeon = DF.Dungeon.generate(nextDepth, getAllowedWeaponCategories(state));
     p.x = state.dungeon.startPos.x;
     p.y = state.dungeon.startPos.y;
     p.dir = state.dungeon.startDir;
@@ -1500,6 +1620,7 @@ window.DF = window.DF || {};
 
     if (target && target.hp > 0 && mergedInflict) {
       target.alerted = true;
+      var hadCrippledArms = !!(target.wounds && target.wounds.crippled_arms > 0);
       var appliedAny = false;
       var wKeys = Object.keys(mergedInflict);
       for (var wk = 0; wk < wKeys.length; wk++) {
@@ -1516,7 +1637,7 @@ window.DF = window.DF || {};
           target.chargeDirX = 0;
           target.chargeDirY = 0;
           if (target.bullChargeInterval > 0) target.chargeCounter = 0;
-          target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
+          target.intent = { type: 'stunned', dmg: 0, block: 0, label: 'TAINNOKSISSA' };
           addLog(
             state,
             brokeCharge
@@ -1529,10 +1650,18 @@ window.DF = window.DF || {};
         if (mergedInflict.crippled_legs) addLog(state, target.name + ' on RAMPA (liikkuu hitaammin)!', 'combat');
         if (mergedInflict.crippled_arms) {
           addLog(state, target.name + ' on heikentynyt (-40% iskuvahinko)!', 'combat');
-          if (target.intent && target.intent.dmg > 0) {
+          if (!hadCrippledArms && target.intent && target.intent.dmg > 0) {
             target.intent.dmg = Math.max(1, Math.round(target.intent.dmg * 0.6));
-            var atkIco = (target.attackRange || 1) > 1 ? '🏹 ' : ((target.poisonTurns || 0) > 0 ? '☠ ' : ((target.manaDrain || 0) > 0 ? '👻 ' : '⚔ '));
-            target.intent.label = atkIco + target.intent.dmg;
+            var atkWord = (target.attackRange || 1) > 1 ? 'AMPUU ' : 'HYÖKKÄÄ ';
+            if (target.intent.type === 'bull_rush') {
+              target.intent.label = 'RYNNÄKKÖ ' + target.intent.dmg + '!!';
+            } else if (target.intent.type === 'heavy') {
+              target.intent.label = 'RAJU ISKU ' + target.intent.dmg + '!';
+            } else if (target.intent.type === 'rend') {
+              target.intent.label = 'ISKU ' + target.intent.dmg + ' + SUOJA ' + (target.intent.block || 4);
+            } else {
+              target.intent.label = atkWord + target.intent.dmg;
+            }
           }
         }
         triggerBloodChalice(state, magic, events);
@@ -1650,7 +1779,7 @@ window.DF = window.DF || {};
             target.chargeDirX = 0;
             target.chargeDirY = 0;
             if (target.bullChargeInterval > 0) target.chargeCounter = 0;
-            target.intent = { type: 'stunned', dmg: 0, block: 0, label: '💫 TAINNOKSISSA' };
+            target.intent = { type: 'stunned', dmg: 0, block: 0, label: 'TAINNOKSISSA' };
             addLog(
               state,
               brokeWsCharge
@@ -2063,12 +2192,10 @@ window.DF = window.DF || {};
             enemyAttacked = true;
             enemy.attackTimer = 1.0;
             var rushRaw = intent.dmg || Math.round(enemy.dmgMax * (enemy.chargeMult || 1.9));
-            var rArmor = getPlayerArmor(state);
-            var rAfterArmor = Math.max(1, rushRaw - Math.floor(rArmor * 0.45));
-            var rCurBlock = (p.block || 0) + (p.buffs.blocking || 0);
-            var rBlocked = Math.min(rCurBlock, rAfterArmor);
+            var rushCalc = previewEnemyIncomingDamage(state, rushRaw);
+            var rBlocked = rushCalc.blockAbsorb;
             p.block = Math.max(0, (p.block || 0) - rBlocked);
-            var rFinal = p.godMode ? 0 : Math.max(0, rAfterArmor - rBlocked);
+            var rFinal = rushCalc.finalDmg;
             p.hp = Math.max(p.godMode ? 1 : 0, p.hp - rFinal);
             playerDamaged += rFinal;
 
@@ -2133,116 +2260,129 @@ window.DF = window.DF || {};
 
         if (didSpawnThisTurn || didChargeThisTurn || didBullRushThisTurn) {
           // Spawn, charge, or bull rush consumed this turn's action
+        } else if (intent.type === 'defend') {
+          if (enemy.bullChargeInterval > 0) {
+            enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
+          }
+          enemy.block = intent.block || 7;
+          addLog(state, enemy.name + ' nostaa suojauksen (+' + enemy.block + ' Torjunta)!', 'combat');
+          events.push({ type: 'enemy_defend', enemyId: enemy.id, block: enemy.block });
+
+          // If out of attack range, advance 1 tile with guard raised (respecting crippled_legs)
+          if (dist > atkRange) {
+            var canMoveDef = true;
+            if (enemy.wounds.crippled_legs > 0) {
+              enemy.moveToggle = !enemy.moveToggle;
+              if (!enemy.moveToggle) canMoveDef = false;
+            }
+            if (canMoveDef) {
+              var nextDefStep = findNextEnemyStep(dungeon, enemy, p.x, p.y);
+              if (nextDefStep) {
+                enemy.x = nextDefStep.x;
+                enemy.y = nextDefStep.y;
+              }
+            }
+          }
         } else if (canAttackNow) {
-          if (intent.type === 'defend') {
-            enemy.block = intent.block || 7;
-            addLog(state, enemy.name + ' nostaa suojauksen (+' + enemy.block + ' Torjunta)!', 'combat');
-          } else {
-            // Enemy executes its telegraphed attack (melee, venom bite, or ranged bow!)
-            if (enemy.bullChargeInterval > 0) {
-              enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
+          // Enemy executes its telegraphed attack (melee, venom bite, or ranged bow!)
+          if (enemy.bullChargeInterval > 0) {
+            enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
+          }
+          enemyAttacked = true;
+          enemy.attackTimer = 1.0;
+
+          if (intent.block > 0) {
+            enemy.block = intent.block;
+          }
+
+          var rawDmg = intent.dmg || randInt(enemy.dmgMin, enemy.dmgMax);
+          var dmgCalc = previewEnemyIncomingDamage(state, rawDmg);
+          var blockedAmt = dmgCalc.blockAbsorb;
+          p.block = Math.max(0, (p.block || 0) - blockedAmt);
+          var finalDmg = dmgCalc.finalDmg;
+
+          p.hp = Math.max(p.godMode ? 1 : 0, p.hp - finalDmg);
+          playerDamaged += finalDmg;
+
+          var atkVerb = isOpportunity
+            ? ' iskee perääntyessäsi (vapaalyönti): '
+            : ((atkRange > 1 && dist > 1)
+              ? (' ampuu nuolen (' + dist + ' r): ')
+              : ((enemy.poisonTurns || 0) > 0 ? ' puree: ' : ' iskee: '));
+          var atkMsg = enemy.name + atkVerb + finalDmg + ' vahinkoa' +
+            (blockedAmt > 0 ? ' (' + blockedAmt + ' torjuttu!)' : '') + '.';
+          addLog(state, atkMsg, finalDmg > 0 ? 'danger' : 'combat');
+          events.push({ type: 'enemy_attack', enemyId: enemy.id, dmg: finalDmg, blocked: blockedAmt > 0 });
+
+          // Spider venom poisons the player when the bite pierces through Block!
+          if (finalDmg > 0 && p.hp > 0 && (enemy.poisonTurns || 0) > 0) {
+            p.buffs.poisonTurns = Math.min(6, (p.buffs.poisonTurns || 0) + enemy.poisonTurns);
+            p.buffs.poisonDmg = Math.max(p.buffs.poisonDmg || 0, enemy.poisonDmg || 3);
+            addLog(state, enemy.name + ' myrkyttää sinut! (' + p.buffs.poisonTurns + ' vuoroa)', 'danger');
+            events.push({ type: 'player_poisoned', enemyId: enemy.id, turns: p.buffs.poisonTurns });
+          }
+
+          // Ghost touch drains Mana from the player's upcoming turn when piercing Block!
+          if (finalDmg > 0 && p.hp > 0 && (enemy.manaDrain || 0) > 0 && !p.godMode) {
+            var drained = Math.min(p.mana, enemy.manaDrain);
+            p.mana = Math.max(0, p.mana - drained);
+            addLog(state, enemy.name + ' imee manaasi (-' + enemy.manaDrain + ' Manaa)!', 'magic');
+            events.push({ type: 'mana_drain', enemyId: enemy.id, amount: drained });
+          }
+
+          // Thorns (from Rautamuuri / Vastaterä)
+          if ((p.buffs.thorns || 0) > 0 && enemy.hp > 0) {
+            enemy.hp = Math.max(0, enemy.hp - p.buffs.thorns);
+            enemy.hurtTimer = 1.0;
+            addLog(state, 'Vastaisku iskee takaisin: ' + p.buffs.thorns + ' vahinkoa!', 'combat');
+            if (enemy.hp <= 0) handleEnemyDeath(state, enemy, events);
+            else checkBossPhaseTransition(state, enemy, events);
+          }
+
+          // Mirror Shard reflection back to attacker
+          if (magic.reflectRatio > 0 && rawDmg > 0 && enemy.hp > 0) {
+            var reflected = Math.max(1, Math.round(rawDmg * magic.reflectRatio));
+            enemy.hp = Math.max(0, enemy.hp - reflected);
+            enemy.hurtTimer = 1.0;
+            addLog(state, 'Peilikiven Siru heijastaa ' + reflected + ' vahinkoa takaisin kohteeseen ' + enemy.name + '!', 'magic');
+            events.push({ type: 'reflect', enemyId: enemy.id, dmg: reflected });
+            if (enemy.hp <= 0) {
+              handleEnemyDeath(state, enemy, events);
+            } else {
+              checkBossPhaseTransition(state, enemy, events);
             }
-            enemyAttacked = true;
-            enemy.attackTimer = 1.0;
+          }
 
-            if (intent.block > 0) {
-              enemy.block = intent.block;
-            }
-
-            var rawDmg = intent.dmg || randInt(enemy.dmgMin, enemy.dmgMax);
-            var armor = getPlayerArmor(state);
-            var armorMit = Math.floor(armor * 0.45);
-            var afterArmor = Math.max(1, rawDmg - armorMit);
-
-            // Absorb with Slay-the-Spire Block pool first!
-            var curBlock = (p.block || 0) + (p.buffs.blocking || 0);
-            var blockedAmt = Math.min(curBlock, afterArmor);
-            p.block = Math.max(0, (p.block || 0) - blockedAmt);
-            var finalDmg = p.godMode ? 0 : Math.max(0, afterArmor - blockedAmt);
-
-            p.hp = Math.max(p.godMode ? 1 : 0, p.hp - finalDmg);
-            playerDamaged += finalDmg;
-
-            var atkVerb = isOpportunity
-              ? ' iskee perääntyessäsi (vapaalyönti): '
-              : ((atkRange > 1 && dist > 1)
-                ? (' ampuu nuolen (' + dist + ' r): ')
-                : ((enemy.poisonTurns || 0) > 0 ? ' puree: ' : ' iskee: '));
-            var atkMsg = enemy.name + atkVerb + finalDmg + ' vahinkoa' +
-              (blockedAmt > 0 ? ' (' + blockedAmt + ' torjuttu!)' : '') + '.';
-            addLog(state, atkMsg, finalDmg > 0 ? 'danger' : 'combat');
-            events.push({ type: 'enemy_attack', enemyId: enemy.id, dmg: finalDmg, blocked: blockedAmt > 0 });
-
-            // Spider venom poisons the player when the bite pierces through Block!
-            if (finalDmg > 0 && p.hp > 0 && (enemy.poisonTurns || 0) > 0) {
-              p.buffs.poisonTurns = Math.min(6, (p.buffs.poisonTurns || 0) + enemy.poisonTurns);
-              p.buffs.poisonDmg = Math.max(p.buffs.poisonDmg || 0, enemy.poisonDmg || 3);
-              addLog(state, enemy.name + ' myrkyttää sinut! (' + p.buffs.poisonTurns + ' vuoroa)', 'danger');
-              events.push({ type: 'player_poisoned', enemyId: enemy.id, turns: p.buffs.poisonTurns });
-            }
-
-            // Ghost touch drains Mana from the player's upcoming turn when piercing Block!
-            if (finalDmg > 0 && p.hp > 0 && (enemy.manaDrain || 0) > 0 && !p.godMode) {
-              var drained = Math.min(p.mana, enemy.manaDrain);
-              p.mana = Math.max(0, p.mana - drained);
-              addLog(state, enemy.name + ' imee manaasi (-' + enemy.manaDrain + ' Manaa)!', 'magic');
-              events.push({ type: 'mana_drain', enemyId: enemy.id, amount: drained });
-            }
-
-            // Thorns (from Rautamuuri / Vastaterä)
-            if ((p.buffs.thorns || 0) > 0 && enemy.hp > 0) {
-              enemy.hp = Math.max(0, enemy.hp - p.buffs.thorns);
-              enemy.hurtTimer = 1.0;
-              addLog(state, 'Vastaisku iskee takaisin: ' + p.buffs.thorns + ' vahinkoa!', 'combat');
-              if (enemy.hp <= 0) handleEnemyDeath(state, enemy, events);
-              else checkBossPhaseTransition(state, enemy, events);
-            }
-
-            // Mirror Shard reflection back to attacker
-            if (magic.reflectRatio > 0 && rawDmg > 0 && enemy.hp > 0) {
-              var reflected = Math.max(1, Math.round(rawDmg * magic.reflectRatio));
-              enemy.hp = Math.max(0, enemy.hp - reflected);
-              enemy.hurtTimer = 1.0;
-              addLog(state, 'Peilikiven Siru heijastaa ' + reflected + ' vahinkoa takaisin kohteeseen ' + enemy.name + '!', 'magic');
-              events.push({ type: 'reflect', enemyId: enemy.id, dmg: reflected });
-              if (enemy.hp <= 0) {
-                handleEnemyDeath(state, enemy, events);
-              } else {
-                checkBossPhaseTransition(state, enemy, events);
+          // Durability wear on worn coat & held shield
+          if (p.buffs.stoneTurns <= 0) {
+            if (inv.worn && inv.worn.coat) {
+              var coatWasIntact = inv.worn.coat.durability > 0;
+              applyProbabilisticWear(inv.worn.coat, 1, magic.wearReduction);
+              if (coatWasIntact && inv.worn.coat.durability <= 0) {
+                addLog(state, 'VAROITUS: ' + inv.worn.coat.name + ' repesi! (Panssari puolittui)', 'danger');
               }
             }
-
-            // Durability wear on worn coat & held shield
-            if (p.buffs.stoneTurns <= 0) {
-              if (inv.worn && inv.worn.coat) {
-                var coatWasIntact = inv.worn.coat.durability > 0;
-                applyProbabilisticWear(inv.worn.coat, 1, magic.wearReduction);
-                if (coatWasIntact && inv.worn.coat.durability <= 0) {
-                  addLog(state, 'VAROITUS: ' + inv.worn.coat.name + ' repesi! (Panssari puolittui)', 'danger');
-                }
-              }
-              for (var sh = 0; sh < handKeys.length; sh++) {
-                var shItem = inv[handKeys[sh]];
-                if (!shItem) continue;
-                var shTpl = DF.Inventory.getTemplate(shItem);
-                if (shTpl && shTpl.category === 'shield') {
-                  var shWasIntact = shItem.durability > 0;
-                  applyProbabilisticWear(shItem, blockedAmt > 0 ? 2 : 1, magic.wearReduction);
-                  if (shWasIntact && shItem.durability <= 0) {
-                    addLog(state, 'VAROITUS: ' + shItem.name + ' halkesi! Kilpikortit ovat lukossa kunnes korjaat sen.', 'danger');
-                  }
+            for (var sh = 0; sh < handKeys.length; sh++) {
+              var shItem = inv[handKeys[sh]];
+              if (!shItem) continue;
+              var shTpl = DF.Inventory.getTemplate(shItem);
+              if (shTpl && shTpl.category === 'shield') {
+                var shWasIntact = shItem.durability > 0;
+                applyProbabilisticWear(shItem, blockedAmt > 0 ? 2 : 1, magic.wearReduction);
+                if (shWasIntact && shItem.durability <= 0) {
+                  addLog(state, 'VAROITUS: ' + shItem.name + ' halkesi! Kilpikortit ovat lukossa kunnes korjaat sen.', 'danger');
                 }
               }
             }
+          }
 
-            // Check player death
-            if (p.hp <= 0) {
-              p.dead = true;
-              p.deathReason = enemy.name + ' mursi ruumiisi kerroksessa ' + dungeon.depth + '. Heräät taas alusta...';
-              addLog(state, 'KUOLIT! ' + p.deathReason, 'danger');
-              events.push({ type: 'player_died', killer: enemy.name });
-              break;
-            }
+          // Check player death
+          if (p.hp <= 0) {
+            p.dead = true;
+            p.deathReason = enemy.name + ' mursi ruumiisi kerroksessa ' + dungeon.depth + '. Heräät taas alusta...';
+            addLog(state, 'KUOLIT! ' + p.deathReason, 'danger');
+            events.push({ type: 'player_died', killer: enemy.name });
+            break;
           }
         } else {
           if (enemy.bullChargeInterval > 0 && intent.type !== 'bull_charge') {
@@ -2305,9 +2445,12 @@ window.DF = window.DF || {};
 
   DF.Combat = {
     createGameState: createGameState,
+    getAllowedWeaponCategories: getAllowedWeaponCategories,
     addLog: addLog,
     syncDerivedStats: syncDerivedStats,
     getPlayerArmor: getPlayerArmor,
+    previewEnemyIncomingDamage: previewEnemyIncomingDamage,
+    formatEnemyIntentDisplay: formatEnemyIntentDisplay,
     getMaxRangeForHand: getMaxRangeForHand,
     getPlayerLightRadius: getPlayerLightRadius,
     calculateHitChance: calculateHitChance,

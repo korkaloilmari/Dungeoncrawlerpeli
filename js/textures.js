@@ -920,6 +920,23 @@ window.DF = window.DF || {};
       poly(ctx, [[32, 20], [45, 22], [45, 28], [32, 30]], '#757f8d');
       poly(ctx, [[14, 12], [24, 18], [19, 24], [11, 16]], '#b4bfcc');
       drawGlovedHand(ctx, 61, 72, false);
+    } else if (kind === 'staff_wood') {
+      // Humble weathered wooden starter staff bound with twine & a dim quartz knob
+      line(ctx, 26, 22, 76, 94, '#2d1c10', 8);
+      line(ctx, 27, 22, 75, 92, '#4d321d', 5);
+      line(ctx, 28, 24, 73, 90, '#69472b', 2);
+      // Slight gnarled knot & leather twine wrapping
+      px(ctx, 44, 48, '#2b1a0e');
+      px(ctx, 45, 49, '#2b1a0e');
+      line(ctx, 24, 26, 33, 22, '#7d6344', 3);
+      line(ctx, 26, 30, 35, 26, '#5c462e', 2);
+      // Simple wooden crook holding a small dull quartz pebble
+      line(ctx, 27, 24, 19, 15, '#3b2413', 4);
+      line(ctx, 27, 24, 33, 14, '#3b2413', 4);
+      poly(ctx, [[25, 10], [30, 16], [26, 21], [20, 16]], '#8a8272');
+      poly(ctx, [[25, 12], [28, 16], [25, 19], [22, 16]], '#b5ad9c');
+      px(ctx, 24, 14, '#ded7c8');
+      drawGlovedHand(ctx, 61, 72, false);
     } else if (kind === 'staff') {
       // Gnarled oak mage staff with glowing arcane crystal
       line(ctx, 26, 22, 76, 94, '#3e2614', 8);
@@ -936,6 +953,32 @@ window.DF = window.DF || {};
       px(ctx, 24, 12, '#ffffff');
       // Gold runic ring
       line(ctx, 25, 26, 35, 22, '#c7a44a', 3);
+      drawGlovedHand(ctx, 61, 72, false);
+    } else if (kind === 'staff_birch') {
+      // Pale Nordic birch mage staff with dark bark markings & luminous pale-emerald/cyan crystal
+      line(ctx, 26, 22, 76, 94, '#8d877c', 8);
+      line(ctx, 27, 22, 75, 92, '#d8d2c5', 5);
+      line(ctx, 28, 24, 73, 90, '#f2ede2', 2);
+      // Characteristic dark horizontal birch bark stripes
+      line(ctx, 33, 35, 40, 32, '#3a342e', 2);
+      line(ctx, 41, 47, 48, 45, '#423b34', 1);
+      line(ctx, 48, 57, 56, 54, '#3a342e', 2);
+      line(ctx, 56, 68, 63, 66, '#423b34', 1);
+      line(ctx, 64, 79, 71, 77, '#3a342e', 2);
+      // Pale birch prongs cradling brighter arcane gem
+      line(ctx, 27, 24, 16, 12, '#b9b2a4', 4);
+      line(ctx, 27, 24, 35, 10, '#b9b2a4', 4);
+      line(ctx, 27, 23, 17, 13, '#ece6d9', 1);
+      line(ctx, 27, 23, 34, 11, '#ece6d9', 1);
+      // Radiant arcane crystal
+      ellipse(ctx, 24, 15, 13, 13, 'rgba(95,240,215,0.28)');
+      poly(ctx, [[24, 4], [32, 14], [25, 24], [16, 15]], '#2ab8a4');
+      poly(ctx, [[24, 6], [29, 14], [24, 21], [19, 15]], '#8fffe8');
+      px(ctx, 23, 10, '#ffffff');
+      px(ctx, 24, 11, '#ffffff');
+      px(ctx, 22, 13, '#e8fffb');
+      // Silver-gold runic ring
+      line(ctx, 25, 26, 35, 22, '#e2c76b', 3);
       drawGlovedHand(ctx, 61, 72, false);
     } else if (kind === 'cleaver') {
       // Brutal jagged orc cleaver
@@ -1085,6 +1128,14 @@ window.DF = window.DF || {};
         ellipse(ctx, 21, 9, 3, 3, '#c4ceda');
         break;
 
+      case 'staff_wood':
+        line(ctx, 22, 10, 7, 28, '#3b2413', 3);
+        line(ctx, 22, 10, 8, 27, '#634126', 1);
+        line(ctx, 19, 12, 23, 15, '#806646', 1);
+        poly(ctx, [[23, 5], [26, 9], [23, 12], [20, 9]], '#8f8674');
+        px(ctx, 22, 7, '#cfc7b6');
+        break;
+
       case 'staff':
         line(ctx, 22, 10, 7, 28, '#543319', 3);
         line(ctx, 22, 10, 8, 27, '#7d4e29', 1);
@@ -1092,6 +1143,20 @@ window.DF = window.DF || {};
         poly(ctx, [[23, 3], [27, 8], [23, 13], [19, 8]], '#46b5f5');
         px(ctx, 22, 6, '#ffffff');
         px(ctx, 23, 7, '#d8f4ff');
+        break;
+
+      case 'staff_birch':
+        line(ctx, 22, 10, 7, 28, '#969083', 3);
+        line(ctx, 22, 10, 8, 27, '#e6e0d2', 2);
+        px(ctx, 18, 15, '#3b352f');
+        px(ctx, 19, 15, '#3b352f');
+        px(ctx, 14, 20, '#3b352f');
+        px(ctx, 11, 24, '#3b352f');
+        ellipse(ctx, 23, 8, 5.5, 5.5, 'rgba(95,245,220,0.50)');
+        poly(ctx, [[23, 2], [28, 8], [23, 14], [18, 8]], '#34c7b0');
+        poly(ctx, [[23, 4], [26, 8], [23, 12], [20, 8]], '#9cffee');
+        px(ctx, 22, 6, '#ffffff');
+        px(ctx, 23, 7, '#e6fff9');
         break;
 
       case 'cleaver':
@@ -1233,28 +1298,6 @@ window.DF = window.DF || {};
         px(ctx, 18, 4, '#f5eed8');
         // Marbling
         line(ctx, 13, 16, 19, 19, '#d6b8a0', 1);
-        break;
-
-      case 'bread':
-        ellipse(ctx, 16, 17, 11, 7, '#754c22');
-        ellipse(ctx, 16, 15, 10, 6, '#ad7739');
-        ellipse(ctx, 15, 13, 7, 3, '#cf9954');
-        // Crust score marks
-        line(ctx, 11, 12, 13, 16, '#6e451d', 1);
-        line(ctx, 16, 11, 18, 16, '#6e451d', 1);
-        line(ctx, 21, 12, 22, 16, '#6e451d', 1);
-        break;
-
-      case 'ration':
-        // Tied dubious orc meat bundle
-        ellipse(ctx, 16, 17, 9, 8, '#5a3d2b');
-        ellipse(ctx, 16, 16, 7.5, 6.5, '#7c5338');
-        // Dark green/red meat poking out
-        ellipse(ctx, 13, 14, 3, 3, '#7e2a24');
-        ellipse(ctx, 19, 15, 3, 2.5, '#596b34');
-        // Twine wrap
-        line(ctx, 9, 17, 23, 17, '#c2a66b', 2);
-        line(ctx, 16, 10, 16, 24, '#c2a66b', 2);
         break;
 
       case 'waterskin':
@@ -2671,7 +2714,7 @@ window.DF = window.DF || {};
 
     // First-person weapon/hand viewmodels
     var vmKeys = [
-      'sword', 'dagger', 'spear', 'mace', 'staff', 'cleaver',
+      'sword', 'dagger', 'spear', 'mace', 'staff_wood', 'staff', 'staff_birch', 'cleaver',
       'bow', 'bow_long', 'shield_wood', 'shield_iron', 'torch', 'bare'
     ];
     Textures.viewmodels = {};
@@ -2681,10 +2724,10 @@ window.DF = window.DF || {};
 
     // 32x32 pixel-art icons for every icon in DF.ITEMS
     var iconNames = [
-      'sword', 'dagger', 'spear', 'mace', 'staff', 'cleaver',
+      'sword', 'dagger', 'spear', 'mace', 'staff_wood', 'staff', 'staff_birch', 'cleaver',
       'bow', 'bow_long', 'shield_wood', 'shield_iron', 'torch',
       'coat', 'robe', 'chainmail', 'belt', 'backpack', 'backpack_big',
-      'meat', 'bread', 'ration', 'waterskin', 'potion_hp', 'potion_mana', 'whetstone',
+      'meat', 'waterskin', 'potion_hp', 'potion_mana', 'whetstone',
       'relic_chalice', 'relic_eye', 'relic_mirror', 'relic_idol', 'relic_dice'
     ];
 

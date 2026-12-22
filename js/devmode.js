@@ -186,7 +186,7 @@ window.DF = window.DF || {};
     if (!st) return;
     var targetDepth = Math.max(3, Math.ceil((st.dungeon.depth + 1) / 3) * 3);
     if (st.dungeon.depth < 3) targetDepth = 3;
-    st.dungeon = DF.Dungeon.generate(targetDepth);
+    st.dungeon = DF.Dungeon.generate(targetDepth, DF.Combat.getAllowedWeaponCategories(st));
     st.player.x = st.dungeon.startPos.x;
     st.player.y = st.dungeon.startPos.y;
     st.player.dir = st.dungeon.startDir;
@@ -218,7 +218,7 @@ window.DF = window.DF || {};
       x: tile.x,
       y: tile.y,
       opened: false,
-      items: DF.Dungeon.rollLoot(st.dungeon.depth, 'chest')
+      items: DF.Dungeon.rollLoot(st.dungeon.depth, 'chest', DF.Combat.getAllowedWeaponCategories(st))
     });
     devLog('Luo arkku eteen (' + tile.x + ',' + tile.y + ').');
     if (DF.Audio) DF.Audio.play('chestOpen');
@@ -245,8 +245,7 @@ window.DF = window.DF || {};
     best.hp = 0;
     best._deathHandled = true;
     p.kills += 1;
-    p.xp += best.xp;
-    var dropped = DF.Dungeon.rollLoot(st.dungeon.depth, best.templateId || 'orc');
+    var dropped = DF.Dungeon.rollLoot(st.dungeon.depth, best.templateId || 'orc', DF.Combat.getAllowedWeaponCategories(st));
     if (dropped.length > 0) {
       st.dungeon.lootPiles.push({ id: 'dev_loot_' + Date.now(), x: best.x, y: best.y, items: dropped });
     }
@@ -406,17 +405,6 @@ window.DF = window.DF || {};
       syncUi();
     }));
 
-    grid.appendChild(makeBtn('⬆ +1 Taso', function () {
-      p.level += 1;
-      p.maxHp += 12; p.hp = p.maxHp;
-      p.maxMana += 6; p.mana = p.maxMana;
-      p.maxStamina += 8; p.stamina = p.maxStamina;
-      p.talentPoints += 1;
-      devLog('Taso nostettu → T' + p.level);
-      if (DF.Audio) DF.Audio.play('levelUp');
-      syncUi();
-    }));
-
     grid.appendChild(makeBtn('🗺 Paljasta kartta', function () {
       var d = st.dungeon;
       if (!d.visited) d.visited = {};
@@ -474,7 +462,7 @@ window.DF = window.DF || {};
       for (var i = 0; i < DF.RELIC_IDS.length; i++) giveItem(DF.RELIC_IDS[i], 'bag');
     }, 'btn-primary'));
     quick.appendChild(makeBtn('⚔ Sauva+Jousi+Miekka+Kilpi', function () {
-      giveItem('oak_staff', 'bag');
+      giveItem('birch_staff', 'bag');
       giveItem('long_bow', 'bag');
       giveItem('orc_cleaver', 'bag');
       giveItem('iron_shield', 'bag');
@@ -603,7 +591,7 @@ window.DF = window.DF || {};
           '<div class="dev-mana-pill">' + (c.manaCost || 0) + '</div>' +
           '<div class="dev-row-meta">' +
             '<div class="gold-text">' + escapeHtml(c.name) + '</div>' +
-            '<div class="muted">' + escapeHtml(reqLbl) + ' • Etäis. ' + (c.range || 0) + '</div>' +
+            '<div class="muted">' + escapeHtml(reqLbl) + ' • Kantama ' + (c.range || 0) + '</div>' +
           '</div>' +
           '<div class="dev-row-acts"></div>';
         var acts = row.querySelector('.dev-row-acts');
