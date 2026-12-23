@@ -1021,9 +1021,150 @@ window.DF = window.DF || {};
       return true;
     }
 
+    var effectTooltipEl = null;
+    var effectTooltipAnchor = null;
+    var effectTooltipBound = false;
+
+    function ensureEffectTooltipEl() {
+      if (!effectTooltipEl) {
+        effectTooltipEl = document.createElement('div');
+        effectTooltipEl.id = 'enemy-effect-tooltip';
+        effectTooltipEl.className = 'enemy-effect-tooltip hidden';
+        effectTooltipEl.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(effectTooltipEl);
+      }
+      return effectTooltipEl;
+    }
+
+    function hideEffectTooltip() {
+      effectTooltipAnchor = null;
+      if (effectTooltipEl) {
+        effectTooltipEl.classList.add('hidden');
+      }
+    }
+
+    function positionEffectTooltip(anchorEl) {
+      if (!effectTooltipEl || !anchorEl) return;
+      var rect = anchorEl.getBoundingClientRect();
+      if (rect.width <= 0 && rect.height <= 0) {
+        hideEffectTooltip();
+        return;
+      }
+      var tipW = effectTooltipEl.offsetWidth || 240;
+      var tipH = effectTooltipEl.offsetHeight || 96;
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      var gap = 8;
+
+      var left = rect.left + (rect.width - tipW) * 0.5;
+      var top = rect.top - tipH - gap;
+      if (top < 10) {
+        top = rect.bottom + gap;
+      }
+      left = Math.max(8, Math.min(vw - tipW - 8, left));
+      top = Math.max(8, Math.min(vh - tipH - 8, top));
+
+      effectTooltipEl.style.left = Math.round(left) + 'px';
+      effectTooltipEl.style.top = Math.round(top) + 'px';
+    }
+
+    function showEffectTooltip(anchorEl) {
+      if (!anchorEl) return;
+      var effId = anchorEl.getAttribute('data-effect-id');
+      var metaMap = DF.ENEMY_EFFECT_META || {};
+      var meta = effId ? metaMap[effId] : null;
+      if (!meta) {
+        hideEffectTooltip();
+        return;
+      }
+      var turns = parseInt(anchorEl.getAttribute('data-turns') || '0', 10) || 0;
+      var turnsText = turns > 0
+        ? (turns === 1 ? '1 vuoro jäljellä' : (turns + ' vuoroa jäljellä'))
+        : '';
+      var iconUrl = (DF.Textures && DF.Textures.getKeywordIconDataUrl && meta.iconKey)
+        ? DF.Textures.getKeywordIconDataUrl(meta.iconKey)
+        : null;
+
+      var el = ensureEffectTooltipEl();
+      el.className = 'enemy-effect-tooltip effect-' + effId;
+      el.innerHTML =
+        '<div class="eet-head">' +
+          (iconUrl ? '<img class="eet-icon" src="' + iconUrl + '" alt="" />' : '') +
+          '<span class="eet-title">' + meta.name + '</span>' +
+          (turnsText ? '<span class="eet-turns">' + turnsText + '</span>' : '') +
+        '</div>' +
+        '<div class="eet-short">' + meta.shortEffect + '</div>' +
+        '<div class="eet-tip">' + meta.tip + '</div>';
+
+      effectTooltipAnchor = anchorEl;
+      positionEffectTooltip(anchorEl);
+    }
+
+    function bindEffectTooltipDelegation(layer) {
+      if (effectTooltipBound) return;
+      effectTooltipBound = true;
+
+      function handleOver(e) {
+        var target = e.target && e.target.closest ? e.target.closest('[data-effect-id]') : null;
+        if (!target) return;
+        showEffectTooltip(target);
+      }
+
+      function handleOut(e) {
+        if (!effectTooltipAnchor) return;
+        var fromTarget = e.target && e.target.closest ? e.target.closest('[data-effect-id]') : null;
+        if (!fromTarget) return;
+        var toTarget = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-effect-id]') : null;
+        if (toTarget === fromTarget) return;
+        if (toTarget) {
+          showEffectTooltip(toTarget);
+        } else {
+          hideEffectTooltip();
+        }
+      }
+
+      if (layer) {
+        layer.addEventListener('mouseover', handleOver);
+        layer.addEventListener('mouseout', handleOut);
+        layer.addEventListener('mousedown', hideEffectTooltip);
+      }
+      var bossMeta = document.getElementById('boss-hud-meta');
+      if (bossMeta) {
+        bossMeta.addEventListener('mouseover', handleOver);
+        bossMeta.addEventListener('mouseout', handleOut);
+        bossMeta.addEventListener('mousedown', hideEffectTooltip);
+      }
+      window.addEventListener('blur', hideEffectTooltip);
+      window.addEventListener('keydown', hideEffectTooltip);
+    }
+
+    function extractActiveEffects(enemy) {
+      var list = [];
+      if (!enemy || !enemy.wounds || typeof enemy.wounds !== 'object') return list;
+      var order = DF.ENEMY_EFFECT_ORDER || ['stunned', 'bleeding', 'crippled_legs', 'crippled_arms'];
+      var metaMap = DF.ENEMY_EFFECT_META || {};
+      for (var i = 0; i < order.length; i++) {
+        var id = order[i];
+        var turns = enemy.wounds[id] || 0;
+        if (turns > 0) {
+          var meta = metaMap[id] || {
+            id: id,
+            name: id.toUpperCase(),
+            shortName: id,
+            shortEffect: '',
+            tip: '',
+            iconKey: null
+          };
+          list.push({ id: id, turns: turns, meta: meta });
+        }
+      }
+      return list;
+    }
+
     function syncEnemyIntentOverlay(hudList, state) {
       var layer = document.getElementById('enemy-intent-layer');
       if (!layer) return;
+      bindEffectTooltipDelegation(layer);
 
       var cLeft = canvas.offsetLeft || 0;
       var cTop = canvas.offsetTop || 0;
@@ -1031,6 +1172,7 @@ window.DF = window.DF || {};
       var cH = canvas.offsetHeight || 0;
       if (cW <= 0 || cH <= 0) {
         layer.innerHTML = '';
+        hideEffectTooltip();
         return;
       }
 
@@ -1038,109 +1180,218 @@ window.DF = window.DF || {};
       for (var i = 0; i < hudList.length; i++) {
         var info = hudList[i];
         var enemy = info.ref;
-        if (!enemy || enemy.hp <= 0 || !enemy.intent || info.dist > 6.2) continue;
+        if (!enemy || enemy.hp <= 0) continue;
+        var activeEffects = extractActiveEffects(enemy);
+        var maxDist = activeEffects.length > 0 ? 7.5 : 6.2;
+        if ((!enemy.intent && activeEffects.length === 0) || info.dist > maxDist) continue;
         var maxHp = Math.max(1, enemy.maxHp || 1);
         var hp = clamp(enemy.hp || 0, 0, maxHp);
-        var wounds = extractWounds(enemy.wounds);
-        if (hp >= maxHp && wounds.length === 0 && info.dist > 5.8 && !info.isHovered && !enemy.alerted) continue;
+        if (hp >= maxHp && activeEffects.length === 0 && info.dist > 5.8 && !info.isHovered && !enemy.alerted) continue;
 
         var by = clamp(Math.round(info.topY - 9), 15, height - 20);
-        var disp = (DF.Combat && DF.Combat.formatEnemyIntentDisplay)
-          ? DF.Combat.formatEnemyIntentDisplay(state, enemy, false)
-          : { kind: enemy.intent.type || 'attack', action: enemy.intent.label || '', hasDamage: false, detailPrefix: '', resultText: '', detailSuffix: '', fullText: enemy.intent.label || '', finalDmg: 0 };
+        var disp = null;
+        if (enemy.intent) {
+          disp = (DF.Combat && DF.Combat.formatEnemyIntentDisplay)
+            ? DF.Combat.formatEnemyIntentDisplay(state, enemy, false)
+            : { kind: enemy.intent.type || 'attack', action: enemy.intent.label || '', hasDamage: false, detailPrefix: '', resultText: '', detailSuffix: '', fullText: enemy.intent.label || '', finalDmg: 0 };
+        }
 
         entries.push({
           enemy: enemy,
           info: info,
           by: by,
-          disp: disp
+          disp: disp,
+          effects: activeEffects
         });
       }
 
-      // Reuse existing badge DOM nodes to avoid per-frame DOM churn
+      // Reuse existing stack DOM nodes to avoid per-frame DOM churn
       while (layer.children.length > entries.length) {
         layer.removeChild(layer.lastChild);
       }
       while (layer.children.length < entries.length) {
-        var el = document.createElement('div');
-        el.className = 'enemy-intent-badge';
-        el.innerHTML =
-          '<div class="ei-head">' +
-            '<span class="ei-action"></span>' +
-            '<span class="ei-block hidden"></span>' +
+        var stackEl = document.createElement('div');
+        stackEl.className = 'enemy-hud-stack';
+        stackEl.innerHTML =
+          '<div class="enemy-intent-badge">' +
+            '<div class="ei-head">' +
+              '<span class="ei-action"></span>' +
+              '<span class="ei-block hidden"></span>' +
+            '</div>' +
+            '<div class="ei-detail hidden"></div>' +
           '</div>' +
-          '<div class="ei-detail hidden"></div>';
-        layer.appendChild(el);
+          '<div class="enemy-effects-row hidden"></div>';
+        layer.appendChild(stackEl);
       }
 
       for (var j = 0; j < entries.length; j++) {
         var item = entries[j];
-        var badge = layer.children[j];
+        var stack = layer.children[j];
+        var badge = stack.firstChild;
+        var effectsRow = stack.lastChild;
         var d = item.disp;
-        var kind = d.kind || 'attack';
-        var cls = 'enemy-intent-badge kind-' + kind + (item.info.dist > 3.6 ? ' is-far' : '');
-        if (badge.className !== cls) badge.className = cls;
+        var isFar = item.info.dist > 3.6;
 
-        var actionEl = badge.firstChild.firstChild;
-        var blockEl = badge.firstChild.lastChild;
-        var detailEl = badge.lastChild;
+        var stackCls = 'enemy-hud-stack' + (isFar ? ' is-far' : '');
+        if (stack.className !== stackCls) stack.className = stackCls;
 
-        if (actionEl.textContent !== d.action) {
-          actionEl.textContent = d.action;
-        }
+        var kind = d ? (d.kind || 'attack') : '';
+        if (d) {
+          var badgeCls = 'enemy-intent-badge kind-' + kind;
+          if (badge.className !== badgeCls) badge.className = badgeCls;
 
-        if (item.enemy.block > 0) {
-          var blkTxt = 'Suoja ' + item.enemy.block;
-          if (blockEl.textContent !== blkTxt) blockEl.textContent = blkTxt;
-          blockEl.classList.remove('hidden');
-        } else {
-          blockEl.classList.add('hidden');
-        }
+          if (kind === 'stunned') {
+            var stunTurns = (item.enemy.wounds && item.enemy.wounds.stunned > 0) ? item.enemy.wounds.stunned : 1;
+            badge.setAttribute('data-effect-id', 'stunned');
+            badge.setAttribute('data-turns', String(stunTurns));
+          } else if (badge.hasAttribute('data-effect-id')) {
+            badge.removeAttribute('data-effect-id');
+            badge.removeAttribute('data-turns');
+          }
 
-        var detailSig = d.hasDamage
-          ? ('D|' + d.detailPrefix + '|' + d.resultText + '|' + d.detailSuffix + '|' + d.finalDmg)
-          : ('T|' + (d.detailPrefix || ''));
-        if (badge._detailSig !== detailSig) {
-          badge._detailSig = detailSig;
-          if (d.hasDamage) {
-            detailEl.innerHTML = '';
-            if (d.detailPrefix) {
-              var preSpan = document.createElement('span');
-              preSpan.className = 'ei-math';
-              preSpan.textContent = d.detailPrefix;
-              detailEl.appendChild(preSpan);
-            }
-            var resSpan = document.createElement('span');
-            resSpan.className = 'ei-res' + (d.finalDmg === 0 ? ' is-zero' : '');
-            resSpan.textContent = d.resultText;
-            detailEl.appendChild(resSpan);
-            if (d.detailSuffix) {
-              var sufSpan = document.createElement('span');
-              sufSpan.className = 'ei-suf';
-              sufSpan.textContent = d.detailSuffix;
-              detailEl.appendChild(sufSpan);
-            }
-            detailEl.classList.remove('hidden');
-          } else if (d.detailPrefix) {
-            detailEl.textContent = d.detailPrefix;
-            detailEl.classList.remove('hidden');
+          var actionEl = badge.firstChild.firstChild;
+          var blockEl = badge.firstChild.lastChild;
+          var detailEl = badge.lastChild;
+
+          if (actionEl.textContent !== d.action) {
+            actionEl.textContent = d.action;
+          }
+
+          if (item.enemy.block > 0) {
+            var blkTxt = 'Suoja ' + item.enemy.block;
+            if (blockEl.textContent !== blkTxt) blockEl.textContent = blkTxt;
+            blockEl.classList.remove('hidden');
           } else {
-            detailEl.textContent = '';
-            detailEl.classList.add('hidden');
+            blockEl.classList.add('hidden');
+          }
+
+          var detailSig = d.hasDamage
+            ? ('D|' + d.detailPrefix + '|' + d.resultText + '|' + d.detailSuffix + '|' + d.finalDmg)
+            : ('T|' + (d.detailPrefix || ''));
+          if (badge._detailSig !== detailSig) {
+            badge._detailSig = detailSig;
+            if (d.hasDamage) {
+              detailEl.innerHTML = '';
+              if (d.detailPrefix) {
+                var preSpan = document.createElement('span');
+                preSpan.className = 'ei-math';
+                preSpan.textContent = d.detailPrefix;
+                detailEl.appendChild(preSpan);
+              }
+              var resSpan = document.createElement('span');
+              resSpan.className = 'ei-res' + (d.finalDmg === 0 ? ' is-zero' : '');
+              resSpan.textContent = d.resultText;
+              detailEl.appendChild(resSpan);
+              if (d.detailSuffix) {
+                var sufSpan = document.createElement('span');
+                sufSpan.className = 'ei-suf';
+                sufSpan.textContent = d.detailSuffix;
+                detailEl.appendChild(sufSpan);
+              }
+              detailEl.classList.remove('hidden');
+            } else if (d.detailPrefix) {
+              detailEl.textContent = d.detailPrefix;
+              detailEl.classList.remove('hidden');
+            } else {
+              detailEl.textContent = '';
+              detailEl.classList.add('hidden');
+            }
+          }
+        } else {
+          if (!badge.classList.contains('hidden')) badge.classList.add('hidden');
+          if (badge.hasAttribute('data-effect-id')) {
+            badge.removeAttribute('data-effect-id');
+            badge.removeAttribute('data-turns');
+          }
+        }
+
+        // Render matching high-contrast enemy status effect badges (Verenvuoto, Rampa, Heikentynyt, Tainnoksissa)
+        var visibleEffects = [];
+        for (var efIdx = 0; efIdx < item.effects.length; efIdx++) {
+          var ef = item.effects[efIdx];
+          if (ef.id === 'stunned' && kind === 'stunned') continue;
+          visibleEffects.push(ef);
+        }
+
+        var effSigParts = [];
+        for (var es = 0; es < visibleEffects.length; es++) {
+          effSigParts.push(visibleEffects[es].id + ':' + visibleEffects[es].turns);
+        }
+        var effSig = effSigParts.join('|');
+
+        if (stack._effectsSig !== effSig) {
+          stack._effectsSig = effSig;
+          if (visibleEffects.length === 0) {
+            effectsRow.innerHTML = '';
+            effectsRow.classList.add('hidden');
+          } else {
+            effectsRow.innerHTML = '';
+            for (var k = 0; k < visibleEffects.length; k++) {
+              var eff = visibleEffects[k];
+              var efBadge = document.createElement('div');
+              efBadge.className = 'enemy-effect-badge effect-' + eff.id;
+              efBadge.setAttribute('data-effect-id', eff.id);
+              efBadge.setAttribute('data-turns', String(eff.turns));
+
+              var head = document.createElement('div');
+              head.className = 'ee-head';
+
+              var iconUrl = (DF.Textures && DF.Textures.getKeywordIconDataUrl && eff.meta.iconKey)
+                ? DF.Textures.getKeywordIconDataUrl(eff.meta.iconKey)
+                : null;
+              if (iconUrl) {
+                var img = document.createElement('img');
+                img.className = 'ee-icon';
+                img.src = iconUrl;
+                img.alt = '';
+                head.appendChild(img);
+              }
+
+              var nameSpan = document.createElement('span');
+              nameSpan.className = 'ee-name';
+              nameSpan.textContent = eff.meta.name;
+              head.appendChild(nameSpan);
+
+              var turnSpan = document.createElement('span');
+              turnSpan.className = 'ee-turns';
+              turnSpan.textContent = eff.turns + 'v';
+              head.appendChild(turnSpan);
+
+              efBadge.appendChild(head);
+
+              if (eff.meta.shortEffect) {
+                var descDiv = document.createElement('div');
+                descDiv.className = 'ee-desc';
+                descDiv.textContent = eff.meta.shortEffect;
+                efBadge.appendChild(descDiv);
+              }
+
+              effectsRow.appendChild(efBadge);
+            }
+            effectsRow.classList.remove('hidden');
           }
         }
 
         var sx = cLeft + (item.info.centerX / width) * cW;
         var sy = cTop + (item.by / height) * cH - 8;
-        var halfW = Math.max(44, (badge.offsetWidth || 110) * 0.5);
+        var halfW = Math.max(44, (stack.offsetWidth || 110) * 0.5);
         var minX = cLeft + halfW + 4;
         var maxX = cLeft + cW - halfW - 4;
         if (maxX < minX) sx = cLeft + cW * 0.5;
         else sx = clamp(sx, minX, maxX);
-        sy = Math.max(cTop + (badge.offsetHeight || 38) + 26, sy);
+        sy = Math.max(cTop + (stack.offsetHeight || 38) + 26, sy);
 
-        badge.style.left = Math.round(sx) + 'px';
-        badge.style.top = Math.round(sy) + 'px';
+        stack.style.left = Math.round(sx) + 'px';
+        stack.style.top = Math.round(sy) + 'px';
+      }
+
+      // Keep floating effect tooltip synced or hide if its anchor disappeared
+      if (effectTooltipAnchor) {
+        if (!document.body.contains(effectTooltipAnchor) || !effectTooltipAnchor.getAttribute('data-effect-id')) {
+          hideEffectTooltip();
+        } else {
+          positionEffectTooltip(effectTooltipAnchor);
+        }
       }
     }
 
@@ -1151,7 +1402,7 @@ window.DF = window.DF || {};
       var hp = clamp(enemy.hp || 0, 0, maxHp);
       var wounds = extractWounds(enemy.wounds);
 
-      // Show HP bar whenever enemy is visible within 6 tiles, damaged, or hovered
+      // Show HP bar whenever enemy is visible within 6 tiles, damaged, wounded, or hovered
       if (hp >= maxHp && wounds.length === 0 && info.dist > 5.8 && !info.isHovered && !enemy.alerted) {
         return;
       }
@@ -1180,22 +1431,6 @@ window.DF = window.DF || {};
         ctx.fillStyle = '#4fb8ff';
         ctx.fillRect(bx, by + barH - 2, blkW, 2);
       }
-
-      // Wound pips directly below bar
-      if (wounds.length > 0) {
-        var pipSize = 4;
-        var gap = 2;
-        var totalW = wounds.length * (pipSize + gap) - gap;
-        var pxStart = Math.round(info.centerX - totalW * 0.5);
-        var py = by + barH + 2;
-        for (var w = 0; w < wounds.length; w++) {
-          var pxx = pxStart + w * (pipSize + gap);
-          ctx.fillStyle = '#080606';
-          ctx.fillRect(pxx - 1, py - 1, pipSize + 2, pipSize + 2);
-          ctx.fillStyle = woundColor(wounds[w]);
-          ctx.fillRect(pxx, py, pipSize, pipSize);
-        }
-      }
     }
 
     // =========================================================================
@@ -1212,6 +1447,9 @@ window.DF = window.DF || {};
         ctx.fillStyle = '#070608';
         ctx.fillRect(0, 0, width, height);
         rc.hitboxes = [];
+        var emptyLayer = document.getElementById('enemy-intent-layer');
+        if (emptyLayer && emptyLayer.children.length > 0) emptyLayer.innerHTML = '';
+        hideEffectTooltip();
         return;
       }
 

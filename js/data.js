@@ -617,6 +617,43 @@ window.DF = window.DF || {};
     boost:        { label: '+50% teho',        tip: 'Seuraava vastaava korttisi tekee +50% enemmän.' }
   };
 
+  // Canonical metadata for enemy status effects (wounds/debuffs) displayed in 3D HUD & tooltips
+  DF.ENEMY_EFFECT_ORDER = ['stunned', 'bleeding', 'crippled_legs', 'crippled_arms'];
+  DF.ENEMY_EFFECT_META = {
+    bleeding: {
+      id: 'bleeding',
+      name: 'VERENVUOTO',
+      shortName: 'Verenvuoto',
+      shortEffect: '-4 HP / vuoro',
+      tip: 'Tekee 4 vahinkoa vihollisen jokaisen vuoron alussa. Lasketaan haavaksi korttisynergioissa.',
+      iconKey: 'bleed'
+    },
+    crippled_legs: {
+      id: 'crippled_legs',
+      name: 'RAMPA',
+      shortName: 'Rampa',
+      shortEffect: 'Liikkuu joka 2. vuoro',
+      tip: 'Hidastaa liikettä: vihollinen voi liikkua vain joka toinen vuoro. Lasketaan haavaksi korttisynergioissa.',
+      iconKey: 'cripple_legs'
+    },
+    crippled_arms: {
+      id: 'crippled_arms',
+      name: 'HEIKENTYNYT',
+      shortName: 'Heikentynyt',
+      shortEffect: '-40% vahinko',
+      tip: 'Heikentää vihollisen hyökkäysvoimaa -40%. Lasketaan haavaksi korttisynergioissa.',
+      iconKey: 'cripple_arms'
+    },
+    stunned: {
+      id: 'stunned',
+      name: 'TAINNOKSISSA',
+      shortName: 'Tainnoksissa',
+      shortEffect: 'Menettää vuoron',
+      tip: 'Vihollinen menettää seuraavan vuoronsa ja rynnäkkölataus katkeaa. Lasketaan haavaksi korttisynergioissa.',
+      iconKey: 'stun'
+    }
+  };
+
   // All Cards (Miekka, Kilpi, Sauva, Jousi, Yleinen, Rotukortit)
   DF.CARDS = {
     // --- MIEKKA (SWORD) ---

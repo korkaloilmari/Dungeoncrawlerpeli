@@ -1668,10 +1668,26 @@ window.DF = window.DF || {};
     }
     if (activeBoss.armor > 0) metaParts.push('<span class="boss-meta-tag">Panssari ' + activeBoss.armor + '</span>');
     if (activeBoss.wounds) {
-      if (activeBoss.wounds.stunned > 0) metaParts.push('<span class="boss-meta-tag">Tainnoksissa (' + activeBoss.wounds.stunned + 'v)</span>');
-      if (activeBoss.wounds.bleeding > 0) metaParts.push('<span class="boss-meta-tag">Verenvuoto (' + activeBoss.wounds.bleeding + 'v)</span>');
-      if (activeBoss.wounds.crippled_legs > 0) metaParts.push('<span class="boss-meta-tag">Rampa (' + activeBoss.wounds.crippled_legs + 'v)</span>');
-      if (activeBoss.wounds.crippled_arms > 0) metaParts.push('<span class="boss-meta-tag">Heikentynyt (' + activeBoss.wounds.crippled_arms + 'v)</span>');
+      var effOrder = DF.ENEMY_EFFECT_ORDER || ['stunned', 'bleeding', 'crippled_legs', 'crippled_arms'];
+      var effMetaMap = DF.ENEMY_EFFECT_META || {};
+      for (var ew = 0; ew < effOrder.length; ew++) {
+        var ewId = effOrder[ew];
+        var ewTurns = activeBoss.wounds[ewId] || 0;
+        if (ewTurns <= 0) continue;
+        var ewMeta = effMetaMap[ewId];
+        var ewLabel = ewMeta ? ewMeta.shortName : ewId;
+        var ewShort = ewMeta ? ewMeta.shortEffect : '';
+        var ewIcon = (ewMeta && DF.Textures && DF.Textures.getKeywordIconDataUrl)
+          ? DF.Textures.getKeywordIconDataUrl(ewMeta.iconKey)
+          : null;
+        metaParts.push(
+          '<span class="boss-meta-tag is-effect effect-' + escapeHtml(ewId) + '" data-effect-id="' + escapeHtml(ewId) + '" data-turns="' + ewTurns + '">' +
+            (ewIcon ? '<img class="ee-icon" src="' + ewIcon + '" alt="" />' : '') +
+            '<strong>' + escapeHtml(ewLabel) + ' ' + ewTurns + 'v</strong>' +
+            (ewShort ? (' <span class="boss-ef-desc">(' + escapeHtml(ewShort) + ')</span>') : '') +
+          '</span>'
+        );
+      }
     }
     $('boss-hud-meta').innerHTML = metaParts.join('');
   }

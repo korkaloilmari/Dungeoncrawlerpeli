@@ -942,10 +942,12 @@ button.title-nav-btn:active:not(:disabled) {
   align-items: center;
   gap: 10px;
 }
-.enemy-intent-badge.tut-static-badge {
+.enemy-intent-badge.tut-static-badge,
+.enemy-effect-badge.tut-static-badge {
   position: static;
   transform: none;
   flex-shrink: 0;
+  pointer-events: none;
 }
 .tut-intent-explain {
   font-size: 11.5px;
@@ -1961,7 +1963,7 @@ button.create-descend-btn .title-nav-label {
   pointer-events: none;
 }
 
-/* Crisp High-Contrast Overhead Enemy Intent Badges */
+/* Crisp High-Contrast Overhead Enemy Intent & Status Effect Badges */
 .enemy-intent-layer {
   position: absolute;
   inset: 0;
@@ -1969,9 +1971,22 @@ button.create-descend-btn .title-nav-label {
   z-index: 4;
   overflow: hidden;
 }
-.enemy-intent-badge {
+.enemy-hud-stack {
   position: absolute;
   transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.enemy-hud-stack.is-far {
+  transform: translate(-50%, -100%) scale(0.86);
+  transform-origin: 50% 100%;
+  opacity: 0.94;
+}
+.enemy-intent-badge {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1986,10 +2001,169 @@ button.create-descend-btn .title-nav-label {
   text-align: center;
   line-height: 1.05;
 }
-.enemy-intent-badge.is-far {
-  transform: translate(-50%, -100%) scale(0.86);
-  transform-origin: 50% 100%;
-  opacity: 0.92;
+.enemy-intent-badge.kind-stunned {
+  pointer-events: auto;
+  cursor: help;
+}
+.enemy-effects-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 340px;
+  pointer-events: none;
+}
+.enemy-effect-badge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 8px 2px;
+  background: rgba(12, 9, 8, 0.96);
+  border: 2px solid #000;
+  box-shadow:
+    inset 0 0 0 2px var(--ef-accent, #ff5252),
+    0 3px 0 rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.05;
+  pointer-events: auto;
+  cursor: help;
+}
+.enemy-effect-badge:hover {
+  filter: brightness(1.12);
+}
+.ee-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.ee-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.ee-name {
+  font-family: var(--font-pixel-ui);
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--ef-accent, #ff6b6b);
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+}
+.ee-turns {
+  font-family: var(--font-pixel-body);
+  font-size: 14px;
+  padding: 0 4px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid var(--ef-accent, #ff6b6b);
+  color: #fff6d6;
+  text-shadow: 1px 1px 0 #000;
+  line-height: 1;
+}
+.ee-desc {
+  font-family: var(--font-pixel-body);
+  font-size: 15.5px;
+  letter-spacing: 0.3px;
+  color: #f0e4cc;
+  text-shadow: 2px 2px 0 #000;
+}
+
+/* Distinct color themes per enemy status effect */
+.enemy-effect-badge.effect-bleeding,
+.enemy-effect-tooltip.effect-bleeding,
+.boss-meta-tag.effect-bleeding {
+  --ef-accent: #ff4747;
+  background: rgba(48, 8, 8, 0.97);
+}
+.enemy-effect-badge.effect-crippled_legs,
+.enemy-effect-tooltip.effect-crippled_legs,
+.boss-meta-tag.effect-crippled_legs {
+  --ef-accent: #54c8ff;
+  background: rgba(8, 28, 44, 0.97);
+}
+.enemy-effect-badge.effect-crippled_arms,
+.enemy-effect-tooltip.effect-crippled_arms,
+.boss-meta-tag.effect-crippled_arms {
+  --ef-accent: #ff9d3b;
+  background: rgba(44, 20, 6, 0.97);
+}
+.enemy-effect-badge.effect-stunned,
+.enemy-effect-tooltip.effect-stunned,
+.boss-meta-tag.effect-stunned {
+  --ef-accent: #ffe059;
+  background: rgba(42, 32, 6, 0.97);
+}
+
+/* Floating Tooltip for Enemy Status Effects */
+.enemy-effect-tooltip {
+  position: fixed;
+  z-index: 4100;
+  width: 248px;
+  max-width: calc(100vw - 16px);
+  pointer-events: none;
+  background: rgba(14, 11, 9, 0.98);
+  border: 2px solid #000;
+  box-shadow:
+    inset 0 0 0 2px var(--ef-accent, #d9aa52),
+    0 8px 20px rgba(0, 0, 0, 0.92);
+  padding: 8px 10px;
+  color: #f0e2c6;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.enemy-effect-tooltip.hidden {
+  display: none;
+}
+.eet-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  padding-bottom: 4px;
+}
+.eet-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.eet-title {
+  font-family: var(--font-pixel-ui);
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--ef-accent, #ffe08a);
+  text-shadow: 1px 1px 0 #000;
+}
+.eet-turns {
+  margin-left: auto;
+  font-family: var(--font-pixel-body);
+  font-size: 14px;
+  color: #fff6d6;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--ef-accent, #d9aa52);
+  padding: 0 5px;
+  line-height: 1.05;
+}
+.eet-short {
+  font-family: var(--font-pixel-body);
+  font-size: 16.5px;
+  color: #fff3d4;
+  text-shadow: 1px 1px 0 #000;
+}
+.eet-tip {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #d9ccb2;
 }
 .ei-head {
   display: flex;
@@ -4214,4 +4388,20 @@ button.create-descend-btn .title-nav-label {
   border-color: #a83c24;
   color: #ffd085;
   font-weight: bold;
+}
+.boss-meta-tag.is-effect {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--ef-accent, #d9aa52);
+  color: #fff3d4;
+  padding: 1px 6px;
+  pointer-events: auto;
+  cursor: help;
+}
+.boss-meta-tag.is-effect strong {
+  color: var(--ef-accent, #ffd085);
+}
+.boss-meta-tag.is-effect .boss-ef-desc {
+  color: #e8dac0;
 }

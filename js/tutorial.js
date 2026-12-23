@@ -204,9 +204,42 @@ window.DF = window.DF || {};
           '<div class="tut-intent-demo">' +
             '<div class="enemy-intent-badge tut-static-badge kind-stunned">' +
               '<div class="ei-head"><span class="ei-action">TAINNOKSISSA</span></div>' +
-              '<div class="ei-detail">Menettää vuoron</div>' +
+              '<div class="ei-detail">Menettää vuoron (1v)</div>' +
             '</div>' +
             '<div class="tut-intent-explain"><strong>Tainnutettu:</strong> Vihollinen ei hyökkää eikä liiku tänä vuorona.</div>' +
+          '</div>' +
+
+          '<div class="tut-intent-demo">' +
+            '<div class="enemy-effect-badge tut-static-badge effect-bleeding">' +
+              '<div class="ee-head">' +
+                (DF.Textures && DF.Textures.getKeywordIconDataUrl ? '<img class="ee-icon" src="' + DF.Textures.getKeywordIconDataUrl('bleed') + '" alt="" />' : '') +
+                '<span class="ee-name">VERENVUOTO</span><span class="ee-turns">3v</span>' +
+              '</div>' +
+              '<div class="ee-desc">-4 HP / vuoro</div>' +
+            '</div>' +
+            '<div class="tut-intent-explain"><strong>Haava / Verenvuoto:</strong> Tekee 4 vahinkoa vihollisen jokaisen vuoron alussa.</div>' +
+          '</div>' +
+
+          '<div class="tut-intent-demo">' +
+            '<div class="enemy-effect-badge tut-static-badge effect-crippled_legs">' +
+              '<div class="ee-head">' +
+                (DF.Textures && DF.Textures.getKeywordIconDataUrl ? '<img class="ee-icon" src="' + DF.Textures.getKeywordIconDataUrl('cripple_legs') + '" alt="" />' : '') +
+                '<span class="ee-name">RAMPA</span><span class="ee-turns">2v</span>' +
+              '</div>' +
+              '<div class="ee-desc">Liikkuu joka 2. vuoro</div>' +
+            '</div>' +
+            '<div class="tut-intent-explain"><strong>Rampa:</strong> Vihollinen etenee vain joka toinen vuoro — helppo pitää etäisyys!</div>' +
+          '</div>' +
+
+          '<div class="tut-intent-demo">' +
+            '<div class="enemy-effect-badge tut-static-badge effect-crippled_arms">' +
+              '<div class="ee-head">' +
+                (DF.Textures && DF.Textures.getKeywordIconDataUrl ? '<img class="ee-icon" src="' + DF.Textures.getKeywordIconDataUrl('cripple_arms') + '" alt="" />' : '') +
+                '<span class="ee-name">HEIKENTYNYT</span><span class="ee-turns">2v</span>' +
+              '</div>' +
+              '<div class="ee-desc">-40% vahinko</div>' +
+            '</div>' +
+            '<div class="tut-intent-explain"><strong>Heikentynyt:</strong> Vähentää vihollisen hyökkäysten vahinkoa 40%.</div>' +
           '</div>' +
         '</div>' +
       '</div>'

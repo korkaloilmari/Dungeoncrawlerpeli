@@ -298,7 +298,8 @@ window.DF = window.DF || {};
       if (kind === 'defend' || kind === 'bull_charge') {
         detail = '+' + (intent.block || 0) + ' suojaa';
       } else if (kind === 'stunned') {
-        detail = 'Menettää vuoron';
+        var stunTurns = (enemy.wounds && enemy.wounds.stunned > 0) ? enemy.wounds.stunned : 0;
+        detail = stunTurns > 0 ? ('Menettää vuoron (' + stunTurns + 'v)') : 'Menettää vuoron';
       } else if (kind === 'spawn') {
         detail = 'Uusi minihämähäkki';
       }
