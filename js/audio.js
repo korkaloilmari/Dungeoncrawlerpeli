@@ -1279,6 +1279,26 @@ window.DF = window.DF || {};
       noiseBurst(now + 0.05, 0.22, 'bandpass', 420, 700, 3.0, 0.10, 0.25);
     },
 
+    doorOpen: function () {
+      var now = engine.ctx.currentTime;
+      // Heavy iron latch clank
+      toneEnv('square', 460, 290, now, 0.055, 0.12, 0.002, 0.22);
+      // Deep creaking wooden dungeon door sliding open
+      toneEnv('sawtooth', 112, 188, now + 0.05, 0.32, 0.10, 0.03, 0.36);
+      noiseBurst(now + 0.04, 0.34, 'bandpass', 240, 440, 2.6, 0.15, 0.34);
+      // Low wood-on-stone settle thud
+      toneEnv('triangle', 86, 42, now + 0.34, 0.10, 0.16, 0.004, 0.25);
+    },
+
+    relicDoorOpen: function () {
+      var now = engine.ctx.currentTime;
+      // Heavy bronze vault latch + resonant grinding stone/oak leaves
+      toneEnv('triangle', 620, 440, now, 0.07, 0.14, 0.003, 0.32);
+      toneEnv('sawtooth', 84, 128, now + 0.05, 0.40, 0.12, 0.04, 0.42);
+      noiseBurst(now + 0.04, 0.42, 'bandpass', 180, 310, 2.2, 0.18, 0.4);
+      toneEnv('sine', 528, 792, now + 0.18, 0.26, 0.07, 0.02, 0.55);
+    },
+
     // --- CARDS & COMBAT ---
     cardPlay: function () {
       var now = engine.ctx.currentTime;

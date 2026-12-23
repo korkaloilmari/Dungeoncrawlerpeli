@@ -1347,6 +1347,7 @@ window.DF = window.DF || {};
       attackRange: 1,
       sightRange: 8,
       bullChargeInterval: 3,
+      chargeWindupTurns: 2,
       chargeBlock: 14,
       chargeMult: 2.0,
       chargeRange: 4,

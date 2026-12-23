@@ -640,7 +640,7 @@ window.DF = window.DF || {};
       }
     }
 
-    // Draw closed golden Relic Room doors on minimap once an adjacent tile has been visited
+    // Draw closed doors on minimap once an adjacent tile has been visited
     if (d.doors && d.doors.length > 0) {
       for (var md = 0; md < d.doors.length; md++) {
         var mdr = d.doors[md];
@@ -654,9 +654,10 @@ window.DF = window.DF || {};
         if (!seenDoor) continue;
         var mdx = offX + mdr.x * tileSz;
         var mdy = offY + mdr.y * tileSz;
-        ctx.fillStyle = '#3d280c';
+        var isRelicDoor = (!mdr.kind || mdr.kind === 'relic');
+        ctx.fillStyle = isRelicDoor ? '#3d280c' : '#261a11';
         ctx.fillRect(mdx, mdy, tileSz, tileSz);
-        ctx.fillStyle = '#ffd24d';
+        ctx.fillStyle = isRelicDoor ? '#ffd24d' : '#c08248';
         if (mdr.axis === 'ew') {
           ctx.fillRect(mdx, mdy + Math.floor(tileSz * 0.35), tileSz, Math.max(2, Math.floor(tileSz * 0.32)));
         } else {
@@ -1356,6 +1357,26 @@ window.DF = window.DF || {};
     }, 380);
   }
 
+  function updateCardHandOverlap(handEl, count) {
+    if (!handEl) return;
+    if (typeof count !== 'number') {
+      count = handEl.querySelectorAll('.spell-card').length;
+    }
+    var overlapPx = count <= 3 ? -10
+      : (count === 4 ? -16
+        : (count === 5 ? -24
+          : (count === 6 ? -38
+            : (count === 7 ? -50 : -60))));
+    if (count > 1 && handEl.clientWidth > 0) {
+      var availW = handEl.clientWidth - 24;
+      var fitOverlap = Math.floor((availW - 158) / (count - 1) - 158);
+      if (fitOverlap < overlapPx) {
+        overlapPx = Math.max(-115, fitOverlap);
+      }
+    }
+    handEl.style.setProperty('--hand-overlap', overlapPx + 'px');
+  }
+
   function renderCardHand() {
     hideCardTooltip();
     var st = app.state;
@@ -1388,12 +1409,7 @@ window.DF = window.DF || {};
     }
 
     // Dynamic overlap so 1..8 tattered scrolls stay neatly fanned in hand without clipping
-    var overlapPx = count <= 3 ? -10
-      : (count === 4 ? -16
-        : (count === 5 ? -24
-          : (count === 6 ? -38
-            : (count === 7 ? -50 : -60))));
-    handEl.style.setProperty('--hand-overlap', overlapPx + 'px');
+    updateCardHandOverlap(handEl, count);
 
     var maxAngle = count <= 1 ? 0 : Math.min(15, 3.4 * (count - 1));
     var maxDrop = count <= 1 ? 0 : Math.min(22, 4.8 * (count - 1));
@@ -1590,7 +1606,7 @@ window.DF = window.DF || {};
     var pedNear = DF.Dungeon.getPedestalAt && (DF.Dungeon.getPedestalAt(d, fx, fy) || DF.Dungeon.getPedestalAt(d, p.x, p.y));
     var msg = '';
     if (closedDoorAhead) {
-      msg = '[F] Avaa Aarrekammion ovi';
+      msg = closedDoorAhead.kind === 'wood' ? '[F] Avaa ovi' : '[F] Avaa Aarrekammion ovi';
     } else if (d.grid[p.y][p.x] === DF.TILE.STAIRS || (d.stairs.x === fx && d.stairs.y === fy)) {
       msg = '[F] Portaat alas (K' + (d.depth + 1) + ')';
     } else if (pedNear) {
@@ -1770,10 +1786,10 @@ window.DF = window.DF || {};
     var fx = p.x + dir.dx;
     var fy = p.y + dir.dy;
 
-    // 1. Closed Relic Room door directly ahead?
+    // 1. Closed door directly ahead?
     var closedDoor = DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(d, fx, fy);
     if (closedDoor) {
-      openRelicDoor(closedDoor);
+      openDoor(closedDoor);
       return;
     }
     // 2. Stairs under feet or directly ahead?
@@ -1864,11 +1880,12 @@ window.DF = window.DF || {};
     openInventoryModal({ type: 'pedestal', ref: pedestal }, 'magicChime');
   }
 
-  function openRelicDoor(door) {
+  function openDoor(door) {
     var st = app.state;
     if (!door || door.opened) return;
     var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, door.x, door.y);
-    if (dist > 2) {
+    var hasLos = !DF.Dungeon.hasLineOfSight || DF.Dungeon.hasLineOfSight(st.dungeon, st.player.x, st.player.y, door.x, door.y);
+    if (dist > 2 || !hasLos) {
       if (DF.Audio) DF.Audio.play('uiError');
       DF.Combat.addLog(st, 'Ovi on liian kaukana. Kävele lähemmäs!', 'info');
       refreshHud();
@@ -1878,8 +1895,13 @@ window.DF = window.DF || {};
     if (st.dungeon && st.dungeon.visited) {
       st.dungeon.visited[door.x + ',' + door.y] = true;
     }
-    if (DF.Audio) DF.Audio.play('chestOpen');
-    DF.Combat.addLog(st, 'Avaat raskaan kultaoven Aarrekammioon!', 'loot');
+    var isWood = door.kind === 'wood';
+    if (DF.Audio) DF.Audio.play(isWood ? 'doorOpen' : 'relicDoorOpen');
+    DF.Combat.addLog(
+      st,
+      isWood ? 'Avaat raskaan puuoven.' : 'Avaat raskaan kultaoven Aarrekammioon!',
+      isWood ? 'info' : 'loot'
+    );
     refreshHud();
   }
 
@@ -1900,7 +1922,7 @@ window.DF = window.DF || {};
     if (hit.type === 'enemy' && hit.ref && hit.ref.hp > 0) {
       tryPlayFirstAttackCardOn(hit.ref);
     } else if (hit.type === 'door' && hit.ref) {
-      openRelicDoor(hit.ref);
+      openDoor(hit.ref);
     } else if (hit.type === 'pedestal' && hit.ref) {
       openPedestalLoot(hit.ref);
     } else if (hit.type === 'chest' && hit.ref) {
@@ -4438,7 +4460,10 @@ window.DF = window.DF || {};
   };
 
   // Boot
-  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('resize', function () {
+    fitCanvas();
+    updateCardHandOverlap($('card-hand'));
+  });
   window.addEventListener('DOMContentLoaded', function () {
     DF.Textures.init();
     bindEvents();

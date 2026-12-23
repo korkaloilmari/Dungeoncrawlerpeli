@@ -496,6 +496,7 @@ window.DF = window.DF || {};
     if (!enemy) return null;
     if (enemy.wounds && enemy.wounds.stunned > 0) {
       enemy.charged = false;
+      enemy.chargeProgress = 0;
       enemy.chargeDirX = 0;
       enemy.chargeDirY = 0;
       enemy.intent = { type: 'stunned', dmg: 0, block: 0, label: 'TAINNOKSISSA' };
@@ -505,17 +506,27 @@ window.DF = window.DF || {};
     var armMult = (enemy.wounds && enemy.wounds.crippled_arms > 0) ? 0.6 : 1.0;
     var phaseMult = (enemy.isBoss && enemy.bossPhase >= 2) ? 1.3 : 1.0;
 
-    // Minotaur Boss Bull Rush (straight-line charge!)
+    // Minotaur Boss Bull Rush (straight-line charge with 2-turn windup!)
     if (enemy.bullChargeInterval > 0) {
+      var windupTurns = enemy.chargeWindupTurns || 2;
       if (enemy.charged) {
         var rushDmg = Math.max(5, Math.round(enemy.dmgMax * (enemy.chargeMult || 1.9) * phaseMult * armMult));
         enemy.intent = { type: 'bull_rush', dmg: rushDmg, block: 0, label: 'RYNNÄKKÖ ' + rushDmg + '!!' };
         return enemy.intent;
       }
       var effInterval = (enemy.bossPhase >= 2) ? Math.max(2, enemy.bullChargeInterval - 1) : enemy.bullChargeInterval;
-      if ((enemy.chargeCounter || 0) >= effInterval - 1) {
+      var curProg = enemy.chargeProgress || 0;
+      if (curProg > 0 || (enemy.chargeCounter || 0) >= effInterval - 1) {
         var bBlk = (enemy.chargeBlock || 10) + (enemy.bossPhase >= 2 ? 4 : 0);
-        enemy.intent = { type: 'bull_charge', dmg: 0, block: bBlk, label: 'LATAA RYNNÄKKÖÄ +' + bBlk + ' suojaa' };
+        var nextStep = Math.min(windupTurns, curProg + 1);
+        enemy.intent = {
+          type: 'bull_charge',
+          dmg: 0,
+          block: bBlk,
+          chargeStep: nextStep,
+          chargeTotal: windupTurns,
+          label: 'LATAA RYNNÄKKÖÄ (' + nextStep + '/' + windupTurns + ') +' + bBlk + ' suojaa'
+        };
         return enemy.intent;
       }
     }

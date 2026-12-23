@@ -286,7 +286,11 @@ window.DF = window.DF || {};
     else if (kind === 'defend') action = 'PUOLUSTAA';
     else if (kind === 'stunned') action = 'TAINNOKSISSA';
     else if (kind === 'spawn') action = 'SYNNYTTÄÄ!';
-    else if (kind === 'bull_charge') action = 'LATAA RYNNÄKKÖÄ';
+    else if (kind === 'bull_charge') {
+      action = (intent.chargeTotal > 1 && intent.chargeStep)
+        ? ('LATAA RYNNÄKKÖÄ (' + intent.chargeStep + '/' + intent.chargeTotal + ')')
+        : 'LATAA RYNNÄKKÖÄ';
+    }
     else if (kind === 'bull_rush') action = 'RYNNÄKKÖ!!';
 
     if (!intent.dmg || intent.dmg <= 0) {
@@ -1045,9 +1049,11 @@ window.DF = window.DF || {};
     var nx = p.x + dx;
     var ny = p.y + dy;
 
-    if (DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(state.dungeon, nx, ny)) {
-      addLog(state, 'Aarrekammion ovi on kiinni — avaa se [F]:llä tai klikkaamalla!', 'info');
-      return { ok: false, moved: false, onStairs: false, blockedBy: 'door' };
+    var blockedDoor = DF.Dungeon.getClosedDoorAt && DF.Dungeon.getClosedDoorAt(state.dungeon, nx, ny);
+    if (blockedDoor) {
+      var doorLabel = blockedDoor.kind === 'wood' ? 'Ovi' : 'Aarrekammion ovi';
+      addLog(state, doorLabel + ' on kiinni — avaa se [F]:llä tai klikkaamalla!', 'info');
+      return { ok: false, moved: false, onStairs: false, blockedBy: 'door', door: blockedDoor };
     }
 
     if (!DF.Dungeon.isWalkable(state.dungeon, nx, ny)) {
@@ -1549,8 +1555,9 @@ window.DF = window.DF || {};
       if (appliedAny) {
         if (cs.dmg <= 0) target.hurtTimer = 0.45;
         if (mergedInflict.stunned) {
-          var brokeCharge = !!target.charged;
+          var brokeCharge = !!(target.charged || (target.chargeProgress || 0) > 0);
           target.charged = false;
+          target.chargeProgress = 0;
           target.chargeDirX = 0;
           target.chargeDirY = 0;
           if (target.bullChargeInterval > 0) target.chargeCounter = 0;
@@ -1691,8 +1698,9 @@ window.DF = window.DF || {};
             target.wounds[wsId] = Math.max(target.wounds[wsId] || 0, cs.wallSlam.inflict[wsId]);
           }
           if (cs.wallSlam.inflict.stunned) {
-            var brokeWsCharge = !!target.charged;
+            var brokeWsCharge = !!(target.charged || (target.chargeProgress || 0) > 0);
             target.charged = false;
+            target.chargeProgress = 0;
             target.chargeDirX = 0;
             target.chargeDirY = 0;
             if (target.bullChargeInterval > 0) target.chargeCounter = 0;
@@ -1964,6 +1972,9 @@ window.DF = window.DF || {};
       if (enemy.wounds.stunned > 0) {
         enemy.wounds.stunned -= 1;
         enemy.charged = false;
+        enemy.chargeProgress = 0;
+        enemy.chargeDirX = 0;
+        enemy.chargeDirY = 0;
         if (enemy.wounds.crippled_arms > 0) enemy.wounds.crippled_arms -= 1;
         if (enemy.wounds.crippled_legs > 0) enemy.wounds.crippled_legs -= 1;
         addLog(state, enemy.name + ' horjuu tainnoksissa ja menettää vuoronsa!', 'combat');
@@ -2049,24 +2060,46 @@ window.DF = window.DF || {};
         var didChargeThisTurn = false;
         var didBullRushThisTurn = false;
 
-        // Minotaur Boss Bull Charge windup (locks cardinal line toward player!)
-        if (!didSpawnThisTurn && intent.type === 'bull_charge' && dist <= (enemy.chargeRange || 4) && DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)) {
-          var bdx = p.x - enemy.x;
-          var bdy = p.y - enemy.y;
-          if (Math.abs(bdx) >= Math.abs(bdy)) {
-            enemy.chargeDirX = bdx >= 0 ? 1 : -1;
-            enemy.chargeDirY = 0;
-          } else {
-            enemy.chargeDirX = 0;
-            enemy.chargeDirY = bdy >= 0 ? 1 : -1;
+        // Minotaur Boss Bull Charge windup (2-turn windup; locks cardinal line toward player on turn 1!)
+        var isMidBullCharge = (enemy.chargeProgress || 0) > 0;
+        if (!didSpawnThisTurn && intent.type === 'bull_charge' &&
+            (isMidBullCharge || (dist <= (enemy.chargeRange || 4) && DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)))) {
+          var windupTurns = enemy.chargeWindupTurns || (mTpl && mTpl.chargeWindupTurns) || 2;
+          if (!isMidBullCharge || (enemy.chargeDirX === 0 && enemy.chargeDirY === 0)) {
+            var bdx = p.x - enemy.x;
+            var bdy = p.y - enemy.y;
+            if (Math.abs(bdx) >= Math.abs(bdy)) {
+              enemy.chargeDirX = bdx >= 0 ? 1 : -1;
+              enemy.chargeDirY = 0;
+            } else {
+              enemy.chargeDirX = 0;
+              enemy.chargeDirY = bdy >= 0 ? 1 : -1;
+            }
           }
           enemy.block = intent.block || enemy.chargeBlock || 10;
-          enemy.charged = true;
+          enemy.chargeProgress = (enemy.chargeProgress || 0) + 1;
           enemy.chargeCounter = 0;
           enemy.attackTimer = 0.7;
           didChargeThisTurn = true;
           var cDirName = enemy.chargeDirX > 0 ? 'itään' : (enemy.chargeDirX < 0 ? 'länteen' : (enemy.chargeDirY > 0 ? 'etelään' : 'pohjoiseen'));
-          addLog(state, enemy.name + ' kuopii kiveä ja lukitsee rynnäkön ' + cDirName + ' (+' + enemy.block + ' Torjunta) — VÄISTÄ SIVUUN!', 'danger');
+          if (enemy.chargeProgress >= windupTurns) {
+            enemy.charged = true;
+            enemy.chargeProgress = 0;
+            addLog(
+              state,
+              enemy.name + ' lataa rynnäkön täyteen ' + cDirName +
+                (windupTurns > 1 ? (' (' + windupTurns + '/' + windupTurns + ')') : '') +
+                ' (+' + enemy.block + ' Torjunta) — VÄISTÄ SIVUUN!',
+              'danger'
+            );
+          } else {
+            addLog(
+              state,
+              enemy.name + ' kuopii kiveä ja aloittaa rynnäkön lataamisen ' + cDirName +
+                ' (' + enemy.chargeProgress + '/' + windupTurns + ', +' + enemy.block + ' Torjunta)!',
+              'danger'
+            );
+          }
           events.push({ type: 'minotaur_charge', enemyId: enemy.id });
         }
 
@@ -2074,6 +2107,7 @@ window.DF = window.DF || {};
         if (!didSpawnThisTurn && !didChargeThisTurn && intent.type === 'bull_rush') {
           didBullRushThisTurn = true;
           enemy.charged = false;
+          enemy.chargeProgress = 0;
           enemy.chargeCounter = 0;
           var rdx = enemy.chargeDirX || 0;
           var rdy = enemy.chargeDirY || 0;

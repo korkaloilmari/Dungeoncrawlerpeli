@@ -9,6 +9,7 @@ window.DF = window.DF || {};
     walls: [],
     relicWall: null,
     relicDoor: null,
+    woodDoor: null,
     floor: null,
     ceiling: null,
     sprites: {},
@@ -521,6 +522,120 @@ window.DF = window.DF || {};
     line(ctx, 6, 59, 57, 59, ironMid, 1);
 
     addGrain(ctx, 64, 64, 199689, 6);
+    return obj.canvas;
+  }
+
+  // Weathered iron-banded oak dungeon room door with barred peep-grate & iron ring handle (64x64)
+  function generateWoodDoor() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(199695);
+
+    var ironDeep = '#151618';
+    var ironDark = '#292c30';
+    var ironMid  = '#474c54';
+    var ironHi   = '#707782';
+    var rust     = '#593320';
+
+    // Outer rough stone doorframe matching dungeon walls
+    rect(ctx, 0, 0, 64, 64, '#151413');
+    rect(ctx, 1, 1, 62, 62, '#373532');
+    rect(ctx, 2, 2, 60, 60, '#4c4944');
+    // Subtle stone frame block seams
+    rect(ctx, 1, 16, 4, 1, '#1a1917');
+    rect(ctx, 1, 34, 4, 1, '#1a1917');
+    rect(ctx, 1, 49, 4, 1, '#1a1917');
+    rect(ctx, 59, 14, 4, 1, '#1a1917');
+    rect(ctx, 59, 31, 4, 1, '#1a1917');
+    rect(ctx, 59, 47, 4, 1, '#1a1917');
+    rect(ctx, 22, 1, 1, 4, '#1a1917');
+    rect(ctx, 42, 1, 1, 4, '#1a1917');
+
+    // Deep dark recessed door jamb shadow
+    rect(ctx, 5, 5, 54, 56, '#0f0b08');
+
+    // Vertical rough-hewn aged wooden planks (x 6..58, y 6..60)
+    var plankX = [6, 15, 24, 33, 42, 50];
+    for (var pi = 0; pi < plankX.length; pi++) {
+      var px0 = plankX[pi];
+      var pw = (pi === plankX.length - 1) ? (58 - px0) : (plankX[pi + 1] - px0);
+      var baseR = 76 + Math.floor(rng() * 16);
+      var baseG = 50 + Math.floor(rng() * 12);
+      var baseB = 28 + Math.floor(rng() * 8);
+      for (var py = 6; py < 60; py++) {
+        for (var xx = px0 + 1; xx < px0 + pw - 1; xx++) {
+          var grain = Math.sin(py * 0.28 + xx * 0.85 + pi * 2.3) * 8 + (rng() - 0.5) * 10;
+          var sideS = (xx === px0 + 1) ? 9 : (xx === px0 + pw - 2) ? -12 : 0;
+          var vertS = py < 12 ? -(12 - py) * 1.6 : (py > 52 ? -(py - 52) * 2.2 : 0);
+          px(ctx, xx, py, rgb(
+            clamp(baseR + grain + sideS + vertS, 14, 140),
+            clamp(baseG + grain * 0.72 + sideS + vertS, 10, 102),
+            clamp(baseB + grain * 0.48 + sideS + vertS, 6, 68)
+          ));
+        }
+      }
+      // Dark plank gap seam
+      rect(ctx, px0, 6, 1, 54, '#140c06');
+      // Wood knot accent on alternating planks
+      if (pi % 2 === 1) {
+        var ky = 26 + ((pi * 11) % 22);
+        ellipse(ctx, px0 + Math.floor(pw * 0.5), ky, 1.8, 2.8, '#2b1a0e');
+        px(ctx, px0 + Math.floor(pw * 0.5), ky, '#1a0f08');
+      }
+    }
+
+    // Small recessed iron-barred dungeon peep-grate in upper center
+    rect(ctx, 24, 14, 16, 10, ironDeep);
+    rect(ctx, 25, 15, 14, 8, '#090808');
+    rect(ctx, 25, 14, 14, 1, ironMid);
+    rect(ctx, 25, 23, 14, 1, ironDark);
+    for (var bx = 28; bx <= 36; bx += 4) {
+      rect(ctx, bx, 15, 2, 8, ironDark);
+      rect(ctx, bx, 15, 1, 8, ironMid);
+    }
+    rect(ctx, 25, 18, 14, 2, ironDark);
+    rect(ctx, 25, 18, 14, 1, ironHi);
+
+    // Heavy horizontal riveted iron strap hinges anchored on the right side
+    var strapYs = [10, 48];
+    for (var si = 0; si < strapYs.length; si++) {
+      var sy = strapYs[si];
+      rect(ctx, 7, sy, 51, 5, ironDeep);
+      rect(ctx, 8, sy + 1, 49, 3, ironDark);
+      rect(ctx, 8, sy + 1, 49, 1, ironMid);
+      // Rust fleck near right hinge knuckle
+      rect(ctx, 52, sy + 1, 5, 3, rust);
+      rect(ctx, 55, sy, 3, 5, ironMid);
+      px(ctx, 56, sy + 1, ironHi);
+      for (var rx = 11; rx <= 51; rx += 8) {
+        rect(ctx, rx, sy + 2, 2, 2, ironDeep);
+        px(ctx, rx, sy + 2, ironHi);
+      }
+    }
+
+    // Center iron cross-brace bar for rugged dungeon silhouette
+    rect(ctx, 7, 30, 51, 3, ironDeep);
+    rect(ctx, 8, 31, 49, 1, ironMid);
+    for (var crx = 12; crx <= 52; crx += 10) {
+      px(ctx, crx, 31, ironHi);
+    }
+
+    // Iron backplate & drop-ring pull handle on the left leaf edge
+    rect(ctx, 10, 33, 7, 11, ironDeep);
+    rect(ctx, 11, 34, 5, 9, ironDark);
+    px(ctx, 12, 35, ironHi);
+    px(ctx, 14, 35, ironHi);
+    ellipse(ctx, 13.5, 40.5, 3.6, 3.6, ironDeep);
+    ellipse(ctx, 13.5, 40.5, 2.6, 2.6, ironMid);
+    ellipse(ctx, 13.5, 40.5, 1.3, 1.3, '#22150b');
+    px(ctx, 12, 38, ironHi);
+
+    // Worn stone threshold sill at bottom
+    rect(ctx, 4, 59, 56, 5, '#1e1c1a');
+    rect(ctx, 5, 60, 54, 2, '#3d3a35');
+    line(ctx, 5, 59, 58, 59, '#56524b', 1);
+
+    addGrain(ctx, 64, 64, 199696, 7);
     return obj.canvas;
   }
 
@@ -2946,6 +3061,7 @@ window.DF = window.DF || {};
     ];
     Textures.relicWall = applyGrimDarkPass(generateRelicWall(), 0.72, 1.24, 16, 909);
     Textures.relicDoor = applyGrimDarkPass(generateRelicDoor(), 0.78, 1.22, 14, 910);
+    Textures.woodDoor = applyGrimDarkPass(generateWoodDoor(), 0.76, 1.24, 16, 908);
 
     // Floor & ceiling stone textures (64x64)
     Textures.floor = applyGrimDarkPass(generateFloorTexture(), 0.68, 1.22, 18, 905);

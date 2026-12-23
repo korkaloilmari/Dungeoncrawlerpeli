@@ -2143,11 +2143,51 @@ button.create-descend-btn .title-nav-label {
     0 0 0 2px #1f1812;
   padding: 7px 10px;
   display: grid;
-  grid-template-columns: 186px 1fr;
+  grid-template-columns: 244px minmax(0, 1fr) 176px;
   gap: 10px;
   height: 228px;
   flex-shrink: 0;
   overflow: visible;
+}
+
+.deck-vitals-box {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: #0e0b08;
+  background-image: var(--dither-heavy);
+  border: 2px solid #000;
+  box-shadow: inset 2px 2px 0 #000, inset -1px -1px 0 #382c21;
+  padding: 6px 8px;
+}
+.deck-vitals-box .box-title {
+  font-size: 11px;
+  padding-bottom: 3px;
+  margin-bottom: 5px;
+}
+.deck-vitals-box .bar-row {
+  grid-template-columns: 44px 1fr;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.deck-vitals-box .bar-track {
+  height: 14px;
+}
+.deck-vitals-box .stats-strip {
+  margin-top: 4px;
+  padding-top: 4px;
+  font-size: 9.5px;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.deck-vitals-box .buffs-row {
+  margin-top: 4px;
+  flex: 1;
+  min-height: 0;
+  align-content: flex-start;
+  overflow-y: auto;
 }
 
 .deck-tray-side {
@@ -2197,6 +2237,7 @@ button.create-descend-btn .title-nav-label {
 /* Deep shadowed dungeon alcove behind the player's fanned scroll hand */
 .card-hand-wrap {
   position: relative;
+  z-index: 25;
   isolation: isolate;
   display: flex;
   align-items: flex-end;
@@ -3599,10 +3640,26 @@ button.create-descend-btn .title-nav-label {
     0 4px 0 #000;
 }
 
+@media (max-width: 1360px) {
+  .deck-tray {
+    grid-template-columns: 222px minmax(0, 1fr) 166px;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 960px) {
   .create-grid { grid-template-columns: 1fr; }
   .game-layout { grid-template-columns: 1fr; }
   .inv-layout { grid-template-columns: 1fr; }
+  .deck-tray {
+    grid-template-columns: 1fr 1fr;
+    height: auto;
+  }
+  .deck-tray .card-hand-wrap {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 220px;
+  }
 }
 
 /* ===================== AUDIO MIXER CONTROLS ===================== */

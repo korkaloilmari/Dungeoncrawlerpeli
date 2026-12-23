@@ -948,7 +948,7 @@ window.DF = window.DF || {};
       var h = Math.min(height - y - 2, Math.ceil(hb.height + 8));
       var corner = Math.max(6, Math.min(14, Math.floor(Math.min(w, h) * 0.25)));
 
-      var color = hb.type === 'enemy' ? '#ff6242' : hb.type === 'stairs' ? '#70d0ff' : '#ffd25a';
+      var color = hb.type === 'enemy' ? '#ff6242' : hb.type === 'stairs' ? '#70d0ff' : (hb.type === 'door' && hb.ref && hb.ref.kind === 'wood') ? '#d8a66e' : '#ffd25a';
       ctx.save();
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
       ctx.lineWidth = 3;
@@ -962,7 +962,7 @@ window.DF = window.DF || {};
       if (hb.type === 'chest') {
         label = hb.ref && hb.ref.opened ? 'Avattu arkku' : 'Arkku';
       } else if (hb.type === 'door') {
-        label = 'Aarrekammion ovi';
+        label = (hb.ref && hb.ref.kind === 'wood') ? 'Puinen ovi' : 'Aarrekammion ovi';
       } else if (hb.type === 'pedestal') {
         var pedIt = hb.ref && hb.ref.items && hb.ref.items[0];
         label = pedIt ? ('Aarrejalusta: ' + pedIt.name) : 'Tyhjä jalusta';
@@ -1300,6 +1300,7 @@ window.DF = window.DF || {};
       }
       var relicWallPix = DF.Textures.relicWall ? DF.Textures.getPixels(DF.Textures.relicWall) : null;
       var relicDoorPix = DF.Textures.relicDoor ? DF.Textures.getPixels(DF.Textures.relicDoor) : null;
+      var woodDoorPix = DF.Textures.woodDoor ? DF.Textures.getPixels(DF.Textures.woodDoor) : null;
       var floorPix = DF.Textures.getPixels(DF.Textures.floor);
       var ceilPix = DF.Textures.getPixels(DF.Textures.ceiling);
 
@@ -1374,7 +1375,7 @@ window.DF = window.DF || {};
       // Faint subtle light near closed Relic Room door so its silhouette is legible in darkness
       for (var dl0 = 0; dl0 < rawDoors.length; dl0++) {
         var dlObj = rawDoors[dl0];
-        if (dlObj.opened) continue;
+        if (dlObj.opened || (dlObj.kind && dlObj.kind !== 'relic')) continue;
         var dlx = dlObj.x + 0.5;
         var dly = dlObj.y + 0.5;
         var dldx = dlx - rc.visX;
@@ -1582,19 +1583,29 @@ window.DF = window.DF || {};
                 }
               }
               if (uDoor >= 0) {
-                var halfOpen = openP * 0.5;
-                if (uDoor <= 0.5 - halfOpen) {
-                  hit = true;
-                  hitDoor = drHit;
-                  doorPerpDist = tDoor;
-                  doorWallX = uDoor + halfOpen;
-                  side = dSide;
-                } else if (uDoor >= 0.5 + halfOpen) {
-                  hit = true;
-                  hitDoor = drHit;
-                  doorPerpDist = tDoor;
-                  doorWallX = uDoor - halfOpen;
-                  side = dSide;
+                if (drHit.kind === 'wood') {
+                  if (uDoor >= openP) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor - openP;
+                    side = dSide;
+                  }
+                } else {
+                  var halfOpen = openP * 0.5;
+                  if (uDoor <= 0.5 - halfOpen) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor + halfOpen;
+                    side = dSide;
+                  } else if (uDoor >= 0.5 + halfOpen) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor - halfOpen;
+                    side = dSide;
+                  }
                 }
               }
             }
@@ -1649,10 +1660,12 @@ window.DF = window.DF || {};
           continue;
         }
 
-        // Deterministic wall variant per tile coordinate (or ornate golden Treasure Door / gilded sanctuary stone!)
+        // Deterministic wall variant per tile coordinate (or wooden/Relic door / gilded sanctuary stone!)
         var wallIdx = (((mapX * 7 + mapY * 13) % numWalls) + numWalls) % numWalls;
+        var isRelicDoorHit = !!(hitDoor && (!hitDoor.kind || hitDoor.kind === 'relic'));
+        var doorTex = isRelicDoorHit ? relicDoorPix : (woodDoorPix || relicDoorPix);
         var isGilded = !hitDoor && !!(relicWallPix && DF.Dungeon && DF.Dungeon.isRelicWall && DF.Dungeon.isRelicWall(dungeon, mapX, mapY));
-        var wTex = (hitDoor && relicDoorPix) ? relicDoorPix : (isGilded ? relicWallPix : wallPix[wallIdx]);
+        var wTex = (hitDoor && doorTex) ? doorTex : (isGilded ? relicWallPix : wallPix[wallIdx]);
         var wData = wTex.data;
         var texW = wTex.width;
         var texH = wTex.height;

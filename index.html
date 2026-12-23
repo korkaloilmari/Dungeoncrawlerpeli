@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=MedievalSharp&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=69" />
+  <link rel="stylesheet" href="css/style.css?v=70" />
 </head>
 <body>
 
@@ -255,6 +255,37 @@
         </div>
 
         <div class="deck-tray">
+          <div class="deck-vitals-box">
+            <div class="box-title">Tila</div>
+            <div class="bar-row">
+              <label>HP</label>
+              <div class="bar-track"><div id="bar-hp" class="bar-fill fill-hp"></div><span id="val-hp"></span></div>
+            </div>
+            <div class="bar-row">
+              <label>Mana</label>
+              <div class="bar-track"><div id="bar-mana" class="bar-fill fill-mana"></div><span id="val-mana"></span></div>
+            </div>
+            <div class="bar-row">
+              <label>Nälkä</label>
+              <div class="bar-track"><div id="bar-hunger" class="bar-fill fill-hunger"></div><span id="val-hunger"></span></div>
+            </div>
+            <div class="bar-row">
+              <label>Jano</label>
+              <div class="bar-track"><div id="bar-thirst" class="bar-fill fill-thirst"></div><span id="val-thirst"></span></div>
+            </div>
+            <div class="stats-strip">
+              <span>Panssari: <strong id="stat-armor">0</strong></span>
+              <span>VOI: <strong id="stat-str">10</strong></span>
+              <span>KET: <strong id="stat-dex">10</strong></span>
+              <span>ÄLY: <strong id="stat-int">10</strong></span>
+            </div>
+            <div id="active-buffs" class="buffs-row"></div>
+          </div>
+
+          <div class="card-hand-wrap">
+            <div id="card-hand" class="card-hand"></div>
+          </div>
+
           <div class="deck-tray-side">
             <div class="deck-status-strip">
               <span class="block-badge">🛡 <strong id="hud-block">0</strong></span>
@@ -270,42 +301,11 @@
               <button class="nav-btn" data-act="turnR">D ↻</button>
             </div>
           </div>
-
-          <div class="card-hand-wrap">
-            <div id="card-hand" class="card-hand"></div>
-          </div>
         </div>
       </section>
 
-      <!-- RIGHT SIDEBAR: VITALS, HANDS, RELICS, LOG -->
+      <!-- RIGHT SIDEBAR: HANDS, RELICS, LOG -->
       <aside class="sidebar-column">
-        <div class="hud-box">
-          <div class="box-title">Tila</div>
-          <div class="bar-row">
-            <label>HP</label>
-            <div class="bar-track"><div id="bar-hp" class="bar-fill fill-hp"></div><span id="val-hp"></span></div>
-          </div>
-          <div class="bar-row">
-            <label>Mana</label>
-            <div class="bar-track"><div id="bar-mana" class="bar-fill fill-mana"></div><span id="val-mana"></span></div>
-          </div>
-          <div class="bar-row">
-            <label>Nälkä</label>
-            <div class="bar-track"><div id="bar-hunger" class="bar-fill fill-hunger"></div><span id="val-hunger"></span></div>
-          </div>
-          <div class="bar-row">
-            <label>Jano</label>
-            <div class="bar-track"><div id="bar-thirst" class="bar-fill fill-thirst"></div><span id="val-thirst"></span></div>
-          </div>
-          <div class="stats-strip">
-            <span>Panssari: <strong id="stat-armor">0</strong></span>
-            <span>VOI: <strong id="stat-str">10</strong></span>
-            <span>KET: <strong id="stat-dex">10</strong></span>
-            <span>ÄLY: <strong id="stat-int">10</strong></span>
-          </div>
-          <div id="active-buffs" class="buffs-row"></div>
-        </div>
-
         <div class="hud-box">
           <div class="box-title">Kädet</div>
           <div class="hands-grid">
@@ -504,18 +504,18 @@
   <div id="drag-ghost" class="drag-ghost hidden"></div>
 
   <!-- Classic scripts (works directly on file:// without bundler or CORS issues) -->
-  <script src="js/data.js?v=65"></script>
+  <script src="js/data.js?v=66"></script>
   <script src="js/viewmodels_hands.js?v=72"></script>
   <script src="js/viewmodels_weapons.js?v=73"></script>
   <script src="js/textures.js?v=77"></script>
   <script src="js/inventory.js?v=51"></script>
-  <script src="js/dungeon.js?v=77"></script>
-  <script src="js/deck.js?v=58"></script>
-  <script src="js/combat.js?v=69"></script>
+  <script src="js/dungeon.js?v=78"></script>
+  <script src="js/deck.js?v=59"></script>
+  <script src="js/combat.js?v=70"></script>
   <script src="js/raycaster.js?v=77"></script>
   <script src="js/audio.js?v=67"></script>
   <script src="js/tutorial.js?v=68"></script>
-  <script src="js/main.js?v=77"></script>
+  <script src="js/main.js?v=78"></script>
   <script src="js/devmode.js?v=59"></script>
 </body>
 </html>

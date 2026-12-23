@@ -180,6 +180,7 @@ window.DF = window.DF || {};
     if (dungeon.doors) {
       for (var dIdx = 0; dIdx < dungeon.doors.length; dIdx++) {
         var dr = dungeon.doors[dIdx];
+        if (dr.kind && dr.kind !== 'relic') continue;
         if (Math.abs(wx - dr.x) + Math.abs(wy - dr.y) === 1) {
           return true;
         }
@@ -494,11 +495,13 @@ window.DF = window.DF || {};
       spawnTemplateId: tpl.spawnTemplateId || null,
       spawnCounter: 0,
       bullChargeInterval: tpl.bullChargeInterval || 0,
+      chargeWindupTurns: tpl.chargeWindupTurns || (tpl.bullChargeInterval ? 2 : 0),
       chargeBlock: tpl.chargeBlock || 0,
       chargeMult: tpl.chargeMult || 2.0,
       chargeRange: tpl.chargeRange || 4,
       wallCrashDmg: tpl.wallCrashDmg || 12,
       chargeCounter: 0,
+      chargeProgress: 0,
       charged: false,
       chargeDirX: 0,
       chargeDirY: 0,
@@ -733,6 +736,7 @@ window.DF = window.DF || {};
 
     var pedestal = null;
     var doors = [];
+    var doorSeen = {};
     if (relicRoom && DF.RELIC_IDS && DF.RELIC_IDS.length > 0) {
       occupied[relicRoom.cx + ',' + relicRoom.cy] = true;
       pedestal = {
@@ -744,7 +748,6 @@ window.DF = window.DF || {};
       };
 
       // Place closed ornate golden Treasure Door(s) in every corridor entrance bordering the Relic Room!
-      var doorSeen = {};
       function tryAddRelicDoor(dx, dy, axis) {
         if (dx <= 0 || dy <= 0 || dx >= width - 1 || dy >= height - 1) return;
         if (grid[dy][dx] === DF.TILE.WALL) return;
@@ -771,6 +774,286 @@ window.DF = window.DF || {};
       for (var dry = relicRoom.y; dry < relicRoom.y + relicRoom.h; dry++) {
         tryAddRelicDoor(relicRoom.x - 1, dry, 'ns');
         tryAddRelicDoor(relicRoom.x + relicRoom.w, dry, 'ns');
+      }
+    }
+
+    // =========================================================================
+    // ROOM & CORRIDOR WOODEN DOORS: Divide rooms with framed wooden doors and
+    // place random doorway chokepoints so part of the floor lies behind doors!
+    // =========================================================================
+    var woodDoorCount = 0;
+    var maxWoodDoors = Math.max(4, Math.min(11, Math.round(rooms.length * 1.45)));
+
+    function hasOrthogonalDoor(tx, ty) {
+      return !!(
+        doorSeen[(tx + 1) + ',' + ty] ||
+        doorSeen[(tx - 1) + ',' + ty] ||
+        doorSeen[tx + ',' + (ty + 1)] ||
+        doorSeen[tx + ',' + (ty - 1)]
+      );
+    }
+
+    function getFramedDoorAxis(tx, ty) {
+      if (tx <= 0 || ty <= 0 || tx >= width - 1 || ty >= height - 1) return null;
+      if (grid[ty][tx] !== DF.TILE.FLOOR) return null;
+      if ((tx === startPos.x && ty === startPos.y) || (tx === stairs.x && ty === stairs.y)) return null;
+      if (inRelicRoomBounds(tx, ty)) return null;
+      var k = tx + ',' + ty;
+      if (doorSeen[k] || hasOrthogonalDoor(tx, ty)) return null;
+
+      var ewFrame =
+        grid[ty][tx - 1] === DF.TILE.WALL &&
+        grid[ty][tx + 1] === DF.TILE.WALL &&
+        grid[ty - 1][tx] !== DF.TILE.WALL &&
+        grid[ty + 1][tx] !== DF.TILE.WALL;
+      if (ewFrame) return 'ew';
+
+      var nsFrame =
+        grid[ty - 1][tx] === DF.TILE.WALL &&
+        grid[ty + 1][tx] === DF.TILE.WALL &&
+        grid[ty][tx - 1] !== DF.TILE.WALL &&
+        grid[ty][tx + 1] !== DF.TILE.WALL;
+      if (nsFrame) return 'ns';
+
+      return null;
+    }
+
+    function addWoodDoor(tx, ty, axis) {
+      var dk = tx + ',' + ty;
+      if (doorSeen[dk]) return false;
+      doorSeen[dk] = true;
+      occupied[dk] = true;
+      woodDoorCount++;
+      doors.push({
+        id: 'door_wood_' + depth + '_' + woodDoorCount,
+        x: tx,
+        y: ty,
+        axis: axis,
+        kind: 'wood',
+        opened: false,
+        openProgress: 0
+      });
+      return true;
+    }
+
+    function getOpenReachableSet(extraBlockA, extraBlockB) {
+      var seen = {};
+      var q = [{ x: startPos.x, y: startPos.y }];
+      var startK = startPos.x + ',' + startPos.y;
+      seen[startK] = true;
+      var head = 0;
+      var count = 1;
+
+      while (head < q.length) {
+        var cur = q[head++];
+        for (var di = 0; di < DF.DIRS.length; di++) {
+          var nx = cur.x + DF.DIRS[di].dx;
+          var ny = cur.y + DF.DIRS[di].dy;
+          if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) continue;
+          if (grid[ny][nx] === DF.TILE.WALL) continue;
+          var nk = nx + ',' + ny;
+          if (seen[nk] || doorSeen[nk] || nk === extraBlockA || nk === extraBlockB) continue;
+          seen[nk] = true;
+          count++;
+          q.push({ x: nx, y: ny });
+        }
+      }
+      return { seen: seen, count: count };
+    }
+
+    function collectRoomExits(rm) {
+      var exits = [];
+      var exitMap = {};
+      function pushExit(ex, ey, expectedAxis) {
+        if (ex <= 0 || ey <= 0 || ex >= width - 1 || ey >= height - 1) return;
+        if (grid[ey][ex] === DF.TILE.WALL) return;
+        var ek = ex + ',' + ey;
+        if (exitMap[ek]) return;
+        exitMap[ek] = true;
+        exits.push({ x: ex, y: ey, axis: expectedAxis, key: ek });
+      }
+      for (var rx1 = rm.x; rx1 < rm.x + rm.w; rx1++) {
+        pushExit(rx1, rm.y - 1, 'ew');
+        pushExit(rx1, rm.y + rm.h, 'ew');
+      }
+      for (var ry1 = rm.y; ry1 < rm.y + rm.h; ry1++) {
+        pushExit(rm.x - 1, ry1, 'ns');
+        pushExit(rm.x + rm.w, ry1, 'ns');
+      }
+      return exits;
+    }
+
+    function isSameRoom(rA, rB) {
+      return !!(rA && rB && rA.x === rB.x && rA.y === rB.y && rA.w === rB.w && rA.h === rB.h);
+    }
+
+    function canSealRoomCleanly(rm) {
+      var exits = collectRoomExits(rm);
+      if (exits.length === 0) return null;
+      var toPlace = [];
+      for (var ei = 0; ei < exits.length; ei++) {
+        var ex = exits[ei];
+        if (doorSeen[ex.key]) continue;
+        var axis = getFramedDoorAxis(ex.x, ex.y);
+        if (!axis || axis !== ex.axis) return null;
+        // Make sure two exits we'd place on this room don't touch orthogonally
+        for (var pi = 0; pi < toPlace.length; pi++) {
+          if (manhattan(ex.x, ex.y, toPlace[pi].x, toPlace[pi].y) <= 1) return null;
+        }
+        toPlace.push({ x: ex.x, y: ex.y, axis: axis });
+      }
+      return toPlace.length > 0 ? toPlace : null;
+    }
+
+    // Pass 1: Randomly seal ~50-75% of cleanly sealable non-start, non-relic rooms
+    var sealableRooms = [];
+    for (var sri = 1; sri < rooms.length; sri++) {
+      var sRm = rooms[sri];
+      if (isSameRoom(sRm, relicRoom)) continue;
+      if (canSealRoomCleanly(sRm)) {
+        sealableRooms.push(sRm);
+      }
+    }
+    shuffle(sealableRooms);
+
+    var targetSealedRooms = sealableRooms.length > 0
+      ? Math.max(1, Math.min(sealableRooms.length, Math.round(sealableRooms.length * (0.5 + Math.random() * 0.25))))
+      : 0;
+    var sealedRoomCount = 0;
+
+    for (var sr = 0; sr < sealableRooms.length && sealedRoomCount < targetSealedRooms; sr++) {
+      var placements = canSealRoomCleanly(sealableRooms[sr]);
+      if (!placements) continue;
+      if (sealedRoomCount >= 1 && woodDoorCount + placements.length > maxWoodDoors) continue;
+      for (var pl = 0; pl < placements.length; pl++) {
+        addWoodDoor(placements[pl].x, placements[pl].y, placements[pl].axis);
+      }
+      sealedRoomCount++;
+    }
+
+    // Pass 2: Partition floor so a substantial portion (38% - 62%) lies behind closed doors
+    var totalFloorCount = Math.max(1, reachableTiles.length);
+    var targetBehindRatio = 0.38 + Math.random() * 0.24;
+    var openInfo = getOpenReachableSet(null, null);
+    var behindRatio = 1 - (openInfo.count / totalFloorCount);
+
+    function collectOpenDoorCandidates(openSeen) {
+      var list = [];
+      for (var cy0 = 1; cy0 < height - 1; cy0++) {
+        for (var cx0 = 1; cx0 < width - 1; cx0++) {
+          var ck = cx0 + ',' + cy0;
+          if (!openSeen[ck]) continue;
+          var ax = getFramedDoorAxis(cx0, cy0);
+          if (!ax) continue;
+          list.push({ x: cx0, y: cy0, axis: ax, key: ck });
+        }
+      }
+      return list;
+    }
+
+    var guardIter = 0;
+    while (behindRatio < targetBehindRatio && woodDoorCount < maxWoodDoors && guardIter++ < 8) {
+      var cands = collectOpenDoorCandidates(openInfo.seen);
+      if (cands.length === 0) break;
+
+      var scored = [];
+      for (var ci0 = 0; ci0 < cands.length; ci0++) {
+        var c0 = cands[ci0];
+        var afterOne = getOpenReachableSet(c0.key, null);
+        var gain = openInfo.count - afterOne.count;
+        // Keep at least a comfortable starting pocket (~6 tiles) unless almost nothing else is possible
+        if (gain >= 3 && afterOne.count >= 6) {
+          scored.push({ cand: c0, gain: gain });
+        }
+      }
+
+      if (scored.length > 0) {
+        scored.sort(function (a, b) { return b.gain - a.gain; });
+        var topPool = scored.slice(0, Math.min(3, scored.length));
+        var chosenSingle = pick(topPool).cand;
+        addWoodDoor(chosenSingle.x, chosenSingle.y, chosenSingle.axis);
+        openInfo = getOpenReachableSet(null, null);
+        behindRatio = 1 - (openInfo.count / totalFloorCount);
+        continue;
+      }
+
+      // If loop corridors prevent any single-door cut, look for a 2-door wing cut!
+      if (woodDoorCount + 2 <= maxWoodDoors) {
+        shuffle(cands);
+        var sub = cands.slice(0, Math.min(20, cands.length));
+        var bestPair = null;
+        var bestPairGain = 0;
+        for (var pa = 0; pa < sub.length; pa++) {
+          for (var pb = pa + 1; pb < sub.length; pb++) {
+            if (manhattan(sub[pa].x, sub[pa].y, sub[pb].x, sub[pb].y) <= 1) continue;
+            var afterPair = getOpenReachableSet(sub[pa].key, sub[pb].key);
+            var pGain = openInfo.count - afterPair.count;
+            if (pGain >= 8 && afterPair.count >= 6 && pGain > bestPairGain) {
+              bestPairGain = pGain;
+              bestPair = [sub[pa], sub[pb]];
+            }
+          }
+        }
+        if (bestPair) {
+          addWoodDoor(bestPair[0].x, bestPair[0].y, bestPair[0].axis);
+          addWoodDoor(bestPair[1].x, bestPair[1].y, bestPair[1].axis);
+          openInfo = getOpenReachableSet(null, null);
+          behindRatio = 1 - (openInfo.count / totalFloorCount);
+          continue;
+        }
+      }
+
+      // Fallback: if still very little of the floor is behind doors, seal the start room's exits
+      if (behindRatio < 0.25) {
+        var startPlacements = canSealRoomCleanly(startRoom);
+        if (startPlacements && woodDoorCount + startPlacements.length <= maxWoodDoors + 2) {
+          for (var sp0 = 0; sp0 < startPlacements.length; sp0++) {
+            addWoodDoor(startPlacements[sp0].x, startPlacements[sp0].y, startPlacements[sp0].axis);
+          }
+          openInfo = getOpenReachableSet(null, null);
+          behindRatio = 1 - (openInfo.count / totalFloorCount);
+        }
+      }
+      break;
+    }
+
+    // Pass 3: Sprinkle 1-2 extra random room-entrance (or corridor) doors on sparse floors for Daggerfall feel
+    var minWoodDoors = Math.min(maxWoodDoors, Math.max(2, Math.floor(rooms.length * 0.6)));
+    if (woodDoorCount < minWoodDoors) {
+      var extraRoomEntrances = [];
+      for (var eri = 0; eri < rooms.length; eri++) {
+        if (isSameRoom(rooms[eri], relicRoom)) continue;
+        var rEx = collectRoomExits(rooms[eri]);
+        for (var rej = 0; rej < rEx.length; rej++) {
+          var axE = getFramedDoorAxis(rEx[rej].x, rEx[rej].y);
+          if (axE && axE === rEx[rej].axis) {
+            extraRoomEntrances.push({ x: rEx[rej].x, y: rEx[rej].y, axis: axE });
+          }
+        }
+      }
+      shuffle(extraRoomEntrances);
+      for (var eIdx = 0; eIdx < extraRoomEntrances.length && woodDoorCount < minWoodDoors; eIdx++) {
+        var ec = extraRoomEntrances[eIdx];
+        if (getFramedDoorAxis(ec.x, ec.y) === ec.axis) {
+          addWoodDoor(ec.x, ec.y, ec.axis);
+        }
+      }
+
+      if (woodDoorCount < minWoodDoors) {
+        var fallbackDoors = [];
+        for (var fdy = 1; fdy < height - 1; fdy++) {
+          for (var fdx = 1; fdx < width - 1; fdx++) {
+            var fAx = getFramedDoorAxis(fdx, fdy);
+            if (fAx) fallbackDoors.push({ x: fdx, y: fdy, axis: fAx });
+          }
+        }
+        shuffle(fallbackDoors);
+        for (var fdi = 0; fdi < fallbackDoors.length && woodDoorCount < minWoodDoors; fdi++) {
+          var fc = fallbackDoors[fdi];
+          if (getFramedDoorAxis(fc.x, fc.y) === fc.axis) {
+            addWoodDoor(fc.x, fc.y, fc.axis);
+          }
+        }
       }
     }
 
