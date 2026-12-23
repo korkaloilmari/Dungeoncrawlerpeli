@@ -174,10 +174,33 @@ window.DF = window.DF || {};
     if (DF.Audio) {
       var sfx = templateId === 'skeleton' ? 'enemyAlertSkeleton'
         : ((templateId === 'spider' || templateId === 'mini_spider') ? 'enemyAlertSpider'
-          : (templateId === 'ghost' ? 'enemyAlertGhost'
+          : ((templateId === 'ghost' || templateId === 'dark_wizard') ? 'enemyAlertGhost'
             : (templateId === 'boss_minotaur' ? 'enemyAlertBoss' : 'enemyAlertOrc')));
       DF.Audio.play(sfx);
     }
+    syncUi();
+  }
+
+  function warpToAcademyFloor() {
+    var st = getState();
+    if (!st) return;
+    var targetDepth = 4;
+    st.dungeon = DF.Dungeon.generate(targetDepth, DF.Combat.getAllowedWeaponCategories(st));
+    st.player.x = st.dungeon.startPos.x;
+    st.player.y = st.dungeon.startPos.y;
+    st.player.dir = st.dungeon.startDir;
+    st.player.peekDir = 0;
+    st.player.block = 0;
+    st.player.mana = st.player.maxMana;
+    if (DF.Deck && st.dungeon.enemies) {
+      for (var ei = 0; ei < st.dungeon.enemies.length; ei++) {
+        st.dungeon.enemies[ei].block = 0;
+        DF.Deck.rollEnemyIntent(st.dungeon.enemies[ei]);
+      }
+    }
+    if (DF.Main && DF.Main.snapCamera) DF.Main.snapCamera();
+    DF.Combat.addLog(st, 'DEV: Siirryttiin kerrokseen 4 — Pimeä Akatemia (prototyyppi: Pimeävelho)!', 'magic');
+    if (DF.Audio) DF.Audio.play('magicChime');
     syncUi();
   }
 
@@ -190,6 +213,7 @@ window.DF = window.DF || {};
     st.player.x = st.dungeon.startPos.x;
     st.player.y = st.dungeon.startPos.y;
     st.player.dir = st.dungeon.startDir;
+    st.player.peekDir = 0;
     st.player.block = 0;
     st.player.mana = st.player.maxMana;
     if (DF.Deck && st.dungeon.enemies) {
@@ -305,6 +329,7 @@ window.DF = window.DF || {};
         p.y = ny;
         // Face directly toward stairs
         p.dir = (i + 2) % 4;
+        p.peekDir = 0;
         placed = true;
         break;
       }
@@ -380,12 +405,15 @@ window.DF = window.DF || {};
     }, p.godMode ? 'btn-primary' : ''));
 
     grid.appendChild(makeBtn('♥ Täydet arvot', function () {
+      p.buffs.poisonTurns = 0;
+      p.buffs.manaCurseTurns = 0;
+      p.buffs.manaCurseAmount = 0;
+      DF.Combat.syncDerivedStats(st);
       p.hp = p.maxHp;
       p.mana = p.maxMana;
       p.hunger = 100;
       p.thirst = 100;
-      p.buffs.poisonTurns = 0;
-      devLog('Kaikki arvot palautettu 100% + myrkky poistettu.');
+      devLog('Kaikki arvot palautettu 100% + myrkky & kirous poistettu.');
       if (DF.Audio) DF.Audio.play('heal');
       syncUi();
     }));
@@ -448,6 +476,7 @@ window.DF = window.DF || {};
 
     grid.appendChild(makeBtn('🪜 Portaille', teleportToStairs));
     grid.appendChild(makeBtn('⬇ Seuraava kerros', jumpNextFloor, 'btn-primary'));
+    grid.appendChild(makeBtn('🏛 Kerros 4 (Akatemia)', warpToAcademyFloor, 'btn-primary'));
 
     body.appendChild(grid);
   }
@@ -643,6 +672,7 @@ window.DF = window.DF || {};
     var grid = document.createElement('div');
     grid.className = 'dev-btn-grid';
     grid.appendChild(makeBtn('Kerros 3 (Minotauri)', warpToBossFloor, 'btn-primary'));
+    grid.appendChild(makeBtn('Kerros 4 (Akatemia)', warpToAcademyFloor, 'btn-primary'));
     grid.appendChild(makeBtn('Arkku eteen', spawnChestInFront));
     grid.appendChild(makeBtn('Tapa lähin', killNearestEnemy));
     grid.appendChild(makeBtn('Tapa kaikki', killAllEnemies, 'btn-close'));

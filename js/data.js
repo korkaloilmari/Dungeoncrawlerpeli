@@ -10,13 +10,50 @@ window.DF = window.DF || {};
     STAIRS: 2
   };
 
-  // Cardinal directions: 0=N, 1=E, 2=S, 3=W
+  // Floor Biomes / Zones (changes every 3 floors: 1-3 Crypt, 4-6 Dark Academy)
+  DF.BIOMES = {
+    crypt: {
+      id: 'crypt',
+      name: 'Krypta',
+      shortName: 'Krypta'
+    },
+    academy: {
+      id: 'academy',
+      name: 'Pimeä Akatemia',
+      shortName: 'Akatemia'
+    }
+  };
+
+  // Cardinal directions (strictly 4-way for grid movement, combat & dungeon logic): 0=N, 1=E, 2=S, 3=W
   DF.DIRS = [
     { dx: 0, dy: -1, angle: -Math.PI / 2, name: 'Pohjoinen' },
     { dx: 1, dy: 0, angle: 0, name: 'Itä' },
     { dx: 0, dy: 1, angle: Math.PI / 2, name: 'Etelä' },
     { dx: -1, dy: 0, angle: Math.PI, name: 'Länsi' }
   ];
+
+  // 8-way camera look directions (45° turning steps): 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW
+  DF.LOOK_DIRS = [
+    { dx: 0,  dy: -1, angle: -Math.PI / 2,     name: 'Pohjoinen' },
+    { dx: 1,  dy: -1, angle: -Math.PI / 4,     name: 'Koillinen' },
+    { dx: 1,  dy: 0,  angle: 0,                name: 'Itä' },
+    { dx: 1,  dy: 1,  angle: Math.PI / 4,      name: 'Kaakko' },
+    { dx: 0,  dy: 1,  angle: Math.PI / 2,      name: 'Etelä' },
+    { dx: -1, dy: 1,  angle: 3 * Math.PI / 4,  name: 'Lounas' },
+    { dx: -1, dy: 0,  angle: Math.PI,          name: 'Länsi' },
+    { dx: -1, dy: -1, angle: -3 * Math.PI / 4, name: 'Luode' }
+  ];
+
+  DF.getPlayerLookDir = function (player) {
+    if (!player) return 0;
+    var base = ((player.dir || 0) | 0) * 2;
+    var peek = (player.peekDir === -1 || player.peekDir === 1) ? player.peekDir : 0;
+    return ((base + peek) % 8 + 8) % 8;
+  };
+
+  DF.getPlayerLookInfo = function (player) {
+    return DF.LOOK_DIRS[DF.getPlayerLookDir(player)] || DF.LOOK_DIRS[0];
+  };
 
   // Playable Race
   DF.RACES = {
@@ -1390,6 +1427,23 @@ window.DF = window.DF || {};
       chargeRange: 4,
       wallCrashDmg: 12,
       desc: 'Labyrintin valtava sarvipäinen pomo! Kuopii maata ja syöksyy suoraan rynnäkköön — väistä sivuun tai kulman taakse, niin se törmää seinään ja tainnuttuu! Alle 50% HP:ssa raivostuu (Vaihe II).'
+    },
+    dark_wizard: {
+      id: 'dark_wizard',
+      name: 'Pimeävelho',
+      baseHp: 34,
+      hpPerFloor: 8,
+      baseDmgMin: 12,
+      baseDmgMax: 18,
+      dmgPerFloor: 3,
+      baseArmor: 1,
+      armorPerFloor: 0,
+      attackRange: 3,
+      sightRange: 8,
+      isWizard: true,
+      manaCurseAmount: 3,
+      manaCurseTurns: 3,
+      desc: 'Pimeän Akatemian kirottu velho. Heikko mutta vaarallinen — iskee kaukaa (3 ruutua), lennättää pelaajan Työnnöllä 2 ruudun päähän ja kiroaa max manaa (-3 max manaa 3 vuoroksi)!'
     }
   };
 

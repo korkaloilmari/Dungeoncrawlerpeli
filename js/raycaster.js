@@ -29,14 +29,19 @@ window.DF = window.DF || {};
     return d;
   }
 
-  function getDirInfo(dir) {
-    var dirs = DF.DIRS || [
+  function getLookInfo(player) {
+    if (DF.getPlayerLookInfo && player) {
+      return DF.getPlayerLookInfo(player);
+    }
+    var dirs = DF.LOOK_DIRS || DF.DIRS || [
       { dx: 0, dy: -1, angle: -Math.PI / 2, name: 'Pohjoinen' },
       { dx: 1, dy: 0, angle: 0, name: 'Itä' },
       { dx: 0, dy: 1, angle: Math.PI / 2, name: 'Etelä' },
       { dx: -1, dy: 0, angle: Math.PI, name: 'Länsi' }
     ];
-    var idx = ((dir | 0) % dirs.length + dirs.length) % dirs.length;
+    var base = player ? ((player.dir || 0) * (dirs.length === 8 ? 2 : 1)) : 0;
+    var peek = (player && dirs.length === 8 && (player.peekDir === -1 || player.peekDir === 1)) ? player.peekDir : 0;
+    var idx = (((base + peek) | 0) % dirs.length + dirs.length) % dirs.length;
     return dirs[idx];
   }
 
@@ -304,7 +309,7 @@ window.DF = window.DF || {};
 
     rc.snapCamera = function (player) {
       if (!player) return;
-      var dirInfo = getDirInfo(player.dir);
+      var dirInfo = getLookInfo(player);
       rc.visX = (player.x || 0) + 0.5;
       rc.visY = (player.y || 0) + 0.5;
       rc.visAngle = dirInfo.angle;
@@ -1468,7 +1473,7 @@ window.DF = window.DF || {};
       // Smooth camera interpolation
       var targetX = (player.x || 0) + 0.5;
       var targetY = (player.y || 0) + 0.5;
-      var targetAngle = getDirInfo(player.dir).angle;
+      var targetAngle = getLookInfo(player).angle;
 
       var distMove = Math.hypot(targetX - rc.visX, targetY - rc.visY);
       if (!rc._cameraInitialized || distMove > 2.6) {
@@ -1524,23 +1529,106 @@ window.DF = window.DF || {};
       var planeY = dirX * FOV_SCALE;
 
       // Compute dynamic torch / relic / spell lighting
+      var isAcademy = dungeon.theme === 'academy';
       var light = computeLighting(state, rc.time);
       var lightR = light.r;
       var lightG = light.g;
       var lightB = light.b;
       var lightRad = light.radius;
+      // Subtle arcane indigo-amber atmosphere in Dark Academy halls
+      if (isAcademy && !light.hasTorch && !light.hasEmberEye && !light.hasLightBuff) {
+        lightR *= 1.04;
+        lightG *= 0.94;
+        lightB *= 1.18;
+      }
+      var sconceLightR = isAcademy ? 1.12 : 1.15;
+      var sconceLightG = isAcademy ? 0.78 : 0.72;
+      var sconceLightB = isAcademy ? 0.56 : 0.34;
+      var wallSconceLightR = isAcademy ? 1.14 : 1.18;
+      var wallSconceLightG = isAcademy ? 0.80 : 0.74;
+      var wallSconceLightB = isAcademy ? 0.58 : 0.35;
 
-      // Cached texture pixel buffers
-      var walls = DF.Textures.walls;
+      // Cached texture pixel buffers (swapped cleanly per biome!)
+      var walls = (isAcademy && DF.Textures.academyWalls && DF.Textures.academyWalls.length > 0)
+        ? DF.Textures.academyWalls
+        : DF.Textures.walls;
       var wallPix = [];
       for (var wi = 0; wi < walls.length; wi++) {
         wallPix.push(DF.Textures.getPixels(walls[wi]));
       }
-      var relicWallPix = DF.Textures.relicWall ? DF.Textures.getPixels(DF.Textures.relicWall) : null;
-      var relicDoorPix = DF.Textures.relicDoor ? DF.Textures.getPixels(DF.Textures.relicDoor) : null;
-      var woodDoorPix = DF.Textures.woodDoor ? DF.Textures.getPixels(DF.Textures.woodDoor) : null;
-      var floorPix = DF.Textures.getPixels(DF.Textures.floor);
-      var ceilPix = DF.Textures.getPixels(DF.Textures.ceiling);
+      var relicWallCanvas = (isAcademy && DF.Textures.academyRelicWall) ? DF.Textures.academyRelicWall : DF.Textures.relicWall;
+      var relicDoorCanvas = (isAcademy && DF.Textures.academyRelicDoor) ? DF.Textures.academyRelicDoor : DF.Textures.relicDoor;
+      var woodDoorCanvas = (isAcademy && DF.Textures.academyWoodDoor) ? DF.Textures.academyWoodDoor : DF.Textures.woodDoor;
+      var floorCanvas = (isAcademy && DF.Textures.academyFloor) ? DF.Textures.academyFloor : DF.Textures.floor;
+      var ceilCanvas = (isAcademy && DF.Textures.academyCeiling) ? DF.Textures.academyCeiling : DF.Textures.ceiling;
+
+      var relicWallPix = relicWallCanvas ? DF.Textures.getPixels(relicWallCanvas) : null;
+      var relicDoorPix = relicDoorCanvas ? DF.Textures.getPixels(relicDoorCanvas) : null;
+      var woodDoorPix = woodDoorCanvas ? DF.Textures.getPixels(woodDoorCanvas) : null;
+      var stairsWallPix = DF.Textures.stairsWall ? DF.Textures.getPixels(DF.Textures.stairsWall) : null;
+      var floorPix = DF.Textures.getPixels(floorCanvas);
+      var ceilPix = DF.Textures.getPixels(ceilCanvas);
+
+      var wallTile = DF.TILE ? DF.TILE.WALL : 1;
+
+      // Resolve wall-mounted stairs anchor (backward-compatible with older saves lacking wallX/wallY!)
+      var stairsObj = dungeon.stairs;
+      if (stairsObj && stairsObj.x !== undefined && stairsObj.y !== undefined && stairsObj.wallX === undefined) {
+        var bestSw = null;
+        var bestSwScore = -999;
+        for (var sd0 = 0; sd0 < 4; sd0++) {
+          var swx0 = stairsObj.x + DF.DIRS[sd0].dx;
+          var swy0 = stairsObj.y + DF.DIRS[sd0].dy;
+          if (swy0 >= 0 && swy0 < mapH && swx0 >= 0 && swx0 < mapW && grid[swy0][swx0] === wallTile) {
+            var fdx0 = -DF.DIRS[sd0].dx;
+            var fdy0 = -DF.DIRS[sd0].dy;
+            var sc0 = 0;
+            for (var stp0 = 1; stp0 <= 4; stp0++) {
+              var cx0 = stairsObj.x + fdx0 * stp0;
+              var cy0 = stairsObj.y + fdy0 * stp0;
+              if (cy0 >= 0 && cy0 < mapH && cx0 >= 0 && cx0 < mapW && grid[cy0][cx0] !== wallTile) {
+                sc0 += (stp0 === 1 ? 10 : 3);
+              } else {
+                break;
+              }
+            }
+            if (sc0 > bestSwScore) {
+              bestSwScore = sc0;
+              bestSw = { wallX: swx0, wallY: swy0, faceDx: fdx0, faceDy: fdy0 };
+            }
+          }
+        }
+        // Fallback for old saves where stairs spawned away from a wall: slide mount onto nearest room wall
+        if (!bestSw) {
+          for (var sd1 = 0; sd1 < 4 && !bestSw; sd1++) {
+            for (var dist1 = 1; dist1 <= 6; dist1++) {
+              var wx1 = stairsObj.x + DF.DIRS[sd1].dx * dist1;
+              var wy1 = stairsObj.y + DF.DIRS[sd1].dy * dist1;
+              if (wy1 < 0 || wy1 >= mapH || wx1 < 0 || wx1 >= mapW) break;
+              if (grid[wy1][wx1] === wallTile) {
+                var fx1 = wx1 - DF.DIRS[sd1].dx;
+                var fy1 = wy1 - DF.DIRS[sd1].dy;
+                if (grid[stairsObj.y] && grid[stairsObj.y][stairsObj.x] === DF.TILE.STAIRS) {
+                  grid[stairsObj.y][stairsObj.x] = DF.TILE.FLOOR;
+                }
+                stairsObj.x = fx1;
+                stairsObj.y = fy1;
+                if (grid[fy1]) grid[fy1][fx1] = DF.TILE.STAIRS;
+                bestSw = { wallX: wx1, wallY: wy1, faceDx: -DF.DIRS[sd1].dx, faceDy: -DF.DIRS[sd1].dy };
+                break;
+              }
+            }
+          }
+        }
+        if (bestSw) {
+          stairsObj.wallX = bestSw.wallX;
+          stairsObj.wallY = bestSw.wallY;
+          stairsObj.faceDx = bestSw.faceDx;
+          stairsObj.faceDy = bestSw.faceDy;
+        }
+      }
+      var hasWallStairs = !!(stairsObj && stairsObj.wallX !== undefined && stairsWallPix);
+      var stairsHitBounds = null;
 
       // Animate & index dungeon doors (double-leaf sliding golden Treasure Room doors)
       var rawDoors = dungeon.doors || [];
@@ -1628,6 +1716,26 @@ window.DF = window.DF || {};
             radSq: drad * drad,
             invRad: 1 / drad,
             flicker: 0.24 * df
+          });
+        }
+      }
+
+      // Faint subtle ambient glow at the wall-mounted stairs archway so its silhouette is legible in darkness
+      if (hasWallStairs) {
+        var stLx = stairsObj.x + 0.5;
+        var stLy = stairsObj.y + 0.5;
+        var stDx = stLx - rc.visX;
+        var stDy = stLy - rc.visY;
+        if (stDx * stDx + stDy * stDy <= 121) {
+          var stf = 1.0 + Math.sin(rc.time * 2.6) * 0.04;
+          var stRad = 2.0 * stf;
+          activeTorches.push({
+            x: stLx,
+            y: stLy,
+            rad: stRad,
+            radSq: stRad * stRad,
+            invRad: 1 / stRad,
+            flicker: 0.26 * stf
           });
         }
       }
@@ -1727,9 +1835,9 @@ window.DF = window.DF || {};
             var tx = ((fx * sw) | 0) & (sw - 1);
             var ty = ((fy * sh) | 0) & (sh - 1);
             var sIdx = (ty * sw + tx) * 4;
-            var cr = srcData[sIdx] * (localShade * lightR + wtBoost * 1.15);
-            var cg = srcData[sIdx + 1] * (localShade * lightG + wtBoost * 0.72);
-            var cb = srcData[sIdx + 2] * (localShade * lightB + wtBoost * 0.34);
+            var cr = srcData[sIdx] * (localShade * lightR + wtBoost * sconceLightR);
+            var cg = srcData[sIdx + 1] * (localShade * lightG + wtBoost * sconceLightG);
+            var cb = srcData[sIdx + 2] * (localShade * lightB + wtBoost * sconceLightB);
             frameData[dIdx] = cr > 255 ? 255 : cr;
             frameData[dIdx + 1] = cg > 255 ? 255 : cg;
             frameData[dIdx + 2] = cb > 255 ? 255 : cb;
@@ -1744,7 +1852,6 @@ window.DF = window.DF || {};
       // =====================================================================
       // 2. DDA TEXTURED WALL RAYCASTING
       // =====================================================================
-      var wallTile = DF.TILE ? DF.TILE.WALL : 1;
       var numWalls = wallPix.length;
 
       for (var col = 0; col < width; col++) {
@@ -1881,13 +1988,42 @@ window.DF = window.DF || {};
           }
         }
 
-        var sideShade = hitDoor ? 0.94 : (side === 1 ? 0.76 : 1.0);
+        // Check if this wall hit is the exact room-facing wall face where the stairs are mounted!
+        var isStairsWallHit = false;
+        if (!hitDoor && hasWallStairs && mapX === stairsObj.wallX && mapY === stairsObj.wallY) {
+          if (
+            (stairsObj.faceDx === 1 && side === 0 && rdx < 0) ||
+            (stairsObj.faceDx === -1 && side === 0 && rdx > 0) ||
+            (stairsObj.faceDy === 1 && side === 1 && rdy < 0) ||
+            (stairsObj.faceDy === -1 && side === 1 && rdy > 0)
+          ) {
+            isStairsWallHit = true;
+            if (!stairsHitBounds) {
+              stairsHitBounds = {
+                ref: stairsObj,
+                minX: col,
+                maxX: col,
+                minY: yStart,
+                maxY: yEnd,
+                minDist: perpDist
+              };
+            } else {
+              if (col < stairsHitBounds.minX) stairsHitBounds.minX = col;
+              if (col > stairsHitBounds.maxX) stairsHitBounds.maxX = col;
+              if (yStart < stairsHitBounds.minY) stairsHitBounds.minY = yStart;
+              if (yEnd > stairsHitBounds.maxY) stairsHitBounds.maxY = yEnd;
+              if (perpDist < stairsHitBounds.minDist) stairsHitBounds.minDist = perpDist;
+            }
+          }
+        }
+
+        var sideShade = (hitDoor || isStairsWallHit) ? 0.94 : (side === 1 ? 0.76 : 1.0);
         var wallShade = computeShade(perpDist, lightRad) * sideShade;
         var hitWorldX = rc.visX + perpDist * rdx;
         var hitWorldY = rc.visY + perpDist * rdy;
         var wallTorchBoost = numActiveTorches > 0 ? sampleWallTorchLight(hitWorldX, hitWorldY) * (side === 1 ? 0.88 : 1.0) : 0;
 
-        if (wallShade <= 0.004 && wallTorchBoost <= 0.004) {
+        if (!isStairsWallHit && wallShade <= 0.004 && wallTorchBoost <= 0.004) {
           for (var wy0 = yStart; wy0 <= yEnd; wy0++) {
             var wIdx0 = (wy0 * width + col) * 4;
             frameData[wIdx0] = 3;
@@ -1898,12 +2034,12 @@ window.DF = window.DF || {};
           continue;
         }
 
-        // Deterministic wall variant per tile coordinate (or wooden/Relic door / gilded sanctuary stone!)
+        // Deterministic wall variant per tile coordinate (or wooden/Relic door / wall-mounted stairs / gilded sanctuary stone!)
         var wallIdx = (((mapX * 7 + mapY * 13) % numWalls) + numWalls) % numWalls;
         var isRelicDoorHit = !!(hitDoor && (!hitDoor.kind || hitDoor.kind === 'relic'));
         var doorTex = isRelicDoorHit ? relicDoorPix : (woodDoorPix || relicDoorPix);
-        var isGilded = !hitDoor && !!(relicWallPix && DF.Dungeon && DF.Dungeon.isRelicWall && DF.Dungeon.isRelicWall(dungeon, mapX, mapY));
-        var wTex = (hitDoor && doorTex) ? doorTex : (isGilded ? relicWallPix : wallPix[wallIdx]);
+        var isGilded = !hitDoor && !isStairsWallHit && !!(relicWallPix && DF.Dungeon && DF.Dungeon.isRelicWall && DF.Dungeon.isRelicWall(dungeon, mapX, mapY));
+        var wTex = (hitDoor && doorTex) ? doorTex : (isStairsWallHit ? stairsWallPix : (isGilded ? relicWallPix : wallPix[wallIdx]));
         var wData = wTex.data;
         var texW = wTex.width;
         var texH = wTex.height;
@@ -1926,15 +2062,25 @@ window.DF = window.DF || {};
         var texStep = texH / lineH;
         var texPos = (yStart - drawStart) * texStep;
 
-        var rMult = wallShade * lightR + wallTorchBoost * 1.18;
-        var gMult = wallShade * lightG + wallTorchBoost * 0.74;
-        var bMult = wallShade * lightB + wallTorchBoost * 0.35;
+        var rMult = wallShade * lightR + wallTorchBoost * wallSconceLightR;
+        var gMult = wallShade * lightG + wallTorchBoost * wallSconceLightG;
+        var bMult = wallShade * lightB + wallTorchBoost * wallSconceLightB;
 
         for (var wy = yStart; wy <= yEnd; wy++) {
           var texY = clamp(texPos | 0, 0, texH - 1);
           texPos += texStep;
           var tIdx = (texY * texW + texX) * 4;
           var fIdx = (wy * width + col) * 4;
+
+          // Keep the cold-blue carved descent rune on the stairs keystone self-luminous in darkness!
+          if (isStairsWallHit && texY < texH * 0.22 && wData[tIdx + 2] > 195 && wData[tIdx] < 165) {
+            var runeGlow = Math.max(0.55, 1.05 - perpDist * 0.05);
+            frameData[fIdx] = Math.min(255, wData[tIdx] * runeGlow);
+            frameData[fIdx + 1] = Math.min(255, wData[tIdx + 1] * runeGlow);
+            frameData[fIdx + 2] = Math.min(255, wData[tIdx + 2] * runeGlow);
+            frameData[fIdx + 3] = 255;
+            continue;
+          }
 
           var wr = wData[tIdx] * rMult;
           var wg = wData[tIdx + 1] * gMult;
@@ -1979,7 +2125,8 @@ window.DF = window.DF || {};
           : (en.templateId === 'spider' ? 'spider'
             : (en.templateId === 'mini_spider' ? 'mini_spider'
               : (en.templateId === 'ghost' ? 'ghost'
-                : (en.templateId === 'boss_minotaur' ? 'boss_minotaur' : 'orc'))));
+                : (en.templateId === 'boss_minotaur' ? 'boss_minotaur'
+                  : (en.templateId === 'dark_wizard' ? 'dark_wizard' : 'orc')))));
         var spriteKey = baseKey;
         if (en.hurtTimer && en.hurtTimer > 0) spriteKey = baseKey + '_hurt';
         else if (en.attackTimer && en.attackTimer > 0) spriteKey = baseKey + '_attack';
@@ -1987,12 +2134,13 @@ window.DF = window.DF || {};
         // Subtle idle menace bob (floating hover for ghost, skitter for spiders, heavy stomp for minotaur)
         var isGhost = baseKey === 'ghost';
         var isMinotaur = baseKey === 'boss_minotaur';
-        var bobSpeed = isGhost ? 2.4 : (isMinotaur ? (en.bossPhase >= 2 ? 3.8 : 2.5) : ((baseKey === 'spider' || baseKey === 'mini_spider') ? 5.6 : 3.4));
-        var bobAmp = isGhost ? 0.042 : (isMinotaur ? 0.014 : 0.015);
+        var isWizard = baseKey === 'dark_wizard';
+        var bobSpeed = isGhost ? 2.4 : (isWizard ? 2.6 : (isMinotaur ? (en.bossPhase >= 2 ? 3.8 : 2.5) : ((baseKey === 'spider' || baseKey === 'mini_spider') ? 5.6 : 3.4)));
+        var bobAmp = isGhost ? 0.042 : (isWizard ? 0.016 : (isMinotaur ? 0.014 : 0.015));
         var enBob = Math.sin(rc.time * bobSpeed + ei * 1.7) * bobAmp;
-        var eScaleW = baseKey === 'skeleton' ? 0.80 : (baseKey === 'spider' ? 0.92 : (baseKey === 'mini_spider' ? 0.48 : (isGhost ? 0.84 : (isMinotaur ? 1.06 : 0.78))));
-        var eScaleH = baseKey === 'skeleton' ? 0.96 : (baseKey === 'spider' ? 0.78 : (baseKey === 'mini_spider' ? 0.44 : (isGhost ? 0.96 : (isMinotaur ? 1.12 : 0.94))));
-        var eVMove  = baseKey === 'spider' ? 0.14 : (baseKey === 'mini_spider' ? 0.30 : (isGhost ? -0.02 : (isMinotaur ? -0.03 : 0.04)));
+        var eScaleW = baseKey === 'skeleton' ? 0.80 : (baseKey === 'spider' ? 0.92 : (baseKey === 'mini_spider' ? 0.48 : (isGhost ? 0.84 : (isWizard ? 0.82 : (isMinotaur ? 1.06 : 0.78)))));
+        var eScaleH = baseKey === 'skeleton' ? 0.96 : (baseKey === 'spider' ? 0.78 : (baseKey === 'mini_spider' ? 0.44 : (isGhost ? 0.96 : (isWizard ? 0.98 : (isMinotaur ? 1.12 : 0.94)))));
+        var eVMove  = baseKey === 'spider' ? 0.14 : (baseKey === 'mini_spider' ? 0.30 : (isGhost ? -0.02 : (isWizard ? 0.02 : (isMinotaur ? -0.03 : 0.04))));
         spriteList.push({
           type: 'enemy',
           id: en.id !== undefined ? en.id : eKey,
@@ -2005,7 +2153,8 @@ window.DF = window.DF || {};
           vMove: eVMove + enBob,
           isHurt: spriteKey === baseKey + '_hurt',
           isGhost: isGhost,
-          isMinotaur: isMinotaur
+          isMinotaur: isMinotaur,
+          isWizard: isWizard
         });
       }
 
@@ -2045,7 +2194,8 @@ window.DF = window.DF || {};
         });
       }
 
-      // Wall torches mounted flush on dungeon walls
+      // Wall torches / Gothic candelabras mounted flush on walls
+      var sconcePrefix = isAcademy ? 'wall_candelabra_' : 'wall_torch_';
       for (var wti = 0; wti < rawWallTorches.length; wti++) {
         var wtRef = rawWallTorches[wti];
         var fIdxT = Math.floor(rc.time * 8 + (wtRef.phase || 0)) % 3;
@@ -2055,8 +2205,8 @@ window.DF = window.DF || {};
           ref: wtRef,
           x: wtRef.x,
           y: wtRef.y,
-          sprite: DF.Textures.sprites['wall_torch_' + fIdxT] || DF.Textures.sprites.wall_torch_0,
-          scaleW: 0.30,
+          sprite: DF.Textures.sprites[sconcePrefix + fIdxT] || DF.Textures.sprites.wall_torch_0,
+          scaleW: isAcademy ? 0.42 : 0.34,
           scaleH: 0.56,
           vMove: -0.10
         });
@@ -2104,8 +2254,8 @@ window.DF = window.DF || {};
         }
       }
 
-      // Stairs
-      if (dungeon.stairs && dungeon.stairs.x !== undefined && dungeon.stairs.y !== undefined) {
+      // Stairs fallback billboard ONLY if no adjacent wall exists (normally mounted flat into the stone wall!)
+      if (!hasWallStairs && dungeon.stairs && dungeon.stairs.x !== undefined && dungeon.stairs.y !== undefined) {
         spriteList.push({
           type: 'stairs',
           id: 'stairs',
@@ -2113,9 +2263,9 @@ window.DF = window.DF || {};
           x: dungeon.stairs.x + 0.5,
           y: dungeon.stairs.y + 0.5,
           sprite: DF.Textures.sprites.stairs,
-          scaleW: 0.86,
-          scaleH: 0.96,
-          vMove: 0.02
+          scaleW: 0.88,
+          scaleH: 0.98,
+          vMove: 0.01
         });
       }
 
@@ -2180,9 +2330,9 @@ window.DF = window.DF || {};
         var spTexW = spPix.width;
         var spTexH = spPix.height;
 
-        var srMult = (spShade * lightR + spTorchBoost * 1.15) * (sp.isHurt ? 1.35 : 1.0);
-        var sgMult = (spShade * lightG + spTorchBoost * 0.72) * (sp.isHurt ? 0.62 : 1.0);
-        var sbMult = (spShade * lightB + spTorchBoost * 0.34) * (sp.isHurt ? 0.62 : 1.0);
+        var srMult = (spShade * lightR + spTorchBoost * sconceLightR) * (sp.isHurt ? 1.35 : 1.0);
+        var sgMult = (spShade * lightG + spTorchBoost * sconceLightG) * (sp.isHurt ? 0.62 : 1.0);
+        var sbMult = (spShade * lightB + spTorchBoost * sconceLightB) * (sp.isHurt ? 0.62 : 1.0);
         if (sp.type === 'wall_torch') {
           var wtVis = Math.max(0.28, 1 - transformY / 13.0);
           srMult = Math.max(srMult, wtVis * 1.1);
@@ -2222,10 +2372,12 @@ window.DF = window.DF || {};
             // Keep glowing eyes (orc/skeleton red-gold, spider toxic-green, ghost ethereal glow), wall torch flames, floating relics & bright rune glints self-luminous in darkness!
             var isGlowPixel =
               sp.isRelicFloat ||
-              (sp.type === 'wall_torch' && sty < spTexH * 0.44 && pr > 170) ||
+              (sp.type === 'wall_torch' && sty < spTexH * 0.46 && pr > 145 && pr > pb * 1.35) ||
+              (sp.type === 'wall_torch' && isAcademy && pb > 180 && pr > 110) ||
               (sp.type === 'enemy' && pr > 205 && pg < 235 && pb < 105 && sty < spTexH * 0.28) ||
               (sp.type === 'enemy' && pg > 195 && pr < 165 && pb < 110 && sty > spTexH * 0.48) ||
               (sp.isGhost && pb > 155) ||
+              (sp.isWizard && pb > 185 && sty < spTexH * 0.36) ||
               (sp.isMinotaur && pr > 200 && pg < 95 && pb < 80 && sty < spTexH * 0.32) ||
               (sp.type === 'stairs' && pb > 200 && sty < spTexH * 0.22);
 
@@ -2331,6 +2483,20 @@ window.DF = window.DF || {};
             height: dhb.maxY - dhb.minY + 1
           });
         }
+      }
+
+      // Register clickable hitbox for wall-mounted stairs archway
+      if (stairsHitBounds && stairsHitBounds.maxX - stairsHitBounds.minX >= 3 && stairsHitBounds.maxY - stairsHitBounds.minY >= 6) {
+        hitboxes.push({
+          type: 'stairs',
+          id: 'stairs',
+          ref: stairsHitBounds.ref,
+          dist: stairsHitBounds.minDist,
+          screenX: stairsHitBounds.minX,
+          screenY: stairsHitBounds.minY,
+          width: stairsHitBounds.maxX - stairsHitBounds.minX + 1,
+          height: stairsHitBounds.maxY - stairsHitBounds.minY + 1
+        });
       }
 
       // Store hitboxes sorted near-to-far for quick inspection
@@ -2467,24 +2633,24 @@ window.DF = window.DF || {};
     var frameData = frameImg.data;
     var zBuffer = new Float32Array(W);
 
-    // 19x19 endless mossy labyrinth with side alcoves and dark branches
+    // 19x19 endless mossy labyrinth with side alcoves, doorway niches, and dark branches
     var GRID = [
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
-      [1,1,1,0,1,1,1,1,0,1,1,1,1,1,0,1,1,1,1],
+      [1,1,1,0,1,1,1,1,0,1,1,0,1,1,0,1,1,1,1],
       [1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1],
-      [1,1,0,1,1,1,0,1,1,1,1,0,1,1,1,0,1,1,1],
+      [1,1,0,1,1,1,0,1,1,0,1,0,1,0,1,0,1,1,1],
       [1,0,0,1,1,1,0,1,1,1,1,0,1,1,1,0,0,1,1],
       [1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1],
       [1,1,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1,1,1],
-      [1,1,1,1,1,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
+      [1,1,1,1,0,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
       [1,1,1,1,1,1,0,0,0,1,1,0,0,0,1,1,1,1,1],
-      [1,1,1,1,1,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
+      [1,1,1,1,0,1,1,1,0,1,1,0,1,1,1,1,1,1,1],
       [1,1,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,1,1],
-      [1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1],
+      [1,1,0,1,1,1,1,1,1,1,1,1,1,0,1,1,0,1,1],
       [1,0,0,1,1,0,1,1,1,1,1,1,0,1,1,1,0,0,1],
-      [1,1,0,1,1,0,1,1,1,1,1,1,0,1,1,1,0,1,1],
+      [1,1,0,1,1,0,1,1,0,1,1,1,0,1,1,1,0,1,1],
       [1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
-      [1,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,1],
+      [1,1,1,1,0,1,1,1,1,0,1,0,1,1,0,1,1,1,1],
       [1,1,1,1,0,1,1,1,1,0,1,1,1,1,1,1,1,1,1],
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
@@ -2560,13 +2726,49 @@ window.DF = window.DF || {};
       { x: 2.92, y: 4.5,  phase: 3.9 }
     ];
 
-    // Subtle background props tucked into side alcoves
+    // Subtle background props tucked into side alcoves (stairs are now wall-mounted on alcove back walls!)
     var STATIC_PROPS = [
       { x: 6.5,  y: 4.5,  spriteKey: 'chest_closed', scaleW: 0.55, scaleH: 0.55, vMove: 0.28 },
-      { x: 11.5, y: 4.5,  spriteKey: 'stairs',       scaleW: 0.72, scaleH: 0.72, vMove: 0.16 },
-      { x: 9.5,  y: 16.3, spriteKey: 'stairs',       scaleW: 0.72, scaleH: 0.72, vMove: 0.16 },
       { x: 5.5,  y: 12.5, spriteKey: 'chest_closed', scaleW: 0.55, scaleH: 0.55, vMove: 0.28 }
     ];
+
+    // Wall-mounted descending crypt stairs carved into alcove back walls (never billboard/follow the camera!)
+    var TITLE_STAIRS_WALLS = {
+      '11,5': { faceDx: 0, faceDy: -1 },
+      '9,17': { faceDx: 0, faceDy: -1 }
+    };
+
+    // Side-wall dungeon doors recessed slightly into side doorways/alcoves (never blocking the camera path)
+    var TITLE_DOORS = [
+      // Opening top hall (y=2) — left (north) & right (south) sides
+      { x: 3,  y: 1,  axis: 'ew', planeOffset: 0.82, kind: 'wood',  openProgress: 0 },
+      { x: 8,  y: 1,  axis: 'ew', planeOffset: 0.82, kind: 'wood',  openProgress: 0 },
+      { x: 11, y: 1,  axis: 'ew', planeOffset: 0.82, kind: 'wood',  openProgress: 0.10 },
+      { x: 14, y: 1,  axis: 'ew', planeOffset: 0.82, kind: 'relic', openProgress: 0 },
+      { x: 9,  y: 3,  axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 13, y: 3,  axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      // East & West vertical halls
+      { x: 16, y: 4,  axis: 'ns', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 1,  y: 4,  axis: 'ns', planeOffset: 0.82, kind: 'relic', openProgress: 0 },
+      { x: 12, y: 8,  axis: 'ns', planeOffset: 0.18, kind: 'wood',  openProgress: 0.12 },
+      { x: 7,  y: 8,  axis: 'ns', planeOffset: 0.82, kind: 'wood',  openProgress: 0.15 },
+      { x: 17, y: 12, axis: 'ns', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 1,  y: 12, axis: 'ns', planeOffset: 0.82, kind: 'wood',  openProgress: 0 },
+      // Middle corridors (y=6 and y=10)
+      { x: 4,  y: 7,  axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 4,  y: 9,  axis: 'ew', planeOffset: 0.82, kind: 'wood',  openProgress: 0 },
+      { x: 13, y: 11, axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      // Bottom long hall (y=14) — north & south sides
+      { x: 12, y: 13, axis: 'ew', planeOffset: 0.82, kind: 'wood',  openProgress: 0 },
+      { x: 8,  y: 13, axis: 'ew', planeOffset: 0.82, kind: 'relic', openProgress: 0 },
+      { x: 14, y: 15, axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 11, y: 15, axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0 },
+      { x: 4,  y: 15, axis: 'ew', planeOffset: 0.18, kind: 'wood',  openProgress: 0.14 }
+    ];
+    var titleDoorLookup = {};
+    for (var tdi = 0; tdi < TITLE_DOORS.length; tdi++) {
+      titleDoorLookup[TITLE_DOORS[tdi].x + ',' + TITLE_DOORS[tdi].y] = TITLE_DOORS[tdi];
+    }
 
     // State
     var state = {
@@ -2633,6 +2835,9 @@ window.DF = window.DF || {};
       for (var wpi = 0; wpi < numWalls; wpi++) {
         wallPix.push(DF.Textures.getPixels(walls[wpi]));
       }
+      var relicDoorPix = DF.Textures.relicDoor ? DF.Textures.getPixels(DF.Textures.relicDoor) : null;
+      var woodDoorPix = DF.Textures.woodDoor ? DF.Textures.getPixels(DF.Textures.woodDoor) : null;
+      var stairsWallPix = DF.Textures.stairsWall ? DF.Textures.getPixels(DF.Textures.stairsWall) : null;
       var floorPix = DF.Textures.getPixels(DF.Textures.floor);
       var ceilPix = DF.Textures.getPixels(DF.Textures.ceiling);
 
@@ -2786,6 +2991,9 @@ window.DF = window.DF || {};
 
         var hit = false;
         var side = 0;
+        var hitDoor = null;
+        var doorPerpDist = 0;
+        var doorWallX = 0;
         var steps = 26;
         while (!hit && steps-- > 0) {
           if (sDistX < sDistY) {
@@ -2799,10 +3007,64 @@ window.DF = window.DF || {};
           }
           if (mapY < 0 || mapY >= MAP_H || mapX < 0 || mapX >= MAP_W || GRID[mapY][mapX] === 1) {
             hit = true;
+          } else {
+            var drHit = titleDoorLookup[mapX + ',' + mapY];
+            if (drHit && drHit.openProgress < 0.995) {
+              var openP = drHit.openProgress || 0;
+              var pOff = typeof drHit.planeOffset === 'number' ? drHit.planeOffset : 0.5;
+              var tDoor = -1;
+              var uDoor = -1;
+              var dSide = 0;
+              if (drHit.axis === 'ew') {
+                if (Math.abs(rdy) > 1e-6) {
+                  tDoor = (mapY + pOff - camPos.y) / rdy;
+                  var hxD = camPos.x + tDoor * rdx;
+                  if (tDoor > 0.05 && hxD >= mapX && hxD < mapX + 1) {
+                    uDoor = hxD - mapX;
+                    dSide = 1;
+                  }
+                }
+              } else {
+                if (Math.abs(rdx) > 1e-6) {
+                  tDoor = (mapX + pOff - camPos.x) / rdx;
+                  var hyD = camPos.y + tDoor * rdy;
+                  if (tDoor > 0.05 && hyD >= mapY && hyD < mapY + 1) {
+                    uDoor = hyD - mapY;
+                    dSide = 0;
+                  }
+                }
+              }
+              if (uDoor >= 0) {
+                if (drHit.kind === 'wood') {
+                  if (uDoor >= openP) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor - openP;
+                    side = dSide;
+                  }
+                } else {
+                  var halfOpen = openP * 0.5;
+                  if (uDoor <= 0.5 - halfOpen) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor + halfOpen;
+                    side = dSide;
+                  } else if (uDoor >= 0.5 + halfOpen) {
+                    hit = true;
+                    hitDoor = drHit;
+                    doorPerpDist = tDoor;
+                    doorWallX = uDoor - halfOpen;
+                    side = dSide;
+                  }
+                }
+              }
+            }
           }
         }
 
-        var perpDist = side === 0 ? sDistX - dDistX : sDistY - dDistY;
+        var perpDist = hitDoor ? doorPerpDist : (side === 0 ? sDistX - dDistX : sDistY - dDistY);
         if (perpDist < 0.05) perpDist = 0.05;
         zBuffer[col] = perpDist;
 
@@ -2824,14 +3086,32 @@ window.DF = window.DF || {};
         var yStart = drawStart < 0 ? 0 : drawStart;
         var yEnd = drawEnd >= H ? H - 1 : drawEnd;
 
-        var sideShade = side === 1 ? 0.74 : 1.0;
+        var isTitleStairsHit = false;
+        if (!hitDoor && stairsWallPix) {
+          var tsw = TITLE_STAIRS_WALLS[mapX + ',' + mapY];
+          if (tsw && (
+            (tsw.faceDy === -1 && side === 1 && rdy > 0) ||
+            (tsw.faceDy === 1 && side === 1 && rdy < 0) ||
+            (tsw.faceDx === -1 && side === 0 && rdx > 0) ||
+            (tsw.faceDx === 1 && side === 0 && rdx < 0)
+          )) {
+            isTitleStairsHit = true;
+          }
+        }
+
+        var sideShade = (hitDoor || isTitleStairsHit) ? 0.94 : (side === 1 ? 0.74 : 1.0);
         var wShade = computeShade(perpDist, lightRad) * sideShade;
         var hitX = camPos.x + perpDist * rdx;
         var hitY = camPos.y + perpDist * rdy;
         var wTorch = numTorches > 0 ? sampleTorch(hitX, hitY) * (side === 1 ? 0.86 : 1.0) : 0;
+        // Faint ambient silhouette lift on doors & wall-mounted stairs so their details read cleanly in dim halls
+        if ((hitDoor || isTitleStairsHit) && perpDist < 7.5) {
+          var doorGlow = clamp((1 - perpDist / 7.5), 0, 1) * (isTitleStairsHit ? 0.24 : (hitDoor.kind === 'relic' ? 0.22 : 0.14));
+          if (wTorch < doorGlow) wTorch = doorGlow;
+        }
         var wMist = clamp((perpDist - 2.0) / 5.0, 0, 1);
 
-        if (wShade <= 0.004 && wTorch <= 0.004) {
+        if (!isTitleStairsHit && wShade <= 0.004 && wTorch <= 0.004) {
           for (var wy0 = yStart; wy0 <= yEnd; wy0++) {
             var sd0 = (wy0 & 1) === 1 ? 0.88 : 1.0;
             var wi0 = (wy0 * W + col) * 4;
@@ -2844,19 +3124,26 @@ window.DF = window.DF || {};
         }
 
         var wallIdx = (((mapX * 7 + mapY * 13) % numWalls) + numWalls) % numWalls;
-        var wTex = wallPix[wallIdx];
+        var isRelicDoorHit = !!(hitDoor && hitDoor.kind === 'relic');
+        var doorTex = isRelicDoorHit ? relicDoorPix : (woodDoorPix || relicDoorPix);
+        var wTex = (hitDoor && doorTex) ? doorTex : (isTitleStairsHit ? stairsWallPix : wallPix[wallIdx]);
         var wData = wTex.data;
         var texW = wTex.width;
         var texH = wTex.height;
 
-        var wallX = side === 0 ? camPos.y + perpDist * rdy : camPos.x + perpDist * rdx;
-        wallX -= Math.floor(wallX);
-
-        var baseTexX = Math.floor(wallX * texW);
-        if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) {
-          baseTexX = texW - baseTexX - 1;
+        var baseTexX;
+        if (hitDoor) {
+          var dWallX = clamp(doorWallX, 0, 0.999);
+          baseTexX = clamp(Math.floor(dWallX * texW), 0, texW - 1);
+        } else {
+          var wallX = side === 0 ? camPos.y + perpDist * rdy : camPos.x + perpDist * rdx;
+          wallX -= Math.floor(wallX);
+          baseTexX = Math.floor(wallX * texW);
+          if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) {
+            baseTexX = texW - baseTexX - 1;
+          }
+          baseTexX = clamp(baseTexX, 0, texW - 1);
         }
-        baseTexX = clamp(baseTexX, 0, texW - 1);
 
         var texStep = texH / Math.max(1, lineH);
         var texPos = (yStart - drawStart) * texStep;
@@ -2864,7 +3151,7 @@ window.DF = window.DF || {};
         // Traveling muted psychedelic hue shimmer along torchlit side walls (mossy verdigris <-> rust <-> twilight plum)
         var colHue = Math.sin(state.time * 0.88 + perpDist * 1.2 + col * 0.035);
         var colHue2 = Math.cos(state.time * 0.56 - perpDist * 0.85 + sideFactor * 2.1);
-        var tintAmp = 0.22 * wallWarp;
+        var tintAmp = (hitDoor ? 0.14 : 0.22) * wallWarp;
         var baseR = wShade * lightR + wTorch * 1.24;
         var baseG = wShade * lightG + wTorch * 0.76;
         var baseB = wShade * lightB + wTorch * 0.34;
@@ -2872,26 +3159,35 @@ window.DF = window.DF || {};
         var gMult = baseG * (1.03 + colHue2 * tintAmp * 0.95);
         var bMult = baseB * (0.96 - colHue * tintAmp * 1.1 + colHue2 * tintAmp * 0.65);
 
-        var vRippleCol = Math.sin(state.time * 1.12 + col * 0.075 + perpDist) * wallWarp * 1.4;
+        var vRippleCol = Math.sin(state.time * 1.12 + col * 0.075 + perpDist) * wallWarp * (hitDoor ? 0.8 : 1.4);
         var litStrength = wShade + wTorch;
 
         for (var wy = yStart; wy <= yEnd; wy++) {
           var rawTexY = (texPos + vRippleCol) | 0;
-          var texY = ((rawTexY % texH) + texH) % texH;
+          var texY = (hitDoor || isTitleStairsHit) ? clamp(rawTexY, 0, texH - 1) : (((rawTexY % texH) + texH) % texH);
           texPos += texStep;
 
           var texX = baseTexX;
           if (wallWarp > 0.06) {
             var uOff = Math.round(
-              Math.sin(state.time * 1.55 + wy * 0.13 + perpDist * 1.25) * wallWarp * 2.6 +
-              Math.cos(state.time * 0.88 - wy * 0.065 + col * 0.03) * wallWarp * 1.1
+              Math.sin(state.time * 1.55 + wy * 0.13 + perpDist * 1.25) * wallWarp * ((hitDoor || isTitleStairsHit) ? 1.4 : 2.6) +
+              Math.cos(state.time * 0.88 - wy * 0.065 + col * 0.03) * wallWarp * ((hitDoor || isTitleStairsHit) ? 0.6 : 1.1)
             );
-            texX = ((baseTexX + uOff) % texW + texW) % texW;
+            texX = (hitDoor || isTitleStairsHit) ? clamp(baseTexX + uOff, 0, texW - 1) : (((baseTexX + uOff) % texW + texW) % texW);
           }
 
           var tIdx = (texY * texW + texX) * 4;
           var fIdx = (wy * W + col) * 4;
           var sd = (wy & 1) === 1 ? 0.88 : 1.0;
+
+          if (isTitleStairsHit && texY < texH * 0.22 && wData[tIdx + 2] > 195 && wData[tIdx] < 165) {
+            var rGl = Math.max(0.48, 1.0 - wMist * 0.45) * sd;
+            frameData[fIdx] = Math.min(255, wData[tIdx] * rGl);
+            frameData[fIdx + 1] = Math.min(255, wData[tIdx + 1] * rGl);
+            frameData[fIdx + 2] = Math.min(255, wData[tIdx + 2] * rGl);
+            frameData[fIdx + 3] = 255;
+            continue;
+          }
           var bDith = BAYER4[(wy & 3) * 4 + (col & 3)] * 5 * wMist;
 
           // Subtle vertical chromatic breath across the rippling torchlit stone

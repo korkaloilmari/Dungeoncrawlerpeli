@@ -333,7 +333,7 @@ window.DF = window.DF || {};
   function renderControlsVisual() {
     var bindings = [
       ['W / A / S / D', 'Liiku eteen/taakse ja käänny (nuolinäppäimet toimivat myös)'],
-      ['Q / E', 'Sivuaskel vasemmalle ja oikealle (hyödyllinen väistäessä!)'],
+      ['Q / E', 'Kurkista 45° vinottain vasemmalle / oikealle (pidä pohjassa)'],
       ['1 – 8', 'Pelaa vastaava kortti kädestäsi'],
       ['Space', 'Lopeta vuoro (uudet 5 korttia, täysi Mana, viholliset toimivat)'],
       ['F / Enter', 'Avaa arkku, poimi saalis tai laskeudu portaat'],
@@ -410,7 +410,7 @@ window.DF = window.DF || {};
       points: [
         '<strong>Etäisyys ratkaisee:</strong> Pidä lähitaistelijat kaukana jousella tai jääloitsuilla, ja mene lähelle luurankoja.',
         '<strong>Haamut ja myrkky:</strong> Haamu puolittaa tavallisen fyysisen vahingon, mutta loitsut ja panssarin läpäisy tehoavat täysillä. Hämähäkin myrkky puree vain jos isku menee torjuntasi läpi.',
-        '<strong>Kryptan Minotauri:</strong> Kun Minotauri lataa rynnäkön, väistä sivulle (Q/E) tai kulman taakse — se murskaa itsensä kiviseinään ja tainnuttuu!'
+        '<strong>Kryptan Minotauri:</strong> Kun Minotauri lataa rynnäkön, väistä sivuun tai kulman taakse — se murskaa itsensä kiviseinään ja tainnuttuu!'
       ]
     },
     {

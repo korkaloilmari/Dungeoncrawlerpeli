@@ -5,6 +5,14 @@ window.DF = window.DF || {};
   'use strict';
 
   var ODD_SIZES = [13, 15, 17, 19, 21, 23];
+  var ACADEMY_ODD_SIZES = [15, 17, 19, 21, 23];
+
+  // Every 3 floors changes biome: 1-3 Crypt, 4-6 Dark Academy (cycles every 3 floors)
+  function getThemeForDepth(depth) {
+    var d = Math.max(1, depth || 1);
+    var actIndex = Math.floor((d - 1) / 3);
+    return (actIndex % 2 === 1) ? 'academy' : 'crypt';
+  }
 
   var CHEST_SURVIVAL_POOL = [
     'dried_meat',
@@ -331,6 +339,17 @@ window.DF = window.DF || {};
       if (items.length === 0) {
         pushAllowedLoot(items, ['oak_staff', 'mana_potion'], allowedWeaponCategories);
       }
+    } else if (source === 'dark_wizard') {
+      // Dark Academy wizard drops (existing items only for prototype)
+      if (Math.random() < 0.80) {
+        items.push(DF.Inventory.createItem(pick(['mana_potion', 'mana_potion', 'health_potion', 'whetstone'])));
+      }
+      if (Math.random() < 0.50) {
+        pushAllowedLoot(items, ['oak_staff', 'birch_staff', 'mage_robe', 'rusty_dagger', 'short_bow', 'long_bow'], allowedWeaponCategories, CHEST_GEAR_POOL);
+      }
+      if (items.length === 0) {
+        items.push(DF.Inventory.createItem('mana_potion'));
+      }
     } else if (source === 'boss_minotaur') {
       // Boss hoard: guaranteed top-tier gear + armor/pack + survival supplies!
       pushAllowedLoot(items, ['orc_cleaver', 'iron_shield', 'long_bow', 'birch_staff'], allowedWeaponCategories, CHEST_GEAR_POOL);
@@ -355,7 +374,7 @@ window.DF = window.DF || {};
     return items;
   }
 
-  function carveCorridor(grid, x0, y0, x1, y1, width, height) {
+  function carveCorridor(grid, x0, y0, x1, y1, width, height, straighter) {
     var cx = x0;
     var cy = y0;
     var horizFirst = Math.random() < 0.5;
@@ -366,12 +385,13 @@ window.DF = window.DF || {};
       }
     }
 
-    // Winding corridor: occasionally insert an intermediate bend
-    if (Math.abs(x1 - x0) >= 4 && Math.abs(y1 - y0) >= 4 && Math.random() < 0.55) {
+    // Winding corridor: occasionally insert an intermediate bend (less zigzag in Academy for long library aisles)
+    var bendChance = straighter ? 0.16 : 0.55;
+    if (Math.abs(x1 - x0) >= 4 && Math.abs(y1 - y0) >= 4 && Math.random() < bendChance) {
       var midX = Math.max(1, Math.min(width - 2, Math.floor((x0 + x1) / 2) + randInt(-1, 1)));
       var midY = Math.max(1, Math.min(height - 2, Math.floor((y0 + y1) / 2) + randInt(-1, 1)));
-      carveCorridor(grid, x0, y0, midX, midY, width, height);
-      carveCorridor(grid, midX, midY, x1, y1, width, height);
+      carveCorridor(grid, x0, y0, midX, midY, width, height, straighter);
+      carveCorridor(grid, midX, midY, x1, y1, width, height, straighter);
       return;
     }
 
@@ -508,6 +528,9 @@ window.DF = window.DF || {};
       invisibleBeyond: tpl.invisibleBeyond || 0,
       physicalResist: tpl.physicalResist || 0,
       manaDrain: tpl.manaDrain || 0,
+      isWizard: !!tpl.isWizard,
+      manaCurseAmount: tpl.manaCurseAmount || 0,
+      manaCurseTurns: tpl.manaCurseTurns || 0,
       isSummon: !!tpl.isSummon,
       block: 0,
       wounds: {
@@ -525,9 +548,12 @@ window.DF = window.DF || {};
 
   function generate(depth, allowedWeaponCategories) {
     depth = Math.max(1, depth || 1);
+    var theme = getThemeForDepth(depth);
+    var isAcademy = theme === 'academy';
+    var biomeMeta = (DF.BIOMES && DF.BIOMES[theme]) || { name: isAcademy ? 'Pimeä Akatemia' : 'Krypta' };
 
-    var width = pick(ODD_SIZES);
-    var height = pick(ODD_SIZES);
+    var width = pick(isAcademy ? ACADEMY_ODD_SIZES : ODD_SIZES);
+    var height = pick(isAcademy ? ACADEMY_ODD_SIZES : ODD_SIZES);
 
     // Initialize solid wall grid
     var grid = [];
@@ -539,15 +565,20 @@ window.DF = window.DF || {};
       grid.push(row);
     }
 
-    // Place rooms
+    // Place rooms (Academy includes grander study halls on larger maps while keeping 1-tile wall spacing)
     var area = width * height;
-    var targetRooms = Math.max(4, Math.min(10, Math.round(area / 45)));
+    var targetRooms = isAcademy
+      ? Math.max(4, Math.min(8, Math.round(area / 50)))
+      : Math.max(4, Math.min(10, Math.round(area / 45)));
     var rooms = [];
-    var attempts = targetRooms * 14;
+    var attempts = targetRooms * 18;
 
     for (var a = 0; a < attempts && rooms.length < targetRooms; a++) {
-      var rw = randInt(3, Math.min(5, width - 4));
-      var rh = randInt(3, Math.min(5, height - 4));
+      var allowGrandHall = isAcademy && rooms.length < 2 && width >= 17 && height >= 17;
+      var minRoomDim = allowGrandHall ? 4 : 3;
+      var maxRoomDim = allowGrandHall ? Math.min(6, width - 6) : Math.min(5, width - 4);
+      var rw = randInt(minRoomDim, Math.max(minRoomDim, maxRoomDim));
+      var rh = randInt(minRoomDim, Math.max(minRoomDim, Math.min(allowGrandHall ? 6 : 5, height - 4)));
       var rx = randInt(1, width - rw - 1);
       var ry = randInt(1, height - rh - 1);
 
@@ -610,7 +641,7 @@ window.DF = window.DF || {};
       }
 
       var nextRoom = remaining.splice(bestIdx, 1)[0];
-      carveCorridor(grid, bestConn.cx, bestConn.cy, nextRoom.cx, nextRoom.cy, width, height);
+      carveCorridor(grid, bestConn.cx, bestConn.cy, nextRoom.cx, nextRoom.cy, width, height, isAcademy);
       connected.push(nextRoom);
     }
 
@@ -620,7 +651,7 @@ window.DF = window.DF || {};
       var rA = pick(rooms);
       var rB = pick(rooms);
       if (rA !== rB) {
-        carveCorridor(grid, rA.cx, rA.cy, rB.cx, rB.cy, width, height);
+        carveCorridor(grid, rA.cx, rA.cy, rB.cx, rB.cy, width, height, isAcademy);
       }
     }
 
@@ -654,12 +685,61 @@ window.DF = window.DF || {};
       }
     }
 
-    // Place stairs in the farthest reachable tile (prefer room tiles if tied/close)
+    // Place stairs in the farthest reachable tile that backs onto a solid wall (mounted in the wall like a door!)
     reachableTiles.sort(function (a, b) {
       return b.dist - a.dist;
     });
-    var stairsTile = reachableTiles[0] || { x: startPos.x, y: startPos.y };
-    var stairs = { x: stairsTile.x, y: stairsTile.y };
+    function pickStairsWall(tx, ty) {
+      var best = null;
+      var bestScore = -999;
+      for (var d = 0; d < 4; d++) {
+        var wx = tx + DF.DIRS[d].dx;
+        var wy = ty + DF.DIRS[d].dy;
+        if (!inBounds(wx, wy, width, height) || grid[wy][wx] !== DF.TILE.WALL) continue;
+        // Prefer a wall that faces open floor directly in front of the stairs so it's clearly visible!
+        var faceDx = -DF.DIRS[d].dx;
+        var faceDy = -DF.DIRS[d].dy;
+        var score = 0;
+        for (var step = 1; step <= 4; step++) {
+          var cx = tx + faceDx * step;
+          var cy = ty + faceDy * step;
+          if (inBounds(cx, cy, width, height) && grid[cy][cx] !== DF.TILE.WALL) {
+            score += (step === 1 ? 10 : 3);
+          } else {
+            break;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = { wallX: wx, wallY: wy, faceDx: faceDx, faceDy: faceDy };
+        }
+      }
+      return best;
+    }
+
+    var stairsTile = null;
+    var stairsMount = null;
+    for (var stc = 0; stc < reachableTiles.length; stc++) {
+      var candS = reachableTiles[stc];
+      var mnt = pickStairsWall(candS.x, candS.y);
+      if (mnt) {
+        stairsTile = candS;
+        stairsMount = mnt;
+        break;
+      }
+    }
+    if (!stairsTile) {
+      stairsTile = reachableTiles[0] || { x: startPos.x, y: startPos.y };
+      stairsMount = pickStairsWall(stairsTile.x, stairsTile.y);
+    }
+    var stairs = {
+      x: stairsTile.x,
+      y: stairsTile.y,
+      wallX: stairsMount ? stairsMount.wallX : undefined,
+      wallY: stairsMount ? stairsMount.wallY : undefined,
+      faceDx: stairsMount ? stairsMount.faceDx : 0,
+      faceDy: stairsMount ? stairsMount.faceDy : 0
+    };
     grid[stairs.y][stairs.x] = DF.TILE.STAIRS;
 
     var startDir = pickSafeStartDir(grid, width, height, startPos);
@@ -1093,17 +1173,26 @@ window.DF = window.DF || {};
       });
     }
 
-    // Spawn fewer (2-5) but stronger enemies scaled by depth & floor size, at least 3 tiles away from startPos
-    var isBossFloor = (depth % 3 === 0);
-    var enemyCount = 2 + Math.floor(depth * 0.5) + Math.floor((area - 169) / 220) + (Math.random() < 0.45 ? 1 : 0);
-    if (isBossFloor) enemyCount -= 1;
-    enemyCount = Math.max(2, Math.min(5, enemyCount));
+    // Spawn fewer (2-5) but stronger enemies scaled by depth & floor size, at least 3-4 tiles away from startPos
+    // Prototype: Crypt boss spawns on Crypt 3rd floors; Academy floors spawn 2-3 well-spaced Pimeävelho enemies
+    var isBossFloor = (!isAcademy && depth % 3 === 0);
+    var enemyCount;
+    if (isAcademy) {
+      enemyCount = area >= 360 ? 3 : 2;
+    } else {
+      enemyCount = 2 + Math.floor(depth * 0.5) + Math.floor((area - 169) / 220) + (Math.random() < 0.45 ? 1 : 0);
+      if (isBossFloor) enemyCount -= 1;
+      enemyCount = Math.max(2, Math.min(5, enemyCount));
+    }
+
+    var minStartDist = isAcademy ? 4 : 3;
+    var minEnemySpacing = isAcademy ? 5 : 3;
 
     var enemyCandidates = [];
     for (var te = 0; te < reachableTiles.length; te++) {
       var et = reachableTiles[te];
       var eKey = et.x + ',' + et.y;
-      if (!occupied[eKey] && !inRelicRoomBounds(et.x, et.y) && manhattan(et.x, et.y, startPos.x, startPos.y) >= 3 && et.dist >= 3) {
+      if (!occupied[eKey] && !inRelicRoomBounds(et.x, et.y) && manhattan(et.x, et.y, startPos.x, startPos.y) >= minStartDist && et.dist >= minStartDist) {
         enemyCandidates.push(et);
       }
     }
@@ -1114,10 +1203,22 @@ window.DF = window.DF || {};
     var enemies = [];
     for (var en = 0; en < enemyCandidates.length && enemies.length < enemyCount; en++) {
       var pos = enemyCandidates[en];
+      // Spread enemies across separate rooms/wings so ranged casters don't swarm in one spot
+      var tooCloseToEnemy = false;
+      for (var existingEn = 0; existingEn < enemies.length; existingEn++) {
+        if (manhattan(pos.x, pos.y, enemies[existingEn].x, enemies[existingEn].y) < minEnemySpacing) {
+          tooCloseToEnemy = true;
+          break;
+        }
+      }
+      if (tooCloseToEnemy) continue;
+
       occupied[pos.x + ',' + pos.y] = true;
 
       var pickTplId;
-      if (enemies.length < varietyOrder.length) {
+      if (isAcademy) {
+        pickTplId = 'dark_wizard';
+      } else if (enemies.length < varietyOrder.length) {
         pickTplId = varietyOrder[enemies.length];
       } else {
         var rType = Math.random();
@@ -1241,6 +1342,8 @@ window.DF = window.DF || {};
 
     return {
       depth: depth,
+      theme: theme,
+      themeName: biomeMeta.name,
       isBossFloor: isBossFloor,
       width: width,
       height: height,
@@ -1261,6 +1364,7 @@ window.DF = window.DF || {};
 
   DF.Dungeon = {
     generate: generate,
+    getThemeForDepth: getThemeForDepth,
     createEnemy: createEnemy,
     inBounds: inBounds,
     isWalkable: isWalkable,

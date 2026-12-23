@@ -537,6 +537,32 @@ window.DF = window.DF || {};
       return enemy.intent;
     }
 
+    // Dark Academy Pimeävelho (Dark Wizard): high-dmg ranged bolts + Työntö + Manakirous
+    if (enemy.isWizard) {
+      var rw = Math.random();
+      if (rw < 0.44) {
+        var wd1 = Math.max(1, Math.round((enemy.dmgMin + Math.random() * (enemy.dmgMax - enemy.dmgMin)) * phaseMult * armMult));
+        enemy.intent = { type: 'attack', dmg: wd1, block: 0, label: 'LOITSU ' + wd1 };
+      } else if (rw < 0.60) {
+        var wd2 = Math.max(2, Math.round(enemy.dmgMax * 1.32 * phaseMult * armMult));
+        enemy.intent = { type: 'heavy', dmg: wd2, block: 0, label: 'PIMEÄ SALAMA ' + wd2 + '!' };
+      } else if (rw < 0.80) {
+        enemy.intent = { type: 'wizard_push', dmg: 0, block: 0, pushToDist: 2, label: 'TYÖNTÖ (2r)' };
+      } else {
+        var cAmt = enemy.manaCurseAmount || 3;
+        var cTurns = enemy.manaCurseTurns || 3;
+        enemy.intent = {
+          type: 'mana_curse',
+          dmg: 0,
+          block: 0,
+          curseAmount: cAmt,
+          curseTurns: cTurns,
+          label: 'MANAKIROUS (-' + cAmt + ' MAX)'
+        };
+      }
+      return enemy.intent;
+    }
+
     var r = Math.random();
     var isRanged = (enemy.attackRange || 1) > 1;
     var atkWord = isRanged ? 'AMPUU ' : 'HYÖKKÄÄ ';

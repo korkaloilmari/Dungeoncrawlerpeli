@@ -62,16 +62,12 @@ window.DF = window.DF || {};
       72: N.D5,  74: N.Bb4, 76: N.G4, 78: N.Eb4, 80: N.G4, 82: N.D5,
       84: N.Cs5, 86: N.Bb4, 88: N.G4, 90: N.E4, 92: N.G4, 94: N.Cs5
     },
-    // Eerie warped medieval jester lead (gliding hurdy-gurdy / cursed reed melody)
+    // Subtle, sparse haunted medieval reed phrases (leaves breathing room for the organ & harp bed)
     lead: {
-      6:  [N.A4, 5],
-      12: [N.F5, 6],  18: [N.E5, 4],  22: [N.Cs5, 2],
-      24: [N.D5, 6],  30: [N.Eb5, 6],
-      36: [N.D5, 4],  40: [N.Ab4, 5], 46: [N.B4, 2],
-      48: [N.A4, 6],  54: [N.E5, 4],  58: [N.D5, 2],
-      60: [N.Fs5, 6], 66: [N.D5, 4],  70: [N.Bb4, 2],
-      72: [N.G4, 4],  76: [N.Bb4, 4], 80: [N.D5, 4],
-      84: [N.Cs5, 6], 90: [N.Bb4, 3], 93: [N.A4, 3]
+      24: [N.A4, 6],  30: [N.C5, 5],
+      36: [N.D5, 4],  40: [N.Ab4, 6],
+      72: [N.G4, 5],  78: [N.Bb4, 5],
+      84: [N.Bb4, 4], 88: [N.A4, 6]
     },
     // Hypnotic deep medieval frame-drum pulse + distant jester-bell shimmer
     pulse: {
@@ -807,24 +803,24 @@ window.DF = window.DF || {};
     lp.frequency.exponentialRampToValueAtTime(1480, time + dur * 0.48);
     lp.frequency.exponentialRampToValueAtTime(520, time + dur);
 
-    // Secondary swirling notch/band LFO for psychedelic phasing movement
+    // Secondary swirling notch/band LFO for gentle psychedelic phasing movement
     var phaser = ctx.createBiquadFilter();
     phaser.type = 'peaking';
-    phaser.Q.value = 4.2;
-    phaser.gain.value = 7.5;
-    phaser.frequency.setValueAtTime(620, time);
+    phaser.Q.value = 2.8;
+    phaser.gain.value = 5.0;
+    phaser.frequency.setValueAtTime(580, time);
     var sweepLfo = ctx.createOscillator();
     var sweepDepth = ctx.createGain();
     sweepLfo.type = 'sine';
-    sweepLfo.frequency.value = 0.52;
-    sweepDepth.gain.value = 380;
+    sweepLfo.frequency.value = 0.45;
+    sweepDepth.gain.value = 260;
     sweepLfo.connect(sweepDepth);
     sweepDepth.connect(phaser.frequency);
 
     // Subtle cursed tape warble LFO shared across chord voices
     var tapeLfo = ctx.createOscillator();
     tapeLfo.type = 'sine';
-    tapeLfo.frequency.value = 1.65;
+    tapeLfo.frequency.value = 1.35;
 
     chordGain.connect(lp);
     lp.connect(phaser);
@@ -838,11 +834,11 @@ window.DF = window.DF || {};
       osc2.type = i === notes.length - 1 ? 'sine' : 'sawtooth';
       osc1.frequency.setValueAtTime(freq, time);
       // Slight haunting medieval organ detune + octave shimmer on top voice
-      osc2.frequency.setValueAtTime(freq * (i === 0 ? 0.5 : 1.006), time);
+      osc2.frequency.setValueAtTime(freq * (i === 0 ? 0.5 : 1.005), time);
 
-      // Slow psychedelic tape pitch drift
+      // Gentle slow tape pitch drift
       var wob = ctx.createGain();
-      wob.gain.value = freq * 0.0065;
+      wob.gain.value = freq * 0.0032;
       tapeLfo.connect(wob);
       wob.connect(osc1.frequency);
       wob.connect(osc2.frequency);
@@ -882,17 +878,17 @@ window.DF = window.DF || {};
       carrier.type = 'triangle';
       carrier.frequency.setValueAtTime(freq, t0);
       // Subtle eerie downward micro-pitch sag like warped tape
-      carrier.frequency.exponentialRampToValueAtTime(freq * 0.992, t0 + 0.48);
+      carrier.frequency.exponentialRampToValueAtTime(freq * 0.995, t0 + 0.48);
 
       mod.type = 'sine';
       mod.frequency.setValueAtTime(freq * 3.01, t0);
-      modGain.gain.setValueAtTime(freq * 1.9, t0);
+      modGain.gain.setValueAtTime(freq * 1.5, t0);
       modGain.gain.exponentialRampToValueAtTime(2, t0 + 0.24);
 
       bp.type = 'lowpass';
-      bp.frequency.setValueAtTime(2400, t0);
-      bp.frequency.exponentialRampToValueAtTime(780, t0 + 0.45);
-      bp.Q.value = 2.2;
+      bp.frequency.setValueAtTime(1850, t0);
+      bp.frequency.exponentialRampToValueAtTime(720, t0 + 0.45);
+      bp.Q.value = 1.8;
 
       env.gain.setValueAtTime(0.0001, t0);
       env.gain.linearRampToValueAtTime(v0, t0 + 0.006);
@@ -926,7 +922,7 @@ window.DF = window.DF || {};
     triggerPluck(time + stepDur * 3.0, vol * 0.42, 0.994, -pan * 0.9);
   }
 
-  // Haunted cursed medieval hurdy-gurdy / jester reed lead with psychedelic pitch bend & wide warble
+  // Soft, warm haunted medieval reed lead with subtle vibrato (sits gently behind the organ bed)
   function playJesterLead(midiNote, time, dur, vol) {
     var ctx = engine.ctx;
     if (!ctx) return;
@@ -934,31 +930,31 @@ window.DF = window.DF || {};
 
     var osc = ctx.createOscillator();
     var sub = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    sub.type = 'triangle';
+    osc.type = 'triangle';
+    sub.type = 'sine';
 
-    // Sinister slight scoop-up pitch glide into the note (cursed carnival / psychedelic reed)
-    osc.frequency.setValueAtTime(freq * 0.972, time);
-    osc.frequency.exponentialRampToValueAtTime(freq, time + Math.min(0.11, dur * 0.35));
+    // Gentle soft pitch settle into the note
+    osc.frequency.setValueAtTime(freq * 0.992, time);
+    osc.frequency.exponentialRampToValueAtTime(freq, time + Math.min(0.08, dur * 0.3));
     sub.frequency.setValueAtTime(freq * 0.5, time);
 
-    // Wide hypnotic warble vibrato
+    // Subtle expressive vibrato (tamed so it doesn't overpower the dark background)
     var vib = ctx.createOscillator();
     var vibG = ctx.createGain();
     vib.type = 'sine';
-    vib.frequency.value = 5.8;
+    vib.frequency.value = 4.6;
     vibG.gain.setValueAtTime(0.01, time);
-    vibG.gain.linearRampToValueAtTime(freq * 0.019, time + Math.min(0.28, dur * 0.5));
+    vibG.gain.linearRampToValueAtTime(freq * 0.0055, time + Math.min(0.32, dur * 0.5));
     vib.connect(vibG);
     vibG.connect(osc.frequency);
 
-    // Sweeping resonant vocal-like bandpass/lowpass filter
+    // Warm muted lowpass filter
     var flt = ctx.createBiquadFilter();
     flt.type = 'lowpass';
-    flt.Q.value = 4.4;
-    flt.frequency.setValueAtTime(620, time);
-    flt.frequency.exponentialRampToValueAtTime(1950, time + Math.min(0.22, dur * 0.45));
-    flt.frequency.exponentialRampToValueAtTime(760, time + dur);
+    flt.Q.value = 1.8;
+    flt.frequency.setValueAtTime(500, time);
+    flt.frequency.exponentialRampToValueAtTime(1150, time + Math.min(0.24, dur * 0.45));
+    flt.frequency.exponentialRampToValueAtTime(580, time + dur);
 
     var env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
@@ -1014,12 +1010,12 @@ window.DF = window.DF || {};
         o.type = 'sine';
         o.frequency.setValueAtTime(bellFreqs[i] * (0.99 + Math.random() * 0.02), time);
         gb.gain.setValueAtTime(0.0001, time);
-        gb.gain.linearRampToValueAtTime(vol * (0.09 / (i + 1)), time + 0.004);
-        gb.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
+        gb.gain.linearRampToValueAtTime(vol * (0.05 / (i + 1)), time + 0.004);
+        gb.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
         o.connect(gb);
         gb.connect(engine.musicFilter);
         o.start(time);
-        o.stop(time + 0.18);
+        o.stop(time + 0.16);
       }
     } else if (kind === 'S') {
       // Eerie psychedelic reverse-tape shimmer swell before bar turnaround
@@ -1028,13 +1024,13 @@ window.DF = window.DF || {};
       src.buffer = engine.noiseBuffer;
       var bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.Q.value = 5.5;
-      bp.frequency.setValueAtTime(380, time);
-      bp.frequency.exponentialRampToValueAtTime(1850, time + swDur);
+      bp.Q.value = 4.2;
+      bp.frequency.setValueAtTime(340, time);
+      bp.frequency.exponentialRampToValueAtTime(1250, time + swDur);
 
       var gs = ctx.createGain();
       gs.gain.setValueAtTime(0.0001, time);
-      gs.gain.exponentialRampToValueAtTime(vol * 0.24, time + swDur * 0.9);
+      gs.gain.exponentialRampToValueAtTime(vol * 0.16, time + swDur * 0.9);
       gs.gain.exponentialRampToValueAtTime(0.0001, time + swDur + 0.04);
 
       src.connect(bp);
@@ -1057,20 +1053,20 @@ window.DF = window.DF || {};
 
     if (engine.currentMode === 'title') {
       if (track.chords[step]) {
-        playPsychedelicOrgan(track.chords[step], time, stepDur * 11.8, 0.21);
+        playPsychedelicOrgan(track.chords[step], time, stepDur * 11.8, 0.27);
       }
       var titleHarpMap = (engine.loopCount % 2 === 1 && track.harpAlt) ? track.harpAlt : track.harp;
       if (titleHarpMap[step]) {
-        playWarpedHarp(titleHarpMap[step], time, 0.13, step, stepDur);
+        playWarpedHarp(titleHarpMap[step], time, 0.15, step, stepDur);
       }
-      if (track.lead[step] && (engine.loopCount > 0 || step >= 12)) {
-        playJesterLead(track.lead[step][0], time, stepDur * track.lead[step][1], 0.11);
+      if (track.lead[step] && engine.loopCount % 3 !== 2) {
+        playJesterLead(track.lead[step][0], time, stepDur * track.lead[step][1], 0.06);
       }
       if (track.pulse[step]) {
-        playTitlePulse(track.pulse[step], time, 0.22, stepDur);
+        playTitlePulse(track.pulse[step], time, 0.25, stepDur);
       }
       if (track.bells[step]) {
-        playCathedralBell(track.bells[step], time, 0.19);
+        playCathedralBell(track.bells[step], time, 0.22);
       }
     } else if (engine.currentMode === 'explore') {
       if (track.chords[step]) {
@@ -1990,7 +1986,7 @@ window.DF = window.DF || {};
           var eAlert = findEnemyById(state, ev.enemyId);
           var alertSfx = (eAlert && eAlert.templateId === 'skeleton') ? 'enemyAlertSkeleton'
             : ((eAlert && (eAlert.templateId === 'spider' || eAlert.templateId === 'mini_spider')) ? 'enemyAlertSpider'
-              : ((eAlert && eAlert.templateId === 'ghost') ? 'enemyAlertGhost'
+              : ((eAlert && (eAlert.templateId === 'ghost' || eAlert.templateId === 'dark_wizard')) ? 'enemyAlertGhost'
                 : ((eAlert && eAlert.templateId === 'boss_minotaur') ? 'enemyAlertBoss' : 'enemyAlertOrc')));
           setTimeout(function () { playSfx(alertSfx); }, 60);
         } else if (ev.type === 'minotaur_charge') {
@@ -2001,8 +1997,10 @@ window.DF = window.DF || {};
           setTimeout(function () { playSfx('bossPhase2'); }, 140);
         } else if (ev.type === 'spider_spawn') {
           setTimeout(function () { playSfx('spiderSpawn'); }, 80);
-        } else if (ev.type === 'mana_drain') {
+        } else if (ev.type === 'mana_drain' || ev.type === 'mana_curse') {
           setTimeout(function () { playSfx('manaDrain'); }, 110);
+        } else if (ev.type === 'wizard_push') {
+          setTimeout(function () { playSfx('frostSpell'); }, 90);
         } else if (ev.type === 'poison_dmg' || ev.type === 'player_poisoned') {
           setTimeout(function () { playSfx('poisonTick'); }, 90);
         } else if (ev.type === 'enemy_defend') {
@@ -2010,10 +2008,12 @@ window.DF = window.DF || {};
         } else if (ev.type === 'enemy_attack') {
           var eAtk = findEnemyById(state, ev.enemyId);
           var isRanged = eAtk && (eAtk.attackRange || 1) > 1;
+          var isWizardAtk = !!(eAtk && eAtk.isWizard);
           var dly = atkDelay;
           atkDelay += 130;
           setTimeout(function () {
-            if (isRanged) playSfx('bowShot');
+            if (isWizardAtk) playSfx('fireball');
+            else if (isRanged) playSfx('bowShot');
             if (ev.dmg > 0) {
               setTimeout(function () { playSfx('enemyHitPlayer'); }, isRanged ? 75 : 0);
             } else if (ev.blocked) {

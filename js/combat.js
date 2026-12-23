@@ -64,13 +64,27 @@ window.DF = window.DF || {};
     var prevBonus = state.player.coatManaBonus || 0;
     if (newBonus !== prevBonus) {
       var diff = newBonus - prevBonus;
-      state.player.maxMana = Math.max(10, state.player.maxMana + diff);
+      state.player.maxMana = Math.max(5, state.player.maxMana + diff);
       if (diff > 0) {
         state.player.mana = Math.min(state.player.maxMana, state.player.mana + diff);
       } else {
         state.player.mana = Math.min(state.player.maxMana, state.player.mana);
       }
       state.player.coatManaBonus = newBonus;
+    }
+    var newCurse = (state.player.buffs && state.player.buffs.manaCurseTurns > 0)
+      ? (state.player.buffs.manaCurseAmount || 3)
+      : 0;
+    var prevCurse = state.player.activeManaCurse || 0;
+    if (newCurse !== prevCurse) {
+      var cDiff = prevCurse - newCurse;
+      state.player.maxMana = Math.max(5, state.player.maxMana + cDiff);
+      if (cDiff > 0) {
+        state.player.mana = Math.min(state.player.maxMana, state.player.mana + cDiff);
+      } else {
+        state.player.mana = Math.min(state.player.maxMana, state.player.mana);
+      }
+      state.player.activeManaCurse = newCurse;
     }
     state.player.lightBuffTurns = state.player.buffs ? (state.player.buffs.lightTurns || 0) : 0;
     getAllowedWeaponCategories(state);
@@ -162,6 +176,7 @@ window.DF = window.DF || {};
         int: Math.max(1, race.stats.int + (mods.int || 0)),
         baseArmor: Math.max(0, race.stats.armor + (mods.armor || 0)),
         coatManaBonus: coatManaBonus,
+        activeManaCurse: 0,
         hunger: 100,
         thirst: 100,
         talentPoints: race.bonusTalentPoints || 0,
@@ -177,7 +192,9 @@ window.DF = window.DF || {};
           spellBoost: false,
           battleCry: false,
           poisonTurns: 0,
-          poisonDmg: 3
+          poisonDmg: 3,
+          manaCurseTurns: 0,
+          manaCurseAmount: 0
         },
         block: 0,
         playedCardThisTurn: false,
@@ -186,6 +203,7 @@ window.DF = window.DF || {};
         x: dungeon.startPos.x,
         y: dungeon.startPos.y,
         dir: dungeon.startDir,
+        peekDir: 0,
         kills: 0,
         turns: 0,
         dead: false,
@@ -280,12 +298,14 @@ window.DF = window.DF || {};
     var isRanged = (enemy.attackRange || 1) > 1;
 
     var action = 'HYÖKKÄÄ';
-    if (kind === 'attack') action = isRanged ? 'AMPUU' : 'HYÖKKÄÄ';
-    else if (kind === 'heavy') action = 'RAJU ISKU!';
+    if (kind === 'attack') action = enemy.isWizard ? 'LOITSU' : (isRanged ? 'AMPUU' : 'HYÖKKÄÄ');
+    else if (kind === 'heavy') action = enemy.isWizard ? 'PIMEÄ SALAMA!' : 'RAJU ISKU!';
     else if (kind === 'rend') action = 'ISKU + SUOJA';
     else if (kind === 'defend') action = 'PUOLUSTAA';
     else if (kind === 'stunned') action = 'TAINNOKSISSA';
     else if (kind === 'spawn') action = 'SYNNYTTÄÄ!';
+    else if (kind === 'wizard_push') action = 'TYÖNTÖ';
+    else if (kind === 'mana_curse') action = 'MANAKIROUS';
     else if (kind === 'bull_charge') {
       action = (intent.chargeTotal > 1 && intent.chargeStep)
         ? ('LATAA RYNNÄKKÖÄ (' + intent.chargeStep + '/' + intent.chargeTotal + ')')
@@ -302,6 +322,10 @@ window.DF = window.DF || {};
         detail = stunTurns > 0 ? ('Menettää vuoron (' + stunTurns + 'v)') : 'Menettää vuoron';
       } else if (kind === 'spawn') {
         detail = 'Uusi minihämähäkki';
+      } else if (kind === 'wizard_push') {
+        detail = 'Lennättää 2 ruudun päähän';
+      } else if (kind === 'mana_curse') {
+        detail = '-' + (intent.curseAmount || 3) + ' Max Manaa (' + (intent.curseTurns || 3) + 'v)';
       }
       var nonDmgFull = detail ? (action + ': ' + detail) : action;
       return {
@@ -431,13 +455,16 @@ window.DF = window.DF || {};
     var magic = DF.Inventory.getMagicSummary(inv);
 
     var dist = enemy ? DF.Dungeon.tileDist(p.x, p.y, enemy.x, enemy.y) : 999;
+    var isOrthogonal = !!enemy && (p.x === enemy.x || p.y === enemy.y);
     var range = getMaxRangeForHand(state, handKey);
     var los = enemy ? DF.Dungeon.hasLineOfSight(state.dungeon, p.x, p.y, enemy.x, enemy.y) : false;
-    var canReach = !!enemy && enemy.hp > 0 && dist >= 1 && dist <= range && los;
+    var canReach = !!enemy && enemy.hp > 0 && isOrthogonal && dist >= 1 && dist <= range && los;
 
     var reason = '';
     if (!enemy || enemy.hp <= 0) {
       reason = 'Ei kohdetta';
+    } else if (!isOrthogonal) {
+      reason = 'Kohteen on oltava suorassa linjassa';
     } else if (!los) {
       reason = 'Ei näköyhteyttä';
     } else if (dist > range) {
@@ -540,6 +567,7 @@ window.DF = window.DF || {};
     var rank = p.talents[spellId] || 0;
     var cd = p.cooldowns[spellId] || 0;
     var dist = enemy ? DF.Dungeon.tileDist(p.x, p.y, enemy.x, enemy.y) : 999;
+    var isOrthogonal = !!enemy && (p.x === enemy.x || p.y === enemy.y);
     var range = spell.range || 5;
     var los = enemy ? DF.Dungeon.hasLineOfSight(state.dungeon, p.x, p.y, enemy.x, enemy.y) : false;
 
@@ -574,6 +602,9 @@ window.DF = window.DF || {};
     } else if (!enemy || enemy.hp <= 0) {
       canCast = false;
       reason = 'Ei kohdetta';
+    } else if (!isOrthogonal) {
+      canCast = false;
+      reason = 'Kohteen on oltava suorassa linjassa';
     } else if (!los) {
       canCast = false;
       reason = 'Ei näköyhteyttä';
@@ -1115,6 +1146,7 @@ window.DF = window.DF || {};
     p.x = state.dungeon.startPos.x;
     p.y = state.dungeon.startPos.y;
     p.dir = state.dungeon.startDir;
+    p.peekDir = 0;
     p.block = 0;
     p.playedCardThisTurn = false;
     p.mana = p.maxMana;
@@ -1129,12 +1161,15 @@ window.DF = window.DF || {};
       }
     }
 
+    var descendMsg = state.dungeon.isBossFloor
+      ? ('Laskeudut kerrokseen ' + nextDepth + '. Kaukaa käytävistä kaikuu syvä härän karjahdus — Kryptan Minotauri vaeltaa tässä kerroksessa!')
+      : (state.dungeon.theme === 'academy'
+        ? ('Astut kerrokseen ' + nextDepth + ' — Pimeä Akatemia! Korkeat kirjahyllyt, tumma marmori ja kyntteliköt kohoavat edessäsi.')
+        : ('Laskeudut kivisiä portaita syvemmälle kerrokseen ' + nextDepth + '. Kiviovi sulkeutuu takanasi – paluuta ylös ei ole!'));
     addLog(
       state,
-      state.dungeon.isBossFloor
-        ? ('Laskeudut kerrokseen ' + nextDepth + '. Kaukaa käytävistä kaikuu syvä härän karjahdus — Kryptan Minotauri vaeltaa tässä kerroksessa!')
-        : ('Laskeudut kivisiä portaita syvemmälle kerrokseen ' + nextDepth + '. Kiviovi sulkeutuu takanasi – paluuta ylös ei ole!'),
-      state.dungeon.isBossFloor ? 'danger' : 'system'
+      descendMsg,
+      state.dungeon.isBossFloor ? 'danger' : (state.dungeon.theme === 'academy' ? 'magic' : 'system')
     );
 
     return { ok: true, depth: nextDepth };
@@ -1145,23 +1180,27 @@ window.DF = window.DF || {};
     if (!state || !state.dungeon || !state.player || range <= 0) return null;
     var p = state.player;
     var d = state.dungeon;
-    var dir = DF.DIRS[p.dir];
+    var look = DF.getPlayerLookInfo ? DF.getPlayerLookInfo(p) : DF.DIRS[p.dir];
+    var lookFx = Math.cos(look.angle);
+    var lookFy = Math.sin(look.angle);
     var best = null;
     var bestScore = 9999;
 
     for (var i = 0; i < d.enemies.length; i++) {
       var e = d.enemies[i];
       if (!e || e.hp <= 0) continue;
+      // Strictly 4-way orthogonal combat
+      if (e.x !== p.x && e.y !== p.y) continue;
       var dist = DF.Dungeon.tileDist(p.x, p.y, e.x, e.y);
       if (dist > range) continue;
       if (e.invisibleBeyond > 0 && dist > e.invisibleBeyond) continue;
       if (!DF.Dungeon.hasLineOfSight(d, p.x, p.y, e.x, e.y)) continue;
 
-      // Strongly prefer an enemy directly in front of the player
-      var dx = e.x - p.x;
-      var dy = e.y - p.y;
-      var dot = dx * dir.dx + dy * dir.dy;
-      var score = dist * 10 - (dot > 0 ? 6 : 0);
+      // Strongly prefer an enemy in the direction the player is looking
+      var dx = (e.x - p.x) / Math.max(1, dist);
+      var dy = (e.y - p.y) / Math.max(1, dist);
+      var dot = dx * lookFx + dy * lookFy;
+      var score = dist * 10 - dot * 6;
       if (score < bestScore) {
         bestScore = score;
         best = e;
@@ -1224,16 +1263,19 @@ window.DF = window.DF || {};
     if (cs.range > 0) {
       if (explicitTarget && explicitTarget.hp > 0) {
         var eDist = DF.Dungeon.tileDist(p.x, p.y, explicitTarget.x, explicitTarget.y);
+        var eOrtho = (p.x === explicitTarget.x || p.y === explicitTarget.y);
         var eLos = DF.Dungeon.hasLineOfSight(state.dungeon, p.x, p.y, explicitTarget.x, explicitTarget.y);
         var isHiddenGhost = explicitTarget.invisibleBeyond > 0 && eDist > explicitTarget.invisibleBeyond;
-        if (!isHiddenGhost && eDist <= cs.range && eLos) {
+        if (!isHiddenGhost && eOrtho && eDist <= cs.range && eLos) {
           target = explicitTarget;
         } else {
           var tMsg = isHiddenGhost
             ? (explicitTarget.name + ' on näkymätön yli ' + explicitTarget.invisibleBeyond + ' ruudun päässä!')
-            : (eDist > cs.range
-              ? (explicitTarget.name + ' on liian kaukana (etäisyys ' + eDist + ', kortin kantama ' + cs.range + ').')
-              : 'Ei näköyhteyttä kohteeseen!');
+            : (!eOrtho
+              ? (explicitTarget.name + ' on vinottain – hyökätä voi vain suorassa linjassa!')
+              : (eDist > cs.range
+                ? (explicitTarget.name + ' on liian kaukana (etäisyys ' + eDist + ', kortin kantama ' + cs.range + ').')
+                : 'Ei näköyhteyttä kohteeseen!'));
           addLog(state, tMsg, 'info');
           return { ok: false, msg: tMsg, events: [] };
         }
@@ -1593,18 +1635,17 @@ window.DF = window.DF || {};
       }
     }
 
-    // Player step-back effect (e.g., Vetäytymislaukaus leaps 1 tile back!)
+    // Player step-back effect (strictly 4-way orthogonal!)
     if (cs.stepBack > 0 && target) {
       var bdx = p.x > target.x ? 1 : (p.x < target.x ? -1 : 0);
       var bdy = p.y > target.y ? 1 : (p.y < target.y ? -1 : 0);
       var backDir = DF.DIRS[(p.dir + 2) % 4];
       var backCandidates = [];
-      if (bdx !== 0 || bdy !== 0) {
+      if (bdx !== 0 && bdy !== 0) {
+        backCandidates.push([p.x + bdx, p.y]);
+        backCandidates.push([p.x, p.y + bdy]);
+      } else if (bdx !== 0 || bdy !== 0) {
         backCandidates.push([p.x + bdx, p.y + bdy]);
-        if (bdx !== 0 && bdy !== 0) {
-          backCandidates.push([p.x + bdx, p.y]);
-          backCandidates.push([p.x, p.y + bdy]);
-        }
       }
       if (backDir) {
         backCandidates.push([p.x + backDir.dx, p.y + backDir.dy]);
@@ -1640,13 +1681,10 @@ window.DF = window.DF || {};
       var diffY = target.y - p.y;
       var pdx = 0;
       var pdy = 0;
-      if (Math.abs(diffX) > Math.abs(diffY)) {
+      if (Math.abs(diffX) >= Math.abs(diffY) && diffX !== 0) {
         pdx = diffX > 0 ? 1 : -1;
-      } else if (Math.abs(diffY) > Math.abs(diffX)) {
+      } else if (diffY !== 0) {
         pdy = diffY > 0 ? 1 : -1;
-      } else {
-        pdx = diffX > 0 ? 1 : (diffX < 0 ? -1 : 0);
-        pdy = diffY > 0 ? 1 : (diffY < 0 ? -1 : 0);
       }
 
       var pushedSteps = 0;
@@ -1901,6 +1939,20 @@ window.DF = window.DF || {};
     var starving = p.hunger <= 0;
     var dehydrated = p.thirst <= 0;
 
+    // 2a. Tick down active Mana Curse BEFORE mana refills for the upcoming turn
+    // so a 3-turn curse grants exactly 3 player turns at reduced maxMana!
+    if ((p.buffs.manaCurseTurns || 0) > 0) {
+      p.buffs.manaCurseTurns -= 1;
+      if (p.buffs.manaCurseTurns <= 0) {
+        p.buffs.manaCurseTurns = 0;
+        p.buffs.manaCurseAmount = 0;
+        syncDerivedStats(state);
+        addLog(state, 'Manakirous hälvenee — maksimimanasi palautuu normaaliksi!', 'magic');
+      } else {
+        syncDerivedStats(state);
+      }
+    }
+
     if (starving || dehydrated) {
       var survivalDmg = (starving ? 2 : 0) + (dehydrated ? 2 : 0);
       p.hp = Math.max(0, p.hp - survivalDmg);
@@ -2051,11 +2103,15 @@ window.DF = window.DF || {};
         var isOpportunity = !!(opts && opts.prevX != null &&
           DF.Dungeon.tileDist(enemy.x, enemy.y, opts.prevX, opts.prevY) === 1 &&
           dist > 1 &&
-          intent.type !== 'defend' && intent.type !== 'spawn' && intent.type !== 'charge' && intent.type !== 'bull_charge' && intent.type !== 'bull_rush');
+          intent.type !== 'defend' && intent.type !== 'spawn' && intent.type !== 'charge' && intent.type !== 'bull_charge' && intent.type !== 'bull_rush' && intent.type !== 'wizard_push' && intent.type !== 'mana_curse');
+
+        var isOrthogonal = (enemy.x === p.x || enemy.y === p.y);
+        var inAttackRange = isOrthogonal && dist <= atkRange &&
+          (dist === 1 || DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y));
 
         var canAttackNow = !didSpawnThisTurn && (
           isOpportunity ||
-          (dist <= atkRange && (dist === 1 || DF.Dungeon.hasLineOfSight(dungeon, enemy.x, enemy.y, p.x, p.y)))
+          inAttackRange
         );
 
         var didChargeThisTurn = false;
@@ -2219,8 +2275,8 @@ window.DF = window.DF || {};
           addLog(state, enemy.name + ' nostaa suojauksen (+' + enemy.block + ' Torjunta)!', 'combat');
           events.push({ type: 'enemy_defend', enemyId: enemy.id, block: enemy.block });
 
-          // If out of attack range, advance 1 tile with guard raised (respecting crippled_legs)
-          if (dist > atkRange) {
+          // If out of orthogonal attack range/LOS, advance 1 tile with guard raised (respecting crippled_legs)
+          if (!inAttackRange) {
             var canMoveDef = true;
             if (enemy.wounds.crippled_legs > 0) {
               enemy.moveToggle = !enemy.moveToggle;
@@ -2234,8 +2290,61 @@ window.DF = window.DF || {};
               }
             }
           }
+        } else if (canAttackNow && intent.type === 'wizard_push') {
+          // Dark Wizard Spell 1: Työntö — knocks player back to distance 2 (or 1 tile back if already at 2+)
+          enemy.attackTimer = 1.0;
+          var wDiffX = p.x - enemy.x;
+          var wDiffY = p.y - enemy.y;
+          var wPdx = 0;
+          var wPdy = 0;
+          if (Math.abs(wDiffX) >= Math.abs(wDiffY) && wDiffX !== 0) {
+            wPdx = wDiffX > 0 ? 1 : -1;
+          } else if (wDiffY !== 0) {
+            wPdy = wDiffY > 0 ? 1 : -1;
+          }
+          var targetPushDist = intent.pushToDist || 2;
+          var startPlayerDist = DF.Dungeon.tileDist(enemy.x, enemy.y, p.x, p.y);
+          var maxPushSteps = startPlayerDist < targetPushDist ? (targetPushDist - startPlayerDist) : 1;
+          var pushedPlayerSteps = 0;
+          var hitWallPush = false;
+          for (var wps = 0; wps < maxPushSteps; wps++) {
+            var pnx = p.x + wPdx;
+            var pny = p.y + wPdy;
+            if (!DF.Dungeon.isWalkable(dungeon, pnx, pny) || DF.Dungeon.getEnemyAt(dungeon, pnx, pny)) {
+              hitWallPush = true;
+              break;
+            }
+            p.x = pnx;
+            p.y = pny;
+            if (!dungeon.visited) dungeon.visited = {};
+            dungeon.visited[pnx + ',' + pny] = true;
+            pushedPlayerSteps++;
+          }
+          var afterPushDist = DF.Dungeon.tileDist(enemy.x, enemy.y, p.x, p.y);
+          if (pushedPlayerSteps > 0) {
+            addLog(state, enemy.name + ' loitsii Työnnön — lennät ' + afterPushDist + ' ruudun päähän!', 'magic');
+          } else if (hitWallPush) {
+            addLog(state, enemy.name + ' loitsii Työnnön, mutta seinä pysäyttää sinut!', 'magic');
+          }
+          events.push({ type: 'wizard_push', enemyId: enemy.id, steps: pushedPlayerSteps });
+        } else if (canAttackNow && intent.type === 'mana_curse') {
+          // Dark Wizard Spell 2: Manakirous — -3 Max Mana for 3 turns!
+          enemy.attackTimer = 1.0;
+          var cAmt2 = intent.curseAmount || enemy.manaCurseAmount || 3;
+          var cTurns2 = intent.curseTurns || enemy.manaCurseTurns || 3;
+          if (!p.godMode) {
+            p.buffs.manaCurseTurns = cTurns2;
+            p.buffs.manaCurseAmount = cAmt2;
+            syncDerivedStats(state);
+          }
+          addLog(
+            state,
+            enemy.name + ' langettaa Manakirouksen! Maksimimana -' + cAmt2 + ' (' + cTurns2 + ' vuoroksi, nyt max ' + p.maxMana + ').',
+            'danger'
+          );
+          events.push({ type: 'mana_curse', enemyId: enemy.id, amount: cAmt2, turns: cTurns2 });
         } else if (canAttackNow) {
-          // Enemy executes its telegraphed attack (melee, venom bite, or ranged bow!)
+          // Enemy executes its telegraphed attack (melee, venom bite, arcane bolt, or ranged bow!)
           if (enemy.bullChargeInterval > 0) {
             enemy.chargeCounter = (enemy.chargeCounter || 0) + 1;
           }
@@ -2257,9 +2366,11 @@ window.DF = window.DF || {};
 
           var atkVerb = isOpportunity
             ? ' iskee perääntyessäsi (vapaalyönti): '
-            : ((atkRange > 1 && dist > 1)
-              ? (' ampuu nuolen (' + dist + ' r): ')
-              : ((enemy.poisonTurns || 0) > 0 ? ' puree: ' : ' iskee: '));
+            : (enemy.isWizard
+              ? (' loitsii pimeän iskun (' + dist + ' r): ')
+              : ((atkRange > 1 && dist > 1)
+                ? (' ampuu nuolen (' + dist + ' r): ')
+                : ((enemy.poisonTurns || 0) > 0 ? ' puree: ' : ' iskee: ')));
           var atkMsg = enemy.name + atkVerb + finalDmg + ' vahinkoa' +
             (blockedAmt > 0 ? ' (' + blockedAmt + ' torjuttu!)' : '') + '.';
           addLog(state, atkMsg, finalDmg > 0 ? 'danger' : 'combat');

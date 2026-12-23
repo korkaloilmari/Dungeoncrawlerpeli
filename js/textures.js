@@ -10,8 +10,15 @@ window.DF = window.DF || {};
     relicWall: null,
     relicDoor: null,
     woodDoor: null,
+    stairsWall: null,
     floor: null,
     ceiling: null,
+    academyWalls: [],
+    academyRelicWall: null,
+    academyRelicDoor: null,
+    academyWoodDoor: null,
+    academyFloor: null,
+    academyCeiling: null,
     sprites: {},
     viewmodels: {},
     icons: {},
@@ -691,6 +698,649 @@ window.DF = window.DF || {};
   }
 
   // =========================================================================
+  // DARK ACADEMY / LIBRARY BIOME TEXTURES (Floors 4-6, 64x64)
+  // Gothic & Arcane Opulent: cobwebbed oak bookshelves, dark marble,
+  // violet-gold tapestries, arcane runes, arched oak doors, coffered beams.
+  // =========================================================================
+
+  function generateAcademyWall(variant) {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(202604 + variant * 8191);
+
+    if (variant === 0 || variant === 1) {
+      // Tall dark-oak bookshelves stuffed with leather-bound tomes
+      rect(ctx, 0, 0, 64, 64, '#140c08');
+
+      // Outer vertical oak cabinet stiles & carved top/bottom molding
+      rect(ctx, 0, 0, 4, 64, '#2c1b11');
+      rect(ctx, 1, 0, 2, 64, '#452b1a');
+      rect(ctx, 60, 0, 4, 64, '#2c1b11');
+      rect(ctx, 61, 0, 2, 64, '#452b1a');
+      rect(ctx, 0, 0, 64, 5, '#26170e');
+      rect(ctx, 0, 1, 64, 2, '#472c1a');
+      rect(ctx, 0, 4, 64, 1, '#0e0805');
+      rect(ctx, 0, 58, 64, 6, '#26170e');
+      rect(ctx, 0, 59, 64, 2, '#422918');
+      rect(ctx, 0, 58, 64, 1, '#5c3a22');
+
+      var bookPalette = [
+        ['#5c191c', '#82272b', '#c7a454'], // crimson & gold
+        ['#1b3b28', '#2a593d', '#b89b52'], // dark emerald
+        ['#20294d', '#314073', '#c9b468'], // midnight navy
+        ['#3c214a', '#59326e', '#d1a8f0'], // arcane violet
+        ['#4d341c', '#6e4b2a', '#b5944c'], // aged leather
+        ['#38312a', '#544a40', '#9e8c68']  // dusty vellum
+      ];
+
+      var shelfYs = [5, 19, 33, 46];
+      var shelfHs = [12, 12, 11, 10];
+      for (var s = 0; s < shelfYs.length; s++) {
+        var sy = shelfYs[s];
+        var sh = shelfHs[s];
+        // Deep shadow shelf interior
+        rect(ctx, 4, sy, 56, sh, '#0d0806');
+
+        // Pack books across shelf
+        var bx = 5;
+        while (bx < 58) {
+          // Variant 1 (ransacked) leaves occasional empty dark gaps or parchment rolls
+          if (variant === 1 && rng() < 0.24) {
+            var gapW = 4 + Math.floor(rng() * 5);
+            if (rng() < 0.45 && bx + 4 < 58) {
+              // Rolled scroll or small candle stub sitting in the gap
+              rect(ctx, bx + 1, sy + sh - 4, 3, 4, '#9c8c6b');
+              rect(ctx, bx + 2, sy + sh - 4, 1, 3, '#c7b892');
+            }
+            bx += gapW;
+            continue;
+          }
+
+          var bw = 3 + Math.floor(rng() * 3);
+          if (bx + bw > 59) bw = 59 - bx;
+          if (bw < 2) break;
+
+          var bh = Math.max(6, sh - 1 - Math.floor(rng() * 3));
+          var by = sy + sh - bh;
+          var pal = bookPalette[Math.floor(rng() * bookPalette.length)];
+
+          // Book spine body
+          rect(ctx, bx, by, bw, bh, pal[0]);
+          if (bw >= 3) {
+            rect(ctx, bx + 1, by + 1, bw - 2, bh - 1, pal[1]);
+          }
+          // Subtle top highlight & dark gap on right edge
+          rect(ctx, bx, by, bw, 1, pal[1]);
+          rect(ctx, bx + bw - 1, by, 1, bh, '#0f0805');
+
+          // Gold/tarnished spine bands
+          if (rng() < 0.72) {
+            rect(ctx, bx + 1, by + 2, Math.max(1, bw - 2), 1, pal[2]);
+            if (bh >= 8 && rng() < 0.65) {
+              rect(ctx, bx + 1, by + bh - 3, Math.max(1, bw - 2), 1, pal[2]);
+            }
+          }
+          bx += bw;
+        }
+
+        // Oak shelf plank beneath books
+        var plankY = sy + sh;
+        rect(ctx, 4, plankY, 56, 2, '#3a2415');
+        rect(ctx, 4, plankY, 56, 1, '#593822');
+        rect(ctx, 4, plankY + 2, 56, 1, '#120a06');
+      }
+
+      // Delicate gothic cobwebs in upper corners
+      line(ctx, 4, 5, 13, 5, 'rgba(175,178,190,0.28)', 1);
+      line(ctx, 4, 5, 4, 14, 'rgba(175,178,190,0.28)', 1);
+      line(ctx, 4, 5, 11, 12, 'rgba(175,178,190,0.24)', 1);
+      line(ctx, 5, 9, 9, 6, 'rgba(175,178,190,0.22)', 1);
+      if (variant === 1) {
+        line(ctx, 59, 5, 51, 12, 'rgba(175,178,190,0.26)', 1);
+        line(ctx, 58, 9, 54, 6, 'rgba(175,178,190,0.22)', 1);
+      }
+    } else if (variant === 2) {
+      // Gothic dark stone + oak wainscoting + royal violet-gold academy tapestry
+      rect(ctx, 0, 0, 64, 64, '#18161c');
+
+      // Upper dark marble-slate stone courses (y 0..38)
+      for (var ry = 0; ry < 38; ry += 12) {
+        var off = ((ry / 12) % 2) * 16;
+        for (var rx = -off; rx < 64; rx += 24) {
+          var base = 42 + Math.floor(rng() * 14);
+          for (var py = ry + 1; py < Math.min(38, ry + 11); py++) {
+            for (var pxX = Math.max(0, rx + 1); pxX < Math.min(64, rx + 23); pxX++) {
+              var n = (rng() - 0.5) * 10;
+              var bev = py === ry + 1 ? 7 : (py === ry + 10 ? -9 : 0);
+              px(ctx, pxX, py, rgb(base + n + bev, base - 1 + n + bev, base + 7 + n + bev));
+            }
+          }
+        }
+      }
+
+      // Lower carved dark oak wainscoting (y 38..64)
+      rect(ctx, 0, 38, 64, 26, '#26170f');
+      rect(ctx, 0, 38, 64, 2, '#593922');
+      rect(ctx, 0, 40, 64, 1, '#120a06');
+      for (var wp = 4; wp < 60; wp += 19) {
+        rect(ctx, wp, 43, 15, 16, '#1c100a');
+        rect(ctx, wp + 1, 44, 13, 14, '#362115');
+        rect(ctx, wp + 2, 45, 11, 12, '#2b1a10');
+        line(ctx, wp + 1, 44, wp + 13, 44, '#543520', 1);
+      }
+
+      // Hanging tarnished-brass rod & royal violet arcane tapestry
+      rect(ctx, 14, 7, 36, 2, '#997d3d');
+      px(ctx, 14, 7, '#d4b86a');
+      px(ctx, 49, 7, '#d4b86a');
+      poly(ctx, [
+        [17, 9], [47, 9], [47, 42], [32, 48], [17, 42]
+      ], '#241236');
+      poly(ctx, [
+        [19, 10], [45, 10], [45, 40], [32, 45], [19, 40]
+      ], '#3b1d59');
+      // Gold trim border on banner
+      line(ctx, 19, 10, 19, 40, '#9c7f3b', 1);
+      line(ctx, 45, 10, 45, 40, '#9c7f3b', 1);
+      line(ctx, 19, 40, 32, 45, '#9c7f3b', 1);
+      line(ctx, 45, 40, 32, 45, '#9c7f3b', 1);
+      // Academy golden star/eye emblem in center of tapestry
+      line(ctx, 32, 16, 32, 34, '#d1b360', 1);
+      line(ctx, 24, 25, 40, 25, '#d1b360', 1);
+      line(ctx, 27, 20, 37, 30, '#a88a42', 1);
+      line(ctx, 37, 20, 27, 30, '#a88a42', 1);
+      ellipse(ctx, 32, 25, 4, 4, '#241236');
+      ellipse(ctx, 32, 25, 2.5, 2.5, '#7f54c9');
+      px(ctx, 32, 25, '#d8c4ff');
+    } else {
+      // Variant 3: Opulent dark marble pilasters + gothic arch & etched arcane rune circle
+      rect(ctx, 0, 0, 64, 64, '#15141a');
+
+      // Dark obsidian-marble wall background with faint pale veining
+      for (var my = 0; my < 64; my++) {
+        for (var mx = 0; mx < 64; mx++) {
+          var v = 38 + Math.sin(mx * 0.16 + my * 0.22) * 7 + (rng() - 0.5) * 9;
+          var vein = Math.abs(Math.sin((mx * 0.21 + my * 0.13) + Math.sin(my * 0.15) * 1.4)) < 0.05 ? 16 : 0;
+          px(ctx, mx, my, rgb(v + vein, v - 1 + vein, v + 8 + vein));
+        }
+      }
+
+      // Fluted dark marble pilasters on left & right edges
+      var pilXs = [0, 56];
+      for (var pIdx = 0; pIdx < pilXs.length; pIdx++) {
+        var px0 = pilXs[pIdx];
+        rect(ctx, px0, 0, 8, 64, '#23222b');
+        rect(ctx, px0 + 1, 0, 2, 64, '#424052');
+        rect(ctx, px0 + 4, 0, 2, 64, '#363445');
+        rect(ctx, px0 + 7, 0, 1, 64, '#111016');
+        // Tarnished gold capital & plinth bands
+        rect(ctx, px0, 5, 8, 3, '#7a6332');
+        rect(ctx, px0 + 1, 6, 6, 1, '#bda055');
+        rect(ctx, px0, 56, 8, 3, '#7a6332');
+      }
+
+      // Recessed gothic pointed arch niche in center
+      rect(ctx, 13, 13, 38, 43, '#100f17');
+      rect(ctx, 14, 14, 36, 41, '#1d1a29');
+      line(ctx, 13, 13, 50, 13, '#575269', 1);
+      line(ctx, 13, 55, 50, 55, '#575269', 1);
+
+      // Etched pale violet-indigo arcane astrolabe / rune circle inside niche
+      var rcx = 32, rcy = 33, rad = 11;
+      for (var ang = 0; ang < 36; ang++) {
+        var a = (ang / 36) * Math.PI * 2;
+        px(ctx, Math.round(rcx + Math.cos(a) * rad), Math.round(rcy + Math.sin(a) * rad), '#6b53a8');
+      }
+      line(ctx, 32, 22, 42, 39, '#5b4494', 1);
+      line(ctx, 42, 39, 22, 39, '#5b4494', 1);
+      line(ctx, 22, 39, 32, 22, '#5b4494', 1);
+      ellipse(ctx, 32, 33, 3, 3, '#412b73');
+      px(ctx, 32, 33, '#b89eff');
+    }
+
+    addGrain(ctx, 64, 64, 202690 + variant * 137, 6);
+    return obj.canvas;
+  }
+
+  // Restricted Section (Kielletty Osasto) Relic Room wall (64x64)
+  function generateAcademyRelicWall() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(202677);
+
+    // Deep obsidian ashlar marble with gilded bronze-gold trim & arcane bars
+    rect(ctx, 0, 0, 64, 64, '#121018');
+    var rowHeights = [10, 14, 16, 14, 10];
+    var y = 0;
+    for (var r = 0; r < rowHeights.length && y < 64; r++) {
+      var rh = rowHeights[r];
+      var offset = (r % 2) * 16;
+      var bx = -offset;
+      while (bx < 64) {
+        var bw = 20 + Math.floor(rng() * 12);
+        var x0 = bx;
+        var x1 = bx + bw;
+        bx = x1;
+        var base = 36 + Math.floor(rng() * 14);
+        for (var py = y + 1; py < Math.min(64, y + rh - 1); py++) {
+          for (var pxX = Math.max(0, x0 + 1); pxX < Math.min(64, x1 - 1); pxX++) {
+            var n = (rng() - 0.5) * 10;
+            var bev = py === y + 1 ? 8 : (py === y + rh - 2 ? -10 : 0);
+            px(ctx, pxX, py, rgb(base + n + bev, base - 2 + n + bev, base + 10 + n + bev));
+          }
+        }
+      }
+      y += rh;
+    }
+
+    // Ornate tarnished-gold cornice & plinth bands
+    rect(ctx, 0, 9, 64, 4, '#241c10');
+    rect(ctx, 0, 10, 64, 2, '#7d6229');
+    for (var gx = 2; gx < 64; gx += 6) rect(ctx, gx, 10, 3, 1, '#bfa052');
+    rect(ctx, 0, 52, 64, 3, '#241c10');
+    rect(ctx, 0, 53, 64, 1, '#9c7c38');
+
+    // Gilded barred forbidden-tome alcove in center
+    rect(ctx, 20, 20, 24, 24, '#0c0912');
+    rect(ctx, 21, 21, 22, 22, '#211530');
+    for (var barX = 25; barX <= 39; barX += 4) {
+      rect(ctx, barX, 20, 2, 24, '#7d6229');
+      rect(ctx, barX, 20, 1, 24, '#bfa052');
+    }
+    // Arcane violet diamond seal at center of grate
+    line(ctx, 32, 26, 37, 32, '#c2a04e', 2);
+    line(ctx, 37, 32, 32, 38, '#c2a04e', 2);
+    line(ctx, 32, 38, 27, 32, '#c2a04e', 2);
+    line(ctx, 27, 32, 32, 26, '#c2a04e', 2);
+    rect(ctx, 31, 31, 2, 2, '#b98cff');
+
+    addGrain(ctx, 64, 64, 202678, 6);
+    return obj.canvas;
+  }
+
+  // Ornate Dark Academy Restricted Section Relic Door (64x64)
+  function generateAcademyRelicDoor() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(202688);
+
+    rect(ctx, 0, 0, 64, 64, '#110f17');
+    rect(ctx, 1, 1, 62, 62, '#2d283b');
+    rect(ctx, 3, 3, 58, 58, '#4a3c22');
+    rect(ctx, 5, 5, 54, 55, '#18101c');
+
+    // Twin dark ebony-oak doors with gilded trim
+    var panels = [
+      [8, 9, 21, 20], [35, 9, 21, 20],
+      [8, 34, 21, 22], [35, 34, 21, 22]
+    ];
+    for (var py = 6; py < 60; py++) {
+      for (var pxX = 6; pxX < 58; pxX++) {
+        var g = Math.sin(py * 0.3 + pxX * 0.6) * 5 + (rng() - 0.5) * 7;
+        px(ctx, pxX, py, rgb(44 + g, 28 + g * 0.7, 38 + g * 0.8));
+      }
+    }
+    rect(ctx, 31, 6, 2, 54, '#0c0810');
+
+    for (var i = 0; i < panels.length; i++) {
+      var pn = panels[i];
+      rect(ctx, pn[0], pn[1], pn[2], pn[3], '#1b1121');
+      rect(ctx, pn[0] + 1, pn[1] + 1, pn[2] - 2, pn[3] - 2, '#301d38');
+      line(ctx, pn[0], pn[1], pn[0] + pn[2] - 1, pn[1], '#9e803b', 1);
+      line(ctx, pn[0], pn[1] + pn[3] - 1, pn[0] + pn[2] - 1, pn[1] + pn[3] - 1, '#5e481e', 1);
+    }
+
+    // Central golden arcane eye/seal medallion with violet gem
+    ellipse(ctx, 32, 32, 10, 10, '#291f0e');
+    ellipse(ctx, 32, 32, 8.5, 8.5, '#8f7131');
+    ellipse(ctx, 32, 32, 6.5, 6.5, '#1b1126');
+    ellipse(ctx, 32, 32, 4, 4, '#7a45d6');
+    ellipse(ctx, 32, 32, 2, 2, '#d5b8ff');
+    px(ctx, 31, 31, '#ffffff');
+
+    // Brass ring handles
+    ellipse(ctx, 21, 36, 3, 3, '#8f7131');
+    ellipse(ctx, 21, 36, 1.4, 1.4, '#1b1121');
+    ellipse(ctx, 43, 36, 3, 3, '#8f7131');
+    ellipse(ctx, 43, 36, 1.4, 1.4, '#1b1121');
+
+    rect(ctx, 4, 59, 56, 5, '#1b1924');
+    rect(ctx, 6, 60, 52, 2, '#3a354a');
+
+    addGrain(ctx, 64, 64, 202689, 5);
+    return obj.canvas;
+  }
+
+  // Tall Gothic Dark-Oak Library Door with leaded transom & brass fittings (64x64)
+  function generateAcademyWoodDoor() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(202695);
+
+    // Carved dark marble doorway frame
+    rect(ctx, 0, 0, 64, 64, '#14131a');
+    rect(ctx, 1, 1, 62, 62, '#2d2b38');
+    rect(ctx, 2, 2, 60, 60, '#413e50');
+    rect(ctx, 5, 5, 54, 55, '#100a07');
+
+    // Rich mahogany/dark-oak door surface
+    for (var py = 6; py < 60; py++) {
+      for (var pxX = 6; pxX < 58; pxX++) {
+        var grain = Math.sin(py * 0.25 + pxX * 0.75) * 6 + (rng() - 0.5) * 8;
+        px(ctx, pxX, py, rgb(64 + grain, 38 + grain * 0.7, 24 + grain * 0.5));
+      }
+    }
+
+    // Upper leaded stained-glass gothic window pane (dim violet/blue glass)
+    rect(ctx, 17, 10, 30, 14, '#1b1512');
+    rect(ctx, 18, 11, 28, 12, '#1d1b33');
+    rect(ctx, 20, 12, 24, 10, '#2c2952');
+    // Diamond leaded mullions
+    line(ctx, 32, 11, 32, 22, '#141118', 2);
+    line(ctx, 25, 11, 25, 22, '#141118', 1);
+    line(ctx, 39, 11, 39, 22, '#141118', 1);
+    line(ctx, 18, 17, 45, 17, '#141118', 1);
+    // Faint arcane glint on glass
+    px(ctx, 22, 14, '#6e65b0');
+    px(ctx, 36, 14, '#6e65b0');
+
+    // Lower carved recessed gothic oak panels with brass studs
+    rect(ctx, 11, 28, 18, 26, '#21130b');
+    rect(ctx, 12, 29, 16, 24, '#4d2e1c');
+    rect(ctx, 14, 31, 12, 20, '#382114');
+    rect(ctx, 35, 28, 18, 26, '#21130b');
+    rect(ctx, 36, 29, 16, 24, '#4d2e1c');
+    rect(ctx, 38, 31, 12, 20, '#382114');
+
+    // Tarnished brass strap trim & ring handle
+    rect(ctx, 7, 25, 50, 2, '#5c461f');
+    rect(ctx, 7, 25, 50, 1, '#997a3a');
+    rect(ctx, 10, 36, 5, 9, '#5c461f');
+    ellipse(ctx, 12.5, 42, 3, 3, '#a88740');
+    ellipse(ctx, 12.5, 42, 1.3, 1.3, '#21130b');
+
+    // Marble threshold sill
+    rect(ctx, 4, 59, 56, 5, '#1d1c26');
+    rect(ctx, 5, 60, 54, 2, '#3c394d');
+
+    addGrain(ctx, 64, 64, 202696, 6);
+    return obj.canvas;
+  }
+
+  // Dark Academy Floor: Checkered dark marble & slate-violet tiles with subtle veins (64x64)
+  function generateAcademyFloor() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(449922);
+    rect(ctx, 0, 0, 64, 64, '#111015');
+
+    for (var ty = 0; ty < 4; ty++) {
+      for (var tx = 0; tx < 4; tx++) {
+        var x0 = tx * 16;
+        var y0 = ty * 16;
+        var isLightTile = ((tx + ty) % 2 === 0);
+        var baseR = isLightTile ? 46 : 26;
+        var baseG = isLightTile ? 42 : 24;
+        var baseB = isLightTile ? 56 : 34;
+        for (var y = y0 + 1; y < y0 + 15; y++) {
+          for (var x = x0 + 1; x < x0 + 15; x++) {
+            var n = (rng() - 0.5) * 9;
+            var vein = (isLightTile && Math.abs((x - x0) - (y - y0) * 0.7) < 0.8 && rng() < 0.55) ? 10 : 0;
+            var edge = (y === y0 + 1 || x === x0 + 1) ? 5 : (y === y0 + 14 || x === x0 + 14) ? -6 : 0;
+            px(ctx, x, y, rgb(baseR + n + vein + edge, baseG + n + vein + edge, baseB + n + vein + edge));
+          }
+        }
+      }
+    }
+    addGrain(ctx, 64, 64, 449923, 5);
+    return obj.canvas;
+  }
+
+  // Dark Academy Ceiling: Coffered dark oak panels & heavy carved crossbeams (64x64)
+  function generateAcademyCeiling() {
+    var obj = createCanvas(64, 64);
+    var ctx = obj.ctx;
+    var rng = makeRng(779911);
+    rect(ctx, 0, 0, 64, 64, '#130c09');
+
+    // 2x2 deep recessed coffered wood panels
+    for (var py = 0; py < 2; py++) {
+      for (var px0 = 0; px0 < 2; px0++) {
+        var bx = px0 * 32;
+        var by = py * 32;
+        // Heavy beam border
+        rect(ctx, bx, by, 32, 32, '#291910');
+        rect(ctx, bx + 1, by + 1, 30, 30, '#3a2417');
+        // Recessed dark oak coffer
+        rect(ctx, bx + 4, by + 4, 24, 24, '#170f0b');
+        for (var y = by + 5; y < by + 27; y++) {
+          for (var x = bx + 5; x < bx + 27; x++) {
+            var n = (rng() - 0.5) * 8 + Math.sin(x * 0.4) * 3;
+            px(ctx, x, y, rgb(32 + n, 21 + n * 0.7, 17 + n * 0.6));
+          }
+        }
+        // Subtle brass boss at beam intersection
+        rect(ctx, bx + 1, by + 1, 3, 3, '#6b5528');
+        px(ctx, bx + 2, by + 2, '#9e803e');
+      }
+    }
+    addGrain(ctx, 64, 64, 779912, 4);
+    return obj.canvas;
+  }
+
+  // Gothic Wall Candelabra / Arcane Sconce (48x64, 3 flicker frames)
+  function generateWallCandelabraSprite(frameIdx) {
+    var obj = createCanvas(48, 64);
+    var ctx = obj.ctx;
+    var fShift = frameIdx === 1 ? -1 : frameIdx === 2 ? 1 : 0;
+
+    // Wall shadow & ornate gothic wrought-iron / brass mounting plate
+    rect(ctx, 19, 36, 10, 22, 'rgba(6, 5, 10, 0.7)');
+    rect(ctx, 20, 37, 8, 20, '#1c1824');
+    rect(ctx, 21, 38, 6, 18, '#362d20');
+    rect(ctx, 22, 39, 4, 16, '#5c4a26');
+
+    // Three-branch curved candelabra arms
+    line(ctx, 24, 44, 13, 35, '#2b2318', 2);
+    line(ctx, 24, 44, 35, 35, '#2b2318', 2);
+    line(ctx, 24, 43, 14, 35, '#8c7036', 1);
+    line(ctx, 24, 43, 34, 35, '#8c7036', 1);
+    rect(ctx, 23, 31, 2, 16, '#6e582b');
+
+    // Brass drip cups
+    rect(ctx, 10, 34, 6, 2, '#9e803c');
+    rect(ctx, 21, 30, 6, 2, '#9e803c');
+    rect(ctx, 32, 34, 6, 2, '#9e803c');
+
+    // Melting cream-white tallow candles
+    rect(ctx, 12, 26, 3, 8, '#cfc6ad');
+    rect(ctx, 13, 27, 1, 7, '#ede7d5');
+    rect(ctx, 22, 20, 4, 10, '#cfc6ad');
+    rect(ctx, 23, 21, 2, 9, '#ede7d5');
+    rect(ctx, 33, 26, 3, 8, '#cfc6ad');
+    rect(ctx, 34, 27, 1, 7, '#ede7d5');
+
+    applyGrimDarkPass(obj.canvas, 0.78, 1.22, 12, 971 + frameIdx);
+
+    // Glowing arcane amethyst crystal inlaid in center bracket
+    rect(ctx, 23, 45, 2, 4, '#8d57ff');
+    px(ctx, 23, 46, '#e2c9ff');
+
+    // Crisp flickering flames on all 3 candles
+    var candles = [
+      { x: 13, y: 25, h: 6 },
+      { x: 24, y: 19, h: 8 },
+      { x: 34, y: 25, h: 6 }
+    ];
+    for (var ci = 0; ci < candles.length; ci++) {
+      var c = candles[ci];
+      var fx = c.x + (ci === 1 ? fShift : -fShift);
+      rect(ctx, c.x - 1, c.y - 3, 3, 4, '#e05814');
+      rect(ctx, fx - 1, c.y - c.h + 1, 2, c.h - 2, '#ffae26');
+      rect(ctx, c.x, c.y - 3, 1, 3, '#fff6bd');
+      px(ctx, fx, c.y - c.h, '#ff771c');
+    }
+
+    return obj.canvas;
+  }
+
+  // Dark Academy Enemy #1: Pimeävelho (Dark Wizard) — 64x80 sprite ('idle' | 'hurt' | 'attack')
+  function generateDarkWizardSprite(pose) {
+    var obj = createCanvas(64, 80);
+    var ctx = obj.ctx;
+    var isHurt = pose === 'hurt';
+    var isAtk = pose === 'attack';
+
+    var robeDeep = isHurt ? '#3b1526' : '#151024';
+    var robeDark = isHurt ? '#5c1f3a' : '#241840';
+    var robeMid  = isHurt ? '#802d4f' : '#3a2663';
+    var robeHi   = isHurt ? '#a6476d' : '#573c8f';
+    var goldDark = '#6b5323';
+    var goldMid  = '#a8873c';
+    var goldHi   = '#dfc16f';
+    var woodDark = '#291a12';
+    var woodMid  = '#4d3221';
+
+    var sx = isHurt ? 2 : 0;
+    var sy = isHurt ? 2 : (isAtk ? -1 : 0);
+
+    // Shadow pool on marble floor
+    ellipse(ctx, 32, 76, 16, 3.5, 'rgba(0,0,0,0.48)');
+
+    // Flowing dark academic robe skirt
+    poly(ctx, [
+      [21 + sx, 34 + sy],
+      [43 + sx, 34 + sy],
+      [49 + sx, 74 + sy],
+      [40 + sx, 76 + sy],
+      [32 + sx, 74 + sy],
+      [24 + sx, 76 + sy],
+      [15 + sx, 74 + sy]
+    ], robeDeep);
+    poly(ctx, [
+      [23 + sx, 35 + sy],
+      [41 + sx, 35 + sy],
+      [46 + sx, 73 + sy],
+      [18 + sx, 73 + sy]
+    ], robeDark);
+    // Vertical robe folds
+    rect(ctx, 24 + sx, 40 + sy, 4, 33, robeMid);
+    rect(ctx, 36 + sx, 40 + sy, 4, 33, robeMid);
+    rect(ctx, 29 + sx, 36 + sy, 6, 37, '#120c20');
+
+    // Central tarnished-gold arcane scholar stole / sash with rune ticks
+    rect(ctx, 29 + sx, 30 + sy, 6, 42, goldDark);
+    rect(ctx, 30 + sx, 31 + sy, 4, 40, '#2a1545');
+    line(ctx, 29 + sx, 30 + sy, 29 + sx, 72 + sy, goldMid, 1);
+    line(ctx, 34 + sx, 30 + sy, 34 + sx, 72 + sy, goldMid, 1);
+    for (var ry = 36; ry <= 66; ry += 7) {
+      rect(ctx, 31 + sx, ry + sy, 2, 2, goldHi);
+    }
+
+    // Gold hem trim at bottom of robes
+    line(ctx, 17 + sx, 72 + sy, 47 + sx, 72 + sy, goldMid, 2);
+
+    // Wide gothic academic mantle / high flared shoulder collar
+    poly(ctx, [
+      [16 + sx, 29 + sy],
+      [23 + sx, 22 + sy],
+      [41 + sx, 22 + sy],
+      [48 + sx, 29 + sy],
+      [44 + sx, 38 + sy],
+      [20 + sx, 38 + sy]
+    ], robeDark);
+    poly(ctx, [
+      [19 + sx, 28 + sy],
+      [25 + sx, 23 + sy],
+      [39 + sx, 23 + sy],
+      [45 + sx, 28 + sy],
+      [41 + sx, 35 + sy],
+      [23 + sx, 35 + sy]
+    ], robeMid);
+    // High peaked gothic collar framing the hood
+    poly(ctx, [
+      [20 + sx, 25 + sy], [24 + sx, 16 + sy], [28 + sx, 23 + sy]
+    ], robeDeep);
+    poly(ctx, [
+      [44 + sx, 25 + sy], [40 + sx, 16 + sy], [36 + sx, 23 + sy]
+    ], robeDeep);
+    line(ctx, 20 + sx, 29 + sy, 44 + sx, 29 + sy, goldMid, 1);
+
+    // Pointed deep shadowed Gothic hood
+    poly(ctx, [
+      [32 + sx, 6 + sy],
+      [42 + sx, 15 + sy],
+      [41 + sx, 26 + sy],
+      [23 + sx, 26 + sy],
+      [22 + sx, 15 + sy]
+    ], robeDeep);
+    poly(ctx, [
+      [32 + sx, 8 + sy],
+      [40 + sx, 16 + sy],
+      [39 + sx, 24 + sy],
+      [25 + sx, 24 + sy],
+      [24 + sx, 16 + sy]
+    ], robeDark);
+    // Hood rim highlight
+    line(ctx, 25 + sx, 15 + sy, 32 + sx, 9 + sy, robeHi, 1);
+    line(ctx, 32 + sx, 9 + sy, 39 + sx, 15 + sy, robeHi, 1);
+    // Pitch-black face cavity inside hood
+    ellipse(ctx, 32 + sx, 20 + sy, 5.5, 5.5, '#07040c');
+
+    // Left arm & Gnarled Arcane Staff (viewer's left)
+    var staffX = isAtk ? 11 : 13;
+    var staffTopY = isAtk ? 7 : 12;
+    line(ctx, 20 + sx, 31 + sy, staffX + 2, isAtk ? 28 : 37, robeDark, 6);
+    line(ctx, 20 + sx, 31 + sy, staffX + 2, isAtk ? 28 : 37, robeMid, 3);
+    // Pale gaunt hand gripping staff
+    rect(ctx, staffX, isAtk ? 26 : 35, 4, 4, '#a69db3');
+    // Staff shaft
+    line(ctx, staffX + 1, staffTopY + 7, staffX + 2, 74, woodDark, 3);
+    line(ctx, staffX + 1, staffTopY + 7, staffX + 2, 74, woodMid, 1);
+    // Gold crescent prongs holding arcane orb
+    rect(ctx, staffX - 2, staffTopY + 4, 7, 3, goldMid);
+    rect(ctx, staffX - 3, staffTopY, 2, 6, goldHi);
+    rect(ctx, staffX + 4, staffTopY, 2, 6, goldHi);
+
+    // Right arm (viewer's right — raised casting dark magic in attack pose!)
+    if (isAtk) {
+      line(ctx, 43 + sx, 30 + sy, 52 + sx, 23 + sy, robeDark, 6);
+      line(ctx, 43 + sx, 30 + sy, 52 + sx, 23 + sy, robeMid, 3);
+      rect(ctx, 51 + sx, 20 + sy, 4, 4, '#b8adc7');
+    } else {
+      line(ctx, 43 + sx, 31 + sy, 48 + sx, 43 + sy, robeDark, 6);
+      line(ctx, 43 + sx, 31 + sy, 48 + sx, 43 + sy, robeMid, 3);
+      rect(ctx, 47 + sx, 42 + sy, 4, 4, '#a69db3');
+    }
+
+    addOutline(ctx, 64, 80, 10, 6, 18, 240);
+    applyGrimDarkPass(obj.canvas, 0.86, 1.18, 10, 961 + (isAtk ? 2 : isHurt ? 1 : 0));
+
+    // Self-luminous piercing violet-cyan eyes inside shadowed hood
+    rect(ctx, 28 + sx, 19 + sy, 3, 2, '#9e6bff');
+    px(ctx, 29 + sx, 19 + sy, '#e0d6ff');
+    rect(ctx, 34 + sx, 19 + sy, 3, 2, '#9e6bff');
+    px(ctx, 35 + sx, 19 + sy, '#e0d6ff');
+
+    // Glowing amethyst crystal orb atop the staff
+    ellipse(ctx, staffX + 1.5, staffTopY + 1.5, 4, 4, '#6e2ee6');
+    ellipse(ctx, staffX + 1.5, staffTopY + 1.5, 2.5, 2.5, '#b87aff');
+    px(ctx, staffX + 1, staffTopY + 1, '#f2e8ff');
+
+    // Crackling arcane spell burst from casting hand in attack pose
+    if (isAtk) {
+      ellipse(ctx, 54 + sx, 19 + sy, 5.5, 5.5, 'rgba(130, 65, 255, 0.55)');
+      ellipse(ctx, 54 + sx, 19 + sy, 3.2, 3.2, '#b078ff');
+      rect(ctx, 53 + sx, 18 + sy, 2, 2, '#f5efff');
+      px(ctx, 49 + sx, 15 + sy, '#90d0ff');
+      px(ctx, 58 + sx, 14 + sy, '#d59eff');
+      px(ctx, 57 + sx, 24 + sy, '#90d0ff');
+    }
+
+    return obj.canvas;
+  }
+
+  // =========================================================================
   // WORLD BILLBOARD SPRITES (64x80 for upright, 64x64 for floor objects)
   // =========================================================================
 
@@ -1096,77 +1746,573 @@ window.DF = window.DF || {};
   }
 
   function generateStairsSprite() {
-    var obj = createCanvas(64, 80);
+    var W = 80, H = 96;
+    var obj = createCanvas(W, H);
     var ctx = obj.ctx;
     var rng = makeRng(8080);
 
-    // Heavy stone archway surround
-    poly(ctx, [
-      [4, 78], [4, 26], [10, 14], [20, 6], [32, 4], [44, 6], [54, 14], [60, 26], [60, 78]
-    ], '#29292c');
+    // Helper: pointed Gothic arch half-width at vertical coordinate y (apex at y=6, springline at y=36)
+    function outerArchHalfW(y) {
+      if (y >= 36) return 33;
+      if (y <= 5) return 0;
+      var t = (y - 5) / 31; // 0 at apex, 1 at springline
+      return Math.round(33 * Math.pow(t, 0.58));
+    }
+    function innerArchHalfW(y) {
+      if (y >= 38) return 21;
+      if (y <= 15) return 0;
+      var t = (y - 15) / 23;
+      return Math.round(21 * Math.pow(t, 0.60));
+    }
 
-    // Stone blocks around the arch rim
-    for (var y = 6; y < 78; y += 8) {
-      for (var x = 5; x < 59; x += 9) {
-        var dx = x + 4 - 32;
-        var dy = y + 4 - 34;
-        if (y > 24 && x > 14 && x < 42) continue;
-        if (dx * dx / 360 + dy * dy / 520 < 0.72) continue;
-        var c = 52 + Math.floor(rng() * 22);
-        rect(ctx, x, y, 8, 7, rgb(c, c - 1, c - 3));
-        line(ctx, x, y, x + 7, y, rgb(c + 16, c + 14, c + 12), 1);
-        line(ctx, x, y + 6, x + 7, y + 6, rgb(c - 22, c - 22, c - 22), 1);
+    // 1. GROUNDED CONTACT SHADOW ON DUNGEON FLOOR
+    ellipse(ctx, 40, 92, 37, 4.2, 'rgba(4, 4, 6, 0.72)');
+    ellipse(ctx, 40, 93, 33, 2.8, 'rgba(2, 2, 4, 0.85)');
+
+    // 2. OUTER POINTED GOTHIC STONE ARCH SILHOUETTE (solid base masonry)
+    for (var y0 = 5; y0 <= 91; y0++) {
+      var hw0 = outerArchHalfW(y0);
+      if (hw0 > 0) {
+        rect(ctx, 40 - hw0, y0, hw0 * 2, 1, '#262526');
       }
     }
 
-    // Keystone at top of arch
-    poly(ctx, [[27, 4], [37, 4], [35, 14], [29, 14]], '#5e5d5a');
-    line(ctx, 28, 5, 36, 5, '#85827c', 1);
+    // 3. CARVED STONE PILLARS (LEFT & RIGHT, y 36..91) WITH COURSES, MORTAR & FLUTES
+    var pillarCourses = [36, 45, 55, 65, 75, 84];
+    for (var side = 0; side < 2; side++) {
+      var px0 = side === 0 ? 7 : 61;
+      for (var ci = 0; ci < pillarCourses.length; ci++) {
+        var cy0 = pillarCourses[ci];
+        var ch = (ci === pillarCourses.length - 1) ? 7 : (pillarCourses[ci + 1] - cy0 - 1);
+        var baseV = 54 + Math.floor(rng() * 14);
+        var tint = (ci % 2 === 0) ? 2 : -2;
+        // Main dressed stone block
+        rect(ctx, px0 + 1, cy0, 10, ch, rgb(baseV + tint, baseV, baseV - 3));
+        // Top highlight bevel & bottom mortar shadow
+        line(ctx, px0 + 1, cy0, px0 + 10, cy0, rgb(baseV + 18, baseV + 16, baseV + 12), 1);
+        line(ctx, px0 + 1, cy0 + ch - 1, px0 + 10, cy0 + ch - 1, rgb(baseV - 22, baseV - 22, baseV - 20), 1);
+        // Inner/outer vertical bevels (lit from front-left, shadowed into archway)
+        line(ctx, px0 + 1, cy0, px0 + 1, cy0 + ch - 1, side === 0 ? rgb(baseV + 10, baseV + 8, baseV + 6) : rgb(baseV - 18, baseV - 18, baseV - 16), 1);
+        line(ctx, px0 + 10, cy0, px0 + 10, cy0 + ch - 1, side === 0 ? rgb(baseV - 18, baseV - 18, baseV - 16) : rgb(baseV - 10, baseV - 10, baseV - 10), 1);
+        // Vertical carved Gothic flute groove down pillar center
+        if (ci >= 1 && ci <= 4) {
+          line(ctx, px0 + 5, cy0 + 1, px0 + 5, cy0 + ch - 2, rgb(baseV - 18, baseV - 18, baseV - 17), 1);
+          line(ctx, px0 + 6, cy0 + 1, px0 + 6, cy0 + ch - 2, rgb(baseV + 11, baseV + 10, baseV + 8), 1);
+        }
+        // Subtle vertical stone crack
+        if (rng() < 0.45) {
+          var crX = px0 + 3 + Math.floor(rng() * 5);
+          px(ctx, crX, cy0 + 2, rgb(baseV - 24, baseV - 24, baseV - 22));
+          px(ctx, crX + (rng() < 0.5 ? 1 : -1), cy0 + 3, rgb(baseV - 24, baseV - 24, baseV - 22));
+        }
+      }
+      // Stepped stone plinth base (anchors pillar to floor!)
+      var plX = side === 0 ? 5 : 60;
+      rect(ctx, plX, 85, 15, 6, '#383735');
+      rect(ctx, plX + 1, 86, 13, 4, '#4c4a46');
+      line(ctx, plX, 85, plX + 14, 85, '#6e6a62', 1);
+      line(ctx, plX, 90, plX + 14, 90, '#1a191a', 1);
+      // Ornate beveled pillar capital at springline (y 33..38)
+      var capX = side === 0 ? 6 : 60;
+      rect(ctx, capX, 34, 14, 4, '#363533');
+      rect(ctx, capX + 1, 35, 12, 2, '#57544e');
+      line(ctx, capX, 34, capX + 13, 34, '#7a756c', 1);
+      line(ctx, capX + 1, 38, capX + 12, 38, '#1a1a1c', 1);
+    }
 
-    // Deep dark archway opening
-    poly(ctx, [
-      [14, 77], [14, 30], [18, 20], [25, 14], [32, 12], [39, 14], [46, 20], [50, 30], [50, 77]
-    ], '#060508');
-
-    // Eerie faint abyssal mist glow deep inside
-    for (var gy = 20; gy < 55; gy++) {
-      var ga = (1 - Math.abs(gy - 36) / 20) * 0.22;
-      if (ga > 0) {
-        rect(ctx, 20, gy, 24, 1, rgb(85, 125, 155, ga));
+    // 4. TRUE RADIAL GOTHIC VOUSSOIR ARCH STONES (cleanly following the pointed arch!)
+    for (var ay = 6; ay <= 35; ay++) {
+      var oHW = outerArchHalfW(ay);
+      var iHW = innerArchHalfW(ay);
+      for (var sSide = -1; sSide <= 1; sSide += 2) {
+        var xStart = sSide < 0 ? 40 - oHW + 1 : 40 + iHW;
+        var xEnd = sSide < 0 ? 40 - iHW : 40 + oHW - 1;
+        for (var ax = xStart; ax <= xEnd; ax++) {
+          var dxA = ax - 40;
+          var dyA = ay - 38;
+          var ang = Math.atan2(dyA, dxA);
+          // 11 radial voussoir wedge stones around the pointed arch
+          var wedgeF = (ang + Math.PI) / Math.PI * 11;
+          var wedgeIdx = Math.floor(wedgeF);
+          var wedgeFrac = wedgeF - wedgeIdx;
+          var distOuter = (sSide < 0) ? (ax - (40 - oHW)) : ((40 + oHW) - ax);
+          var distInner = (sSide < 0) ? ((40 - iHW) - ax) : (ax - (40 + iHW));
+          var isSeam = wedgeFrac < 0.11 || wedgeFrac > 0.89;
+          var stShade = 50 + ((wedgeIdx * 17) % 16);
+          if (isSeam) {
+            px(ctx, ax, ay, rgb(24, 24, 26));
+          } else if (distOuter <= 1) {
+            px(ctx, ax, ay, rgb(stShade + 22, stShade + 19, stShade + 14));
+          } else if (distInner <= 1) {
+            px(ctx, ax, ay, rgb(stShade - 20, stShade - 20, stShade - 18));
+          } else {
+            var nJit = (((ax * 13 + ay * 29) & 7) - 3) * 2;
+            var sv = stShade + nJit + (distOuter < 4 ? 6 : 0);
+            px(ctx, ax, ay, rgb(sv, sv - 1, sv - 3));
+          }
+        }
       }
     }
 
-    // Descending carved stone steps going down into darkness
-    var stepCount = 7;
-    for (var s = 0; s < stepCount; s++) {
-      var t = s / (stepCount - 1); // 0 = deepest, 1 = front/bottom
-      var sy = Math.round(38 + t * 34);
-      var inset = Math.round((1 - t) * 7);
-      var sw = 36 - inset * 2;
-      var sx = 14 + inset;
-      var shade = Math.round(24 + t * 52);
-      // Step top face
-      rect(ctx, sx, sy, sw, 3, rgb(shade + 14, shade + 12, shade + 10));
-      // Step riser face
-      rect(ctx, sx, sy + 3, sw, 4, rgb(shade - 10, shade - 11, shade - 10));
-      // Edge bevel highlight
-      line(ctx, sx, sy, sx + sw - 1, sy, rgb(shade + 26, shade + 24, shade + 20), 1);
+    // 5. CARVED KEYSTONE AT APEX WITH GLOWING COLD-CYAN DESCENT RUNE (y 4..18)
+    poly(ctx, [[34, 4], [46, 4], [44, 17], [40, 19], [36, 17]], '#323130');
+    poly(ctx, [[35, 5], [45, 5], [43, 16], [40, 18], [37, 16]], '#57544f');
+    line(ctx, 35, 5, 45, 5, '#827e76', 1);
+    line(ctx, 36, 16, 40, 18, '#201f20', 1);
+    line(ctx, 44, 16, 40, 18, '#201f20', 1);
+    // Etched glowing cold-blue downward descent chevron sigil (self-luminous in darkness!)
+    px(ctx, 40, 14, '#c8f2ff');
+    px(ctx, 39, 13, '#72d2ff');
+    px(ctx, 41, 13, '#72d2ff');
+    px(ctx, 38, 12, '#40a8e6');
+    px(ctx, 42, 12, '#40a8e6');
+    px(ctx, 40, 11, '#84dcff');
+    px(ctx, 39, 10, '#46b2ee');
+    px(ctx, 41, 10, '#46b2ee');
+    px(ctx, 40, 8, '#3a8fc4');
+
+    // 6. DEEP PITCH-BLACK VAULT INTERIOR + STEEPLY DESCENDING CEILING RIBS!
+    // Vanishing point is BELOW the horizon (around y=64), so ceiling ribs drop steeply DOWN!
+    for (var vy = 16; vy <= 90; vy++) {
+      var ihw = innerArchHalfW(vy);
+      if (ihw > 0) {
+        rect(ctx, 40 - ihw, vy, ihw * 2, 1, '#060609');
+      }
     }
 
-    // Moss tufts on arch
-    for (var m = 0; m < 16; m++) {
-      var mx = rng() < 0.5 ? 6 + Math.floor(rng() * 9) : 49 + Math.floor(rng() * 9);
-      var my = 20 + Math.floor(rng() * 52);
-      rect(ctx, mx, my, 2, 2, rgb(32, 56, 26));
+    // Receding nested stone ceiling vault ribs descending downward into the earth
+    var ribs = [
+      { topY: 18, springY: 39, hw: 20, shade: 42 },
+      { topY: 26, springY: 45, hw: 17, shade: 33 },
+      { topY: 34, springY: 50, hw: 14, shade: 25 },
+      { topY: 42, springY: 55, hw: 11, shade: 18 },
+      { topY: 49, springY: 59, hw: 8,  shade: 12 }
+    ];
+    for (var ri = 0; ri < ribs.length; ri++) {
+      var rb = ribs[ri];
+      var nextTop = (ri + 1 < ribs.length) ? ribs[ri + 1].topY : 56;
+      // Draw recessed inner vault wall strip between this rib and next rib
+      for (var ry = rb.topY; ry <= 86; ry++) {
+        var rHW;
+        if (ry >= rb.springY) {
+          // Side walls narrow slightly as they drop toward the pit
+          var wallT = clamp((ry - rb.springY) / 48, 0, 1);
+          rHW = Math.round(rb.hw - wallT * 2);
+        } else {
+          var arcT = (ry - rb.topY) / Math.max(1, rb.springY - rb.topY);
+          rHW = Math.round(rb.hw * Math.pow(arcT, 0.62));
+        }
+        if (rHW <= 0) continue;
+        // Rib rim thickness (2px) vs darker underside cavity
+        var isRibRim = (ry < rb.topY + 3) || (ry < nextTop && (ry - rb.topY) % 4 === 0);
+        var rs = rb.shade + (isRibRim ? 6 : -4);
+        // Side stone wall edges of each descending tier
+        if (ry >= rb.springY - 2) {
+          rect(ctx, 40 - rHW, ry, 2, 1, rgb(rs, rs, rs + 2));
+          rect(ctx, 40 + rHW - 2, ry, 2, 1, rgb(rs - 4, rs - 4, rs - 2));
+        } else {
+          // Arched ceiling rib band across the top
+          rect(ctx, 40 - rHW, ry, rHW * 2, 1, rgb(rs, rs, rs + 3));
+        }
+      }
+      // Carve out the deeper darker opening inside this rib
+      if (ri + 1 < ribs.length) {
+        var nr = ribs[ri + 1];
+        for (var cy2 = nr.topY; cy2 <= 86; cy2++) {
+          var cHW;
+          if (cy2 >= nr.springY) {
+            var wt2 = clamp((cy2 - nr.springY) / 48, 0, 1);
+            cHW = Math.round(nr.hw - wt2 * 2);
+          } else {
+            var at2 = (cy2 - nr.topY) / Math.max(1, nr.springY - nr.topY);
+            cHW = Math.round(nr.hw * Math.pow(at2, 0.62));
+          }
+          if (cHW > 0) rect(ctx, 40 - cHW, cy2, cHW * 2, 1, '#050508');
+        }
+      } else {
+        // Innermost abyssal throat
+        for (var aby = 55; aby <= 72; aby++) {
+          var abHW = aby < 60 ? Math.round(7 * ((aby - 54) / 6)) : 7;
+          if (abHW > 0) rect(ctx, 40 - abHW, aby, abHW * 2, 1, '#030306');
+        }
+      }
     }
 
-    // Tiny eerie rune/down-arrow glow above arch
-    px(ctx, 32, 9, '#8fd8ff');
-    px(ctx, 31, 8, '#4a98c8');
-    px(ctx, 33, 8, '#4a98c8');
+    // 7. FAINT COLD ABYSSAL MIST RISING FROM THE LOWER CRYPT FLOOR (y 52..72)
+    for (var my = 52; my <= 72; my++) {
+      var mAlpha = (1 - Math.abs(my - 63) / 11) * 0.24;
+      if (mAlpha > 0) {
+        var mHW = Math.round(8 + (my - 52) * 0.35);
+        rect(ctx, 40 - mHW, my, mHW * 2, 1, rgb(55, 102, 138, mAlpha));
+      }
+    }
 
-    addGrain(ctx, 64, 80, 8081, 6);
-    addOutline(obj.ctx, 64, 80, 10, 9, 10, 240);
+    // 8. DESCENDING STONE STAIRCASE TREADS (ONLY TOP TREADS VISIBLE -> UNMISTAKABLY GOING DOWN!)
+    // Steps start at foreground floor lip (y=89, widest) and drop away into the pit mouth (y=64, narrowest)
+    var stepYs = [65, 68, 71, 75, 79, 84, 89];
+    for (var si = 0; si < stepYs.length; si++) {
+      var sy = stepYs[si];
+      var nextSy = (si + 1 < stepYs.length) ? stepYs[si + 1] : 92;
+      var treadH = Math.max(2, nextSy - sy - 1);
+      var stT = si / (stepYs.length - 1); // 0 = deepest in pit, 1 = front floor threshold
+      var stHW = Math.round(9 + stT * 13);
+      var stX = 40 - stHW;
+      var stW = stHW * 2;
+      var lum = Math.round(16 + stT * 56);
+
+      // Thin pitch-black drop-off crevice BEFORE the tread (shows step dropping down!)
+      line(ctx, stX, sy - 1, stX + stW - 1, sy - 1, '#07070a', 1);
+
+      // Flat stone tread top surface (cool abyssal tint deep down, warm worn stone up front)
+      var coolB = Math.round((1 - stT) * 10);
+      rect(ctx, stX, sy, stW, treadH, rgb(lum, lum, lum - 2 + coolB));
+
+      // Worn front/near stone bevel highlight along the drop-off lip
+      line(ctx, stX + 1, sy, stX + stW - 2, sy, rgb(lum + 18, lum + 16, lum + 13 + coolB), 1);
+
+      // Stone slab seam cracks & worn center hollowing (from centuries of boots descending!)
+      var midDark = Math.max(10, lum - 10);
+      rect(ctx, 40 - Math.round(stHW * 0.42), sy + 1, Math.round(stHW * 0.84), Math.max(1, treadH - 1), rgb(midDark, midDark, midDark - 1 + coolB));
+      if (si >= 2) {
+        var seamX = 40 + (si % 2 === 0 ? -Math.round(stHW * 0.35) : Math.round(stHW * 0.32));
+        line(ctx, seamX, sy, seamX, sy + treadH - 1, rgb(lum - 18, lum - 18, lum - 16), 1);
+      }
+      // Side shadow darkening where each step meets the inner stone walls
+      rect(ctx, stX, sy, 2, treadH, rgb(Math.max(8, lum - 22), Math.max(8, lum - 22), Math.max(10, lum - 20)));
+      rect(ctx, stX + stW - 2, sy, 2, treadH, rgb(Math.max(8, lum - 22), Math.max(8, lum - 22), Math.max(10, lum - 20)));
+    }
+
+    // 9. WROUGHT-IRON DESCENDING HANDRAILS SLOPING DOWN INTO THE PIT (left & right!)
+    // Sloping DOWN from pillars (y=58) toward deep stairwell (y=68) reinforces downward perspective!
+    for (var hr = 0; hr < 2; hr++) {
+      var xNear = hr === 0 ? 19 : 61;
+      var xFar = hr === 0 ? 30 : 50;
+      var yNear = 58;
+      var yFar = 68;
+      // Vertical iron posts anchored into the descending steps
+      for (var pi = 0; pi < 3; pi++) {
+        var pt = pi / 2.2;
+        var postX = Math.round(xNear + (xFar - xNear) * pt);
+        var postTopY = Math.round(yNear + (yFar - yNear) * pt);
+        var postBotY = Math.round(85 - pt * 14);
+        line(ctx, postX, postTopY, postX, postBotY, '#14171c', 2);
+        line(ctx, postX, postTopY + 1, postX, postBotY - 1, '#333942', 1);
+      }
+      // Sloped wrought-iron handrail bar
+      line(ctx, xNear, yNear, xFar, yFar, '#121519', 3);
+      line(ctx, xNear, yNear - 1, xFar, yFar - 1, '#4c5460', 1);
+      // Forged iron finial ball on foreground post
+      rect(ctx, xNear - 1, yNear - 3, 3, 3, '#262b33');
+      px(ctx, xNear, yNear - 3, '#697382');
+    }
+
+    // 10. RAISED IRON PORTCULLIS TEETH IN UPPER ARCH THROAT (y 17..28)
+    var barXs = [26, 31, 36, 40, 44, 49, 54];
+    for (var bi = 0; bi < barXs.length; bi++) {
+      var bx = barXs[bi];
+      var archTop = 17 + Math.round(Math.abs(bx - 40) * 0.45);
+      var tipY = 26 + (bi % 2 === 0 ? 2 : 0);
+      if (tipY > archTop) {
+        line(ctx, bx, archTop, bx, tipY, '#14171c', 2);
+        line(ctx, bx, archTop, bx, tipY - 1, '#39404b', 1);
+        px(ctx, bx, tipY, '#687280'); // Glinting iron spear tip
+      }
+    }
+    // Horizontal portcullis cross-beam
+    rect(ctx, 23, 23, 34, 2, '#1a1e24');
+    line(ctx, 24, 23, 55, 23, '#444c59', 1);
+
+    // 11. ORGANIC DAMP MOSS CLUSTERS TUCKED INTO MORTAR CREVICES & PILLAR BASES
+    var mossSpots = [
+      [8, 37], [9, 38], [10, 38], [15, 45], [16, 46],
+      [9, 64], [10, 65], [11, 65], [8, 84], [9, 85], [10, 85], [14, 85],
+      [63, 37], [64, 38], [69, 55], [70, 56], [62, 74], [63, 75],
+      [67, 84], [68, 85], [69, 85], [22, 16], [23, 17], [56, 17], [57, 18]
+    ];
+    for (var mi = 0; mi < mossSpots.length; mi++) {
+      var mx = mossSpots[mi][0];
+      var my = mossSpots[mi][1];
+      px(ctx, mx, my, mi % 3 === 0 ? '#365428' : '#22381a');
+      if (mi % 2 === 0) px(ctx, mx + 1, my, '#1a2b14');
+    }
+
+    addGrain(ctx, W, H, 8081, 6);
+    addOutline(obj.ctx, W, H, 10, 9, 10, 240);
+    return obj.canvas;
+  }
+
+  // Full-tile wall-mounted Gothic Crypt Descending Stairwell (80x80, flush-mounted into dungeon stone walls like a door)
+  function generateStairsWall() {
+    var W = 80, H = 80;
+    var obj = createCanvas(W, H);
+    var ctx = obj.ctx;
+    var rng = makeRng(8095);
+
+    // 1. SEAMLESS ROUGH DUNGEON STONE WALL BACKGROUND (blends cleanly with adjacent stone walls)
+    rect(ctx, 0, 0, W, H, '#181716');
+    var rowH = 10;
+    for (var row = 0; row < 8; row++) {
+      var by = row * rowH;
+      var offset = (row % 2) * 10;
+      for (var bx = -offset; bx < W; bx += 20) {
+        var bw = 19;
+        var v = 42 + Math.floor(rng() * 14);
+        rect(ctx, bx + 1, by + 1, bw - 1, rowH - 2, rgb(v, v - 1, v - 3));
+        line(ctx, bx + 1, by + 1, bx + bw - 1, by + 1, rgb(v + 12, v + 10, v + 8), 1);
+        line(ctx, bx + 1, by + rowH - 2, bx + bw - 1, by + rowH - 2, rgb(v - 16, v - 16, v - 15), 1);
+      }
+    }
+
+    // Helper: pointed Gothic arch half-width at y (apex y=4, springline y=30)
+    function outerArchHalfW(y) {
+      if (y >= 30) return 32;
+      if (y <= 3) return 0;
+      var t = (y - 3) / 27;
+      return Math.round(32 * Math.pow(t, 0.58));
+    }
+    function innerArchHalfW(y) {
+      if (y >= 32) return 21;
+      if (y <= 13) return 0;
+      var t = (y - 13) / 19;
+      return Math.round(21 * Math.pow(t, 0.60));
+    }
+
+    // 2. RECESSED DARK MORTAR SHADOW AROUND ARCHWAY FRAME
+    for (var y0 = 3; y0 < H; y0++) {
+      var hw0 = outerArchHalfW(y0);
+      if (hw0 > 0) {
+        rect(ctx, 40 - hw0 - 1, y0, (hw0 + 1) * 2, 1, '#121112');
+        rect(ctx, 40 - hw0, y0, hw0 * 2, 1, '#252425');
+      }
+    }
+
+    // 3. CARVED STONE PILLARS (LEFT & RIGHT, y 30..79) WITH COURSES, FLUTES & PLINTHS
+    var pillarCourses = [30, 39, 48, 57, 66, 74];
+    for (var side = 0; side < 2; side++) {
+      var px0 = side === 0 ? 8 : 61;
+      for (var ci = 0; ci < pillarCourses.length; ci++) {
+        var cy0 = pillarCourses[ci];
+        var ch = (ci === pillarCourses.length - 1) ? 6 : (pillarCourses[ci + 1] - cy0 - 1);
+        var baseV = 54 + Math.floor(rng() * 14);
+        var tint = (ci % 2 === 0) ? 2 : -2;
+        rect(ctx, px0 + 1, cy0, 9, ch, rgb(baseV + tint, baseV, baseV - 3));
+        line(ctx, px0 + 1, cy0, px0 + 9, cy0, rgb(baseV + 18, baseV + 16, baseV + 12), 1);
+        line(ctx, px0 + 1, cy0 + ch - 1, px0 + 9, cy0 + ch - 1, rgb(baseV - 22, baseV - 22, baseV - 20), 1);
+        line(ctx, px0 + 1, cy0, px0 + 1, cy0 + ch - 1, side === 0 ? rgb(baseV + 10, baseV + 8, baseV + 6) : rgb(baseV - 18, baseV - 18, baseV - 16), 1);
+        line(ctx, px0 + 9, cy0, px0 + 9, cy0 + ch - 1, side === 0 ? rgb(baseV - 18, baseV - 18, baseV - 16) : rgb(baseV - 10, baseV - 10, baseV - 10), 1);
+        if (ci >= 1 && ci <= 4) {
+          line(ctx, px0 + 4, cy0 + 1, px0 + 4, cy0 + ch - 2, rgb(baseV - 18, baseV - 18, baseV - 17), 1);
+          line(ctx, px0 + 5, cy0 + 1, px0 + 5, cy0 + ch - 2, rgb(baseV + 11, baseV + 10, baseV + 8), 1);
+        }
+      }
+      // Stepped stone plinth base resting solidly on floor line (y 74..79)
+      var plX = side === 0 ? 6 : 60;
+      rect(ctx, plX, 74, 14, 6, '#383735');
+      rect(ctx, plX + 1, 75, 12, 4, '#4c4a46');
+      line(ctx, plX, 74, plX + 13, 74, '#6e6a62', 1);
+      line(ctx, plX, 79, plX + 13, 79, '#161516', 1);
+      // Ornate beveled capital at springline (y 28..32)
+      var capX = side === 0 ? 7 : 60;
+      rect(ctx, capX, 28, 13, 4, '#363533');
+      rect(ctx, capX + 1, 29, 11, 2, '#57544e');
+      line(ctx, capX, 28, capX + 12, 28, '#7a756c', 1);
+      line(ctx, capX + 1, 32, capX + 11, 32, '#1a1a1c', 1);
+    }
+
+    // 4. TRUE RADIAL GOTHIC VOUSSOIR ARCH STONES
+    for (var ay = 4; ay <= 29; ay++) {
+      var oHW = outerArchHalfW(ay);
+      var iHW = innerArchHalfW(ay);
+      for (var sSide = -1; sSide <= 1; sSide += 2) {
+        var xStart = sSide < 0 ? 40 - oHW + 1 : 40 + iHW;
+        var xEnd = sSide < 0 ? 40 - iHW : 40 + oHW - 1;
+        for (var ax = xStart; ax <= xEnd; ax++) {
+          var dxA = ax - 40;
+          var dyA = ay - 32;
+          var ang = Math.atan2(dyA, dxA);
+          var wedgeF = (ang + Math.PI) / Math.PI * 11;
+          var wedgeIdx = Math.floor(wedgeF);
+          var wedgeFrac = wedgeF - wedgeIdx;
+          var distOuter = (sSide < 0) ? (ax - (40 - oHW)) : ((40 + oHW) - ax);
+          var distInner = (sSide < 0) ? ((40 - iHW) - ax) : (ax - (40 + iHW));
+          var isSeam = wedgeFrac < 0.11 || wedgeFrac > 0.89;
+          var stShade = 50 + ((wedgeIdx * 17) % 16);
+          if (isSeam) {
+            px(ctx, ax, ay, rgb(22, 22, 24));
+          } else if (distOuter <= 1) {
+            px(ctx, ax, ay, rgb(stShade + 22, stShade + 19, stShade + 14));
+          } else if (distInner <= 1) {
+            px(ctx, ax, ay, rgb(stShade - 20, stShade - 20, stShade - 18));
+          } else {
+            var nJit = (((ax * 13 + ay * 29) & 7) - 3) * 2;
+            var sv = stShade + nJit + (distOuter < 4 ? 6 : 0);
+            px(ctx, ax, ay, rgb(sv, sv - 1, sv - 3));
+          }
+        }
+      }
+    }
+
+    // 5. CARVED KEYSTONE WITH GLOWING COLD-CYAN DESCENT RUNE (y 3..16, self-luminous in darkness!)
+    poly(ctx, [[34, 3], [46, 3], [44, 15], [40, 17], [36, 15]], '#323130');
+    poly(ctx, [[35, 4], [45, 4], [43, 14], [40, 16], [37, 14]], '#57544f');
+    line(ctx, 35, 4, 45, 4, '#827e76', 1);
+    line(ctx, 36, 14, 40, 16, '#201f20', 1);
+    line(ctx, 44, 14, 40, 16, '#201f20', 1);
+    px(ctx, 40, 13, '#c8f2ff');
+    px(ctx, 39, 12, '#72d2ff');
+    px(ctx, 41, 12, '#72d2ff');
+    px(ctx, 38, 11, '#40a8e6');
+    px(ctx, 42, 11, '#40a8e6');
+    px(ctx, 40, 10, '#84dcff');
+    px(ctx, 39, 9, '#46b2ee');
+    px(ctx, 41, 9, '#46b2ee');
+    px(ctx, 40, 7, '#3a8fc4');
+
+    // 6. DEEP PITCH-BLACK VAULT INTERIOR + STEEPLY DESCENDING CEILING RIBS
+    for (var vy = 14; vy < H; vy++) {
+      var ihw = innerArchHalfW(vy);
+      if (ihw > 0) {
+        rect(ctx, 40 - ihw, vy, ihw * 2, 1, '#060609');
+      }
+    }
+
+    var ribs = [
+      { topY: 16, springY: 33, hw: 20, shade: 42 },
+      { topY: 23, springY: 38, hw: 17, shade: 33 },
+      { topY: 30, springY: 43, hw: 14, shade: 25 },
+      { topY: 37, springY: 47, hw: 11, shade: 18 },
+      { topY: 43, springY: 51, hw: 8,  shade: 12 }
+    ];
+    for (var ri = 0; ri < ribs.length; ri++) {
+      var rb = ribs[ri];
+      var nextTop = (ri + 1 < ribs.length) ? ribs[ri + 1].topY : 49;
+      for (var ry = rb.topY; ry <= 76; ry++) {
+        var rHW;
+        if (ry >= rb.springY) {
+          var wallT = clamp((ry - rb.springY) / 40, 0, 1);
+          rHW = Math.round(rb.hw - wallT * 2);
+        } else {
+          var arcT = (ry - rb.topY) / Math.max(1, rb.springY - rb.topY);
+          rHW = Math.round(rb.hw * Math.pow(arcT, 0.62));
+        }
+        if (rHW <= 0) continue;
+        var isRibRim = (ry < rb.topY + 3) || (ry < nextTop && (ry - rb.topY) % 4 === 0);
+        var rs = rb.shade + (isRibRim ? 6 : -4);
+        if (ry >= rb.springY - 2) {
+          rect(ctx, 40 - rHW, ry, 2, 1, rgb(rs, rs, rs + 2));
+          rect(ctx, 40 + rHW - 2, ry, 2, 1, rgb(rs - 4, rs - 4, rs - 2));
+        } else {
+          rect(ctx, 40 - rHW, ry, rHW * 2, 1, rgb(rs, rs, rs + 3));
+        }
+      }
+      if (ri + 1 < ribs.length) {
+        var nr = ribs[ri + 1];
+        for (var cy2 = nr.topY; cy2 <= 76; cy2++) {
+          var cHW;
+          if (cy2 >= nr.springY) {
+            var wt2 = clamp((cy2 - nr.springY) / 40, 0, 1);
+            cHW = Math.round(nr.hw - wt2 * 2);
+          } else {
+            var at2 = (cy2 - nr.topY) / Math.max(1, nr.springY - nr.topY);
+            cHW = Math.round(nr.hw * Math.pow(at2, 0.62));
+          }
+          if (cHW > 0) rect(ctx, 40 - cHW, cy2, cHW * 2, 1, '#050508');
+        }
+      } else {
+        for (var aby = 48; aby <= 62; aby++) {
+          var abHW = aby < 52 ? Math.round(7 * ((aby - 47) / 5)) : 7;
+          if (abHW > 0) rect(ctx, 40 - abHW, aby, abHW * 2, 1, '#030306');
+        }
+      }
+    }
+
+    // 7. FAINT COLD ABYSSAL MIST RISING FROM LOWER FLOOR (y 45..62)
+    for (var my = 45; my <= 62; my++) {
+      var mAlpha = (1 - Math.abs(my - 54) / 9) * 0.25;
+      if (mAlpha > 0) {
+        var mHW = Math.round(8 + (my - 45) * 0.35);
+        rect(ctx, 40 - mHW, my, mHW * 2, 1, rgb(55, 102, 138, mAlpha));
+      }
+    }
+
+    // 8. DESCENDING STONE STAIRCASE TREADS (top treads dropping away into the pit!)
+    var stepYs = [55, 58, 61, 64, 68, 72, 76];
+    for (var si = 0; si < stepYs.length; si++) {
+      var sy = stepYs[si];
+      var nextSy = (si + 1 < stepYs.length) ? stepYs[si + 1] : 80;
+      var treadH = Math.max(2, nextSy - sy - 1);
+      var stT = si / (stepYs.length - 1);
+      var stHW = Math.round(9 + stT * 12);
+      var stX = 40 - stHW;
+      var stW = stHW * 2;
+      var lum = Math.round(16 + stT * 56);
+
+      line(ctx, stX, sy - 1, stX + stW - 1, sy - 1, '#07070a', 1);
+      var coolB = Math.round((1 - stT) * 10);
+      rect(ctx, stX, sy, stW, treadH, rgb(lum, lum, lum - 2 + coolB));
+      line(ctx, stX + 1, sy, stX + stW - 2, sy, rgb(lum + 18, lum + 16, lum + 13 + coolB), 1);
+
+      var midDark = Math.max(10, lum - 10);
+      rect(ctx, 40 - Math.round(stHW * 0.42), sy + 1, Math.round(stHW * 0.84), Math.max(1, treadH - 1), rgb(midDark, midDark, midDark - 1 + coolB));
+      if (si >= 2) {
+        var seamX = 40 + (si % 2 === 0 ? -Math.round(stHW * 0.35) : Math.round(stHW * 0.32));
+        line(ctx, seamX, sy, seamX, sy + treadH - 1, rgb(lum - 18, lum - 18, lum - 16), 1);
+      }
+      rect(ctx, stX, sy, 2, treadH, rgb(Math.max(8, lum - 22), Math.max(8, lum - 22), Math.max(10, lum - 20)));
+      rect(ctx, stX + stW - 2, sy, 2, treadH, rgb(Math.max(8, lum - 22), Math.max(8, lum - 22), Math.max(10, lum - 20)));
+    }
+
+    // 9. WROUGHT-IRON DESCENDING HANDRAILS SLOPING DOWN INTO THE PIT
+    for (var hr = 0; hr < 2; hr++) {
+      var xNear = hr === 0 ? 19 : 61;
+      var xFar = hr === 0 ? 30 : 50;
+      var yNear = 49;
+      var yFar = 58;
+      for (var pi = 0; pi < 3; pi++) {
+        var pt = pi / 2.2;
+        var postX = Math.round(xNear + (xFar - xNear) * pt);
+        var postTopY = Math.round(yNear + (yFar - yNear) * pt);
+        var postBotY = Math.round(74 - pt * 13);
+        line(ctx, postX, postTopY, postX, postBotY, '#14171c', 2);
+        line(ctx, postX, postTopY + 1, postX, postBotY - 1, '#333942', 1);
+      }
+      line(ctx, xNear, yNear, xFar, yFar, '#121519', 3);
+      line(ctx, xNear, yNear - 1, xFar, yFar - 1, '#4c5460', 1);
+      rect(ctx, xNear - 1, yNear - 3, 3, 3, '#262b33');
+      px(ctx, xNear, yNear - 3, '#697382');
+    }
+
+    // 10. RAISED IRON PORTCULLIS TEETH IN UPPER ARCH THROAT (y 15..25)
+    var barXs = [26, 31, 36, 40, 44, 49, 54];
+    for (var bi = 0; bi < barXs.length; bi++) {
+      var bx2 = barXs[bi];
+      var archTop = 15 + Math.round(Math.abs(bx2 - 40) * 0.42);
+      var tipY = 23 + (bi % 2 === 0 ? 2 : 0);
+      if (tipY > archTop) {
+        line(ctx, bx2, archTop, bx2, tipY, '#14171c', 2);
+        line(ctx, bx2, archTop, bx2, tipY - 1, '#39404b', 1);
+        px(ctx, bx2, tipY, '#687280');
+      }
+    }
+    rect(ctx, 23, 21, 34, 2, '#1a1e24');
+    line(ctx, 24, 21, 55, 21, '#444c59', 1);
+
+    // 11. ORGANIC DAMP MOSS TUCKED INTO MORTAR CREVICES & PILLAR BASES
+    var mossSpots = [
+      [8, 31], [9, 32], [10, 32], [15, 39], [16, 40],
+      [9, 56], [10, 57], [11, 57], [8, 73], [9, 74], [10, 74], [14, 74],
+      [63, 31], [64, 32], [69, 48], [70, 49], [62, 65], [63, 66],
+      [67, 73], [68, 74], [69, 74], [22, 13], [23, 14], [56, 14], [57, 15],
+      [3, 10], [4, 11], [74, 20], [75, 21], [2, 69], [76, 60]
+    ];
+    for (var mi = 0; mi < mossSpots.length; mi++) {
+      var mx = mossSpots[mi][0];
+      var my2 = mossSpots[mi][1];
+      px(ctx, mx, my2, mi % 3 === 0 ? '#365428' : '#22381a');
+      if (mi % 2 === 0) px(ctx, mx + 1, my2, '#1a2b14');
+    }
+
+    addGrain(ctx, W, H, 8096, 6);
     return obj.canvas;
   }
 
@@ -2963,59 +4109,137 @@ window.DF = window.DF || {};
   }
 
   function generateWallTorchSprite(frameIdx) {
-    var obj = createCanvas(32, 64);
+    var obj = createCanvas(48, 64);
     var ctx = obj.ctx;
     var fShift = frameIdx === 1 ? -1 : frameIdx === 2 ? 1 : 0;
     var fTall = frameIdx === 1 ? 2 : frameIdx === 2 ? -1 : 0;
 
-    // Soft warm glow halo behind flame
-    ellipse(ctx, 16, 20, 12, 12, 'rgba(255, 115, 20, 0.28)');
-    ellipse(ctx, 16, 20, 8, 9, 'rgba(255, 165, 35, 0.35)');
+    // 1. HEAVY FORGED IRON WALL-MOUNT BACKPLATE & SOOT CONTACT SHADOW
+    // Dark recessed soot & contact shadow anchoring sconce into dungeon stone
+    rect(ctx, 17, 39, 14, 21, 'rgba(6, 5, 5, 0.72)');
+    poly(ctx, [[18, 59], [24, 63], [30, 59]], 'rgba(6, 5, 5, 0.72)');
+    rect(ctx, 19, 31, 10, 9, 'rgba(7, 6, 5, 0.45)');
 
-    // Wrought-iron wall sconce bracket & spiked ring
-    rect(ctx, 13, 44, 6, 14, '#24272c');
-    rect(ctx, 14, 45, 4, 12, '#3d424a');
-    px(ctx, 15, 46, '#7a828f');
-    px(ctx, 15, 55, '#7a828f');
-    rect(ctx, 10, 34, 12, 5, '#2b2f36');
-    rect(ctx, 11, 35, 10, 3, '#4f5661');
-    line(ctx, 16, 48, 12, 37, '#343840', 2);
-    line(ctx, 16, 48, 20, 37, '#343840', 2);
+    // Gothic beveled wrought-iron wall mounting plate (dark forged metal)
+    rect(ctx, 18, 40, 12, 18, '#16191e');
+    poly(ctx, [[18, 58], [24, 62], [30, 58]], '#14171c');
+    rect(ctx, 19, 41, 10, 16, '#232830');
+    poly(ctx, [[19, 57], [24, 61], [29, 57]], '#20242c');
+    // Inner recessed iron groove & highlights
+    rect(ctx, 20, 42, 8, 14, '#1b1f26');
+    rect(ctx, 21, 43, 6, 12, '#2a303a');
+    // Forged iron corner rivets
+    px(ctx, 20, 42, '#4c5462');
+    px(ctx, 27, 42, '#4c5462');
+    px(ctx, 20, 55, '#3e4552');
+    px(ctx, 27, 55, '#3e4552');
+    px(ctx, 24, 59, '#464e5c');
 
-    // Wooden torch handle & charred head
-    rect(ctx, 14, 28, 4, 20, '#4f3018');
-    rect(ctx, 15, 29, 2, 18, '#7a4d29');
-    rect(ctx, 12, 24, 8, 7, '#291c15');
-    rect(ctx, 13, 25, 6, 5, '#472c1d');
-    // Glowing ember crown
-    rect(ctx, 12, 23, 8, 3, '#c43b12');
-    rect(ctx, 13, 22, 6, 2, '#ff8c20');
+    // Heavy horizontal iron clamp-ring & twin diagonal brace arms
+    line(ctx, 24, 53, 17, 37, '#14171b', 3);
+    line(ctx, 24, 53, 31, 37, '#14171b', 3);
+    line(ctx, 24, 52, 18, 37, '#2d333d', 1);
+    line(ctx, 24, 52, 30, 37, '#2d333d', 1);
 
-    // Flickering multi-layered pixel flame!
+    // 2. GNARLED CHARRED OAK TORCH HANDLE (tapered medieval pitch-soaked wood)
+    rect(ctx, 21, 29, 6, 11, '#2a1a10');
+    rect(ctx, 22, 39, 4, 12, '#23150c');
+    rect(ctx, 23, 50, 2, 5, '#190f08');
+    // Wood grain & highlight strips
+    rect(ctx, 22, 30, 2, 10, '#442a18');
+    rect(ctx, 23, 40, 2, 10, '#382213');
+    px(ctx, 25, 32, '#170e08');
+    px(ctx, 25, 37, '#170e08');
+    px(ctx, 22, 44, '#1a1009');
+    // Tattered pitch-soaked cloth wrappings & charred top basket
+    rect(ctx, 19, 24, 10, 7, '#1c130e');
+    rect(ctx, 20, 25, 8, 5, '#312017');
+    rect(ctx, 20, 27, 8, 1, '#150e0a');
+    rect(ctx, 21, 29, 6, 1, '#120b07');
+    px(ctx, 19, 25, '#2b1b13');
+    px(ctx, 28, 26, '#261710');
+
+    // Foreground forged-iron sconce ring wrapping around the handle
+    rect(ctx, 16, 33, 16, 5, '#13161a');
+    rect(ctx, 17, 34, 14, 3, '#2b3038');
+    rect(ctx, 18, 34, 12, 1, '#474f5c'); // Top iron bevel
+    // Iron spikes / brackets on ring sides
+    rect(ctx, 16, 31, 2, 3, '#232830');
+    rect(ctx, 30, 31, 2, 3, '#232830');
+    rect(ctx, 23, 32, 2, 6, '#38404b');
+    px(ctx, 24, 33, '#5c6675');
+    // Lower collar band
+    rect(ctx, 20, 42, 8, 3, '#171b20');
+    rect(ctx, 21, 43, 6, 1, '#3b424e');
+
+    // Apply exact same grim-dark grit pass as walls/doors so iron & wood match the dungeon!
+    applyGrimDarkPass(obj.canvas, 0.72, 1.28, 16, 941 + frameIdx);
+
+    // 3. WARM FIRELIGHT GLINTS ON TOP EDGES OF IRON RING & CHARRED HEAD
+    rect(ctx, 18, 34, 12, 1, '#6e4526');
+    px(ctx, 23, 33, '#945b2c');
+    px(ctx, 17, 32, '#734420');
+    px(ctx, 30, 32, '#734420');
+    px(ctx, 22, 41, '#5c381c');
+    px(ctx, 25, 41, '#5c381c');
+
+    // Glowing molten ember crown at the charred pitch head
+    rect(ctx, 19, 23, 10, 3, '#8c2208');
+    rect(ctx, 20, 23, 8, 2, '#d44510');
+    rect(ctx, 21, 22, 6, 2, '#ff861c');
+    px(ctx, 20, 26, '#a82c0a');
+    px(ctx, 26, 26, '#c23a0e');
+    px(ctx, 23, 27, '#8f2408');
+
+    // 4. CRISP GRITTY RETRO PIXEL-ART FLAME (no blurry modern rgba halo!)
+    // Outer deep crimson-orange fire tongues
     poly(ctx, [
-      [11, 24],
-      [12 + fShift, 14 - fTall],
-      [16 + fShift, 7 - fTall],
-      [20 + fShift, 14 - fTall],
-      [21, 24]
-    ], '#d93d0f');
-    poly(ctx, [
-      [13, 23],
-      [14 + fShift, 15 - fTall],
-      [16 + fShift, 10 - fTall],
-      [18 + fShift, 15 - fTall],
-      [19, 23]
-    ], '#ff9e1f');
-    poly(ctx, [
-      [14, 22],
-      [16 + Math.round(fShift * 0.5), 14 - Math.round(fTall * 0.5)],
-      [18, 22]
-    ], '#fff2a6');
+      [18, 23],
+      [18 + fShift, 17],
+      [20 + fShift, 12 - fTall],
+      [24 + fShift, 6 - fTall],
+      [28 + fShift, 12 - fTall],
+      [30 + fShift, 17],
+      [30, 23]
+    ], '#b82e0a');
+    // Secondary jagged side licks for organic pixel-art shape
+    px(ctx, 18 + fShift, 15 - (frameIdx === 2 ? 1 : 0), '#c9380c');
+    px(ctx, 29 + fShift, 14 - (frameIdx === 1 ? 1 : 0), '#c9380c');
+    px(ctx, 23 + fShift, 5 - fTall, '#9e2408');
 
-    // Rising pixel sparks
-    px(ctx, 14 - fShift, 5, '#ffd466');
-    px(ctx, 19 + fShift, 8 + fTall, '#ff8c29');
-    if (frameIdx === 1) px(ctx, 16, 3, '#fff0a6');
+    // Mid fiery orange flame body
+    poly(ctx, [
+      [20, 23],
+      [20 + fShift, 16],
+      [22 + fShift, 11 - fTall],
+      [24 + fShift, 9 - fTall],
+      [26 + fShift, 12 - fTall],
+      [28 + fShift, 16],
+      [28, 23]
+    ], '#f06814');
+
+    // Bright amber inner flame
+    poly(ctx, [
+      [21, 22],
+      [22 + Math.round(fShift * 0.6), 15 - Math.round(fTall * 0.5)],
+      [24 + Math.round(fShift * 0.6), 12 - Math.round(fTall * 0.6)],
+      [26 + Math.round(fShift * 0.6), 15 - Math.round(fTall * 0.5)],
+      [27, 22]
+    ], '#ffaa24');
+
+    // White-gold hot core
+    poly(ctx, [
+      [22, 22],
+      [24 + Math.round(fShift * 0.4), 16 - Math.round(fTall * 0.4)],
+      [26, 22]
+    ], '#fff0a4');
+    px(ctx, 24, 21, '#fffbe0');
+
+    // Crisp rising ember sparks
+    px(ctx, 21 - fShift, 4 + (frameIdx === 2 ? 2 : 0), '#ffaa33');
+    px(ctx, 27 + fShift, 7 + fTall, '#e85a14');
+    if (frameIdx === 1) px(ctx, 24, 2, '#ffe07a');
+    if (frameIdx === 2) px(ctx, 22, 5, '#ff8e24');
 
     return obj.canvas;
   }
@@ -3062,10 +4286,24 @@ window.DF = window.DF || {};
     Textures.relicWall = applyGrimDarkPass(generateRelicWall(), 0.72, 1.24, 16, 909);
     Textures.relicDoor = applyGrimDarkPass(generateRelicDoor(), 0.78, 1.22, 14, 910);
     Textures.woodDoor = applyGrimDarkPass(generateWoodDoor(), 0.76, 1.24, 16, 908);
+    Textures.stairsWall = applyGrimDarkPass(generateStairsWall(), 0.76, 1.24, 14, 916);
 
     // Floor & ceiling stone textures (64x64)
     Textures.floor = applyGrimDarkPass(generateFloorTexture(), 0.68, 1.22, 18, 905);
     Textures.ceiling = applyGrimDarkPass(generateCeilingTexture(), 0.60, 1.20, 16, 906);
+
+    // Dark Academy / Library biome textures (Floors 4-6, 64x64)
+    Textures.academyWalls = [
+      applyGrimDarkPass(generateAcademyWall(0), 0.78, 1.20, 14, 951),
+      applyGrimDarkPass(generateAcademyWall(1), 0.78, 1.20, 14, 952),
+      applyGrimDarkPass(generateAcademyWall(2), 0.78, 1.20, 14, 953),
+      applyGrimDarkPass(generateAcademyWall(3), 0.78, 1.20, 14, 954)
+    ];
+    Textures.academyRelicWall = applyGrimDarkPass(generateAcademyRelicWall(), 0.78, 1.20, 14, 955);
+    Textures.academyRelicDoor = applyGrimDarkPass(generateAcademyRelicDoor(), 0.80, 1.18, 12, 956);
+    Textures.academyWoodDoor = applyGrimDarkPass(generateAcademyWoodDoor(), 0.80, 1.20, 14, 957);
+    Textures.academyFloor = applyGrimDarkPass(generateAcademyFloor(), 0.72, 1.18, 14, 958);
+    Textures.academyCeiling = applyGrimDarkPass(generateAcademyCeiling(), 0.66, 1.18, 14, 959);
 
     // World sprites (grittier & darker, preserving glowing eyes)
     Textures.sprites = {
@@ -3087,6 +4325,9 @@ window.DF = window.DF || {};
       boss_minotaur: applyGrimDarkPass(generateMinotaurSprite('idle'), 0.92, 1.18, 10, 931),
       boss_minotaur_hurt: applyGrimDarkPass(generateMinotaurSprite('hurt'), 0.98, 1.16, 10, 932),
       boss_minotaur_attack: applyGrimDarkPass(generateMinotaurSprite('attack'), 0.95, 1.18, 10, 933),
+      dark_wizard: generateDarkWizardSprite('idle'),
+      dark_wizard_hurt: generateDarkWizardSprite('hurt'),
+      dark_wizard_attack: generateDarkWizardSprite('attack'),
       chest_closed: applyGrimDarkPass(generateChestSprite(false), 0.78, 1.18, 12, 914),
       chest_open: applyGrimDarkPass(generateChestSprite(true), 0.78, 1.18, 12, 915),
       pedestal: applyGrimDarkPass(generatePedestalSprite(), 0.86, 1.16, 10, 929),
@@ -3094,7 +4335,10 @@ window.DF = window.DF || {};
       loot_bag: applyGrimDarkPass(generateLootBagSprite(), 0.82, 1.18, 10, 917),
       wall_torch_0: generateWallTorchSprite(0),
       wall_torch_1: generateWallTorchSprite(1),
-      wall_torch_2: generateWallTorchSprite(2)
+      wall_torch_2: generateWallTorchSprite(2),
+      wall_candelabra_0: generateWallCandelabraSprite(0),
+      wall_candelabra_1: generateWallCandelabraSprite(1),
+      wall_candelabra_2: generateWallCandelabraSprite(2)
     };
 
     // First-person weapon/hand viewmodels

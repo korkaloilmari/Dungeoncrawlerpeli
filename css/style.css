@@ -2250,6 +2250,20 @@ button.create-descend-btn .title-nav-label {
 .enemy-intent-badge.kind-spawn .ei-detail {
   color: #ebc4ff;
 }
+.enemy-intent-badge.kind-wizard_push {
+  --ei-accent: #63c7ff;
+  background: rgba(8, 28, 48, 0.96);
+}
+.enemy-intent-badge.kind-wizard_push .ei-detail {
+  color: #b8e7ff;
+}
+.enemy-intent-badge.kind-mana_curse {
+  --ei-accent: #c46bff;
+  background: rgba(34, 8, 52, 0.97);
+}
+.enemy-intent-badge.kind-mana_curse .ei-detail {
+  color: #ebd0ff;
+}
 .enemy-intent-badge.kind-bull_charge {
   --ei-accent: #ffd13b;
   background: rgba(44, 28, 4, 0.97);
@@ -3909,6 +3923,11 @@ button.create-descend-btn .title-nav-label {
   background: #102912;
   border-color: #36a63f;
   color: #8cff93;
+}
+.buff-tag.curse {
+  background: #230d38;
+  border-color: #9e52e6;
+  color: #dfb8ff;
 }
 
 /* ===================== DEV MODE FLOATING DRAWER ===================== */

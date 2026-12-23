@@ -39,7 +39,8 @@ window.DF = window.DF || {};
       selectedUid: null,
       activeLootSource: null // { type: 'chest'|'loot', ref }
     },
-    drag: null // { item, fromType:'grid'|'hand'|'worn'|'loot', fromKey, origX, origY, origRot, lootSource, startX, startY, curX, curY, active, dropTarget }
+    drag: null, // { item, fromType:'grid'|'hand'|'worn'|'loot', fromKey, origX, origY, origRot, lootSource, startX, startY, curX, curY, active, dropTarget }
+    peekHeld: { q: false, e: false, btnL: false, btnR: false }
   };
 
   function $(id) {
@@ -78,7 +79,37 @@ window.DF = window.DF || {};
     }
   }
 
+  function syncPeekDir(playSfx) {
+    if (!app.state || !app.state.player) return;
+    var p = app.state.player;
+    var left = !!(app.peekHeld.q || app.peekHeld.btnL);
+    var right = !!(app.peekHeld.e || app.peekHeld.btnR);
+    var nextPeek = (left && !right) ? -1 : ((right && !left) ? 1 : 0);
+    if (p.dead || app.activeModal) nextPeek = 0;
+    var prevPeek = p.peekDir || 0;
+    if (nextPeek === prevPeek) return;
+    p.peekDir = nextPeek;
+    if (playSfx && nextPeek !== 0 && DF.Audio) {
+      DF.Audio.play('turn');
+    }
+    var lookInfo = DF.getPlayerLookInfo ? DF.getPlayerLookInfo(p) : DF.DIRS[p.dir];
+    var comp = $('viewport-compass');
+    if (comp && app.state.dungeon) {
+      comp.textContent = lookInfo.name + ' • Kerros ' + app.state.dungeon.depth;
+    }
+    renderMinimap();
+  }
+
+  function clearPeek() {
+    app.peekHeld.q = false;
+    app.peekHeld.e = false;
+    app.peekHeld.btnL = false;
+    app.peekHeld.btnR = false;
+    syncPeekDir(false);
+  }
+
   function openModal(name) {
+    clearPeek();
     closeAllModals(true);
     app.activeModal = name;
     var el = $('modal-' + name);
@@ -508,14 +539,17 @@ window.DF = window.DF || {};
     $('stat-dex').textContent = p.dex;
     $('stat-int').textContent = p.int;
 
-    // Compass & Fog-of-War Minimap
-    $('viewport-compass').textContent = DF.DIRS[p.dir].name + ' • Kerros ' + st.dungeon.depth;
+    // Compass & Fog-of-War Minimap (8-way compass label + biome name)
+    var lookInfo = DF.getPlayerLookInfo ? DF.getPlayerLookInfo(p) : DF.DIRS[p.dir];
+    var biomeLabel = st.dungeon.themeName ? (' • ' + st.dungeon.themeName) : '';
+    $('viewport-compass').textContent = lookInfo.name + ' • Kerros ' + st.dungeon.depth + biomeLabel;
     renderMinimap();
 
     // Buffs & survival warnings
     var buffsEl = $('active-buffs');
     var bHtml = '';
     if (p.buffs.poisonTurns > 0) bHtml += '<span class="buff-tag poison">☠ MYRKYTETTY (' + p.buffs.poisonTurns + 'v)</span>';
+    if (p.buffs.manaCurseTurns > 0) bHtml += '<span class="buff-tag curse">✦ MANAKIROUS (-' + (p.buffs.manaCurseAmount || 3) + ' MAX, ' + p.buffs.manaCurseTurns + 'v)</span>';
     if (p.hunger <= 20) bHtml += '<span class="buff-tag warn">NÄLKÄ!</span>';
     if (p.thirst <= 20) bHtml += '<span class="buff-tag warn">JANO!</span>';
     if (p.buffs.powerStrikeReady) bHtml += '<span class="buff-tag">Murskaava Isku valmis</span>';
@@ -558,7 +592,7 @@ window.DF = window.DF || {};
 
     // Lock movement buttons visually after playing cards in combat
     var moveLocked = !!(p.playedCardThisTurn && DF.Combat.isInCombat && DF.Combat.isInCombat(st));
-    var moveActs = { forward: true, backward: true, strafeL: true, strafeR: true };
+    var moveActs = { forward: true, backward: true };
     var navBtnsHud = document.querySelectorAll('.nav-btn');
     for (var nb = 0; nb < navBtnsHud.length; nb++) {
       var act = navBtnsHud[nb].getAttribute('data-act');
@@ -685,15 +719,17 @@ window.DF = window.DF || {};
     var ppy = offY + p.y * tileSz;
     var cx = ppx + tileSz * 0.5;
     var cy = ppy + tileSz * 0.5;
-    var dir = DF.DIRS[p.dir] || DF.DIRS[0];
+    var look = DF.getPlayerLookInfo ? DF.getPlayerLookInfo(p) : (DF.DIRS[p.dir] || DF.DIRS[0]);
+    var lookFx = Math.cos(look.angle);
+    var lookFy = Math.sin(look.angle);
 
     ctx.fillStyle = '#ffd966';
     ctx.fillRect(ppx, ppy, tileSz, tileSz);
-    // Facing indicator pixel on the front edge
+    // Facing indicator pixel along actual 8-way look angle
     ctx.fillStyle = '#ff3b24';
     var dotSz = Math.max(2, Math.floor(tileSz * 0.42));
-    var fx = Math.round(cx + dir.dx * (tileSz * 0.42) - dotSz * 0.5);
-    var fy = Math.round(cy + dir.dy * (tileSz * 0.42) - dotSz * 0.5);
+    var fx = Math.round(cx + lookFx * (tileSz * 0.42) - dotSz * 0.5);
+    var fy = Math.round(cy + lookFy * (tileSz * 0.42) - dotSz * 0.5);
     ctx.fillRect(fx, fy, dotSz, dotSz);
   }
 
@@ -1563,6 +1599,12 @@ window.DF = window.DF || {};
     if (!app.state || !app.state.deck || !enemy || enemy.hp <= 0) return;
     var st = app.state;
     var hand = st.deck.hand;
+    if (st.player.x !== enemy.x && st.player.y !== enemy.y) {
+      if (DF.Audio) DF.Audio.play('uiError');
+      DF.Combat.addLog(st, enemy.name + ' on vinottain – hyökätä voi vain suorassa linjassa!', 'info');
+      refreshHud();
+      return;
+    }
     var dist = DF.Dungeon.tileDist(st.player.x, st.player.y, enemy.x, enemy.y);
 
     for (var i = 0; i < hand.length; i++) {
@@ -1699,6 +1741,8 @@ window.DF = window.DF || {};
     if (!turnResult || !app.raycaster) return;
     var hadPoison = false;
     var hadManaDrain = false;
+    var hadManaCurse = false;
+    var hadWizardPush = false;
     var hadBossPhase2 = false;
     var hadMinotaurCrash = false;
     var hadBossDied = false;
@@ -1709,6 +1753,12 @@ window.DF = window.DF || {};
       }
       if (evs[i].type === 'mana_drain') {
         hadManaDrain = true;
+      }
+      if (evs[i].type === 'mana_curse') {
+        hadManaCurse = true;
+      }
+      if (evs[i].type === 'wizard_push') {
+        hadWizardPush = true;
       }
       if (evs[i].type === 'boss_phase2') {
         hadBossPhase2 = true;
@@ -1728,6 +1778,10 @@ window.DF = window.DF || {};
       app.raycaster.triggerFlash('rgba(245, 200, 95, 0.85)', 0.32);
     } else if (hadPoison && !turnResult.enemyAttacked) {
       app.raycaster.triggerFlash('rgba(48, 195, 58, 0.92)', 0.36);
+    } else if (hadManaCurse) {
+      app.raycaster.triggerFlash('rgba(150, 72, 245, 0.92)', 0.42);
+    } else if (hadWizardPush) {
+      app.raycaster.triggerFlash('rgba(110, 185, 255, 0.88)', 0.34);
     } else if (hadManaDrain) {
       app.raycaster.triggerFlash('rgba(70, 210, 245, 0.92)', 0.42);
     } else if (turnResult.playerDamaged > 0) {
@@ -1739,7 +1793,6 @@ window.DF = window.DF || {};
   function doMove(mode) {
     if (!app.state || app.state.player.dead || app.activeModal) return;
     var p = app.state.player;
-    var dir = DF.DIRS[p.dir];
 
     if (mode === 'turnL') {
       p.dir = (p.dir + 3) % 4;
@@ -1754,6 +1807,7 @@ window.DF = window.DF || {};
       return;
     }
 
+    var dir = DF.DIRS[p.dir];
     var dx = 0, dy = 0;
     if (mode === 'forward') { dx = dir.dx; dy = dir.dy; }
     else if (mode === 'backward') { dx = -dir.dx; dy = -dir.dy; }
@@ -3934,6 +3988,11 @@ window.DF = window.DF || {};
     if (!isValidLivingSave(rec)) return;
     DF.Textures.init();
     app.state = JSON.parse(JSON.stringify(rec.state));
+    if (app.state && app.state.player) app.state.player.peekDir = 0;
+    app.peekHeld.q = false;
+    app.peekHeld.e = false;
+    app.peekHeld.btnL = false;
+    app.peekHeld.btnR = false;
     app.invUi.selectedUid = null;
     app.invUi.activeLootSource = null;
     app.drag = null;
@@ -4265,11 +4324,31 @@ window.DF = window.DF || {};
       closeAllModals();
     };
 
-    // Nav pad buttons
+    // Nav pad buttons (Q/E are hold-to-peek diagonally; WASD are discrete clicks)
     var navBtns = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < navBtns.length; i++) {
       (function (b) {
-        b.onclick = function () { doMove(b.getAttribute('data-act')); };
+        var act = b.getAttribute('data-act');
+        if (act === 'peekL' || act === 'peekR') {
+          var keyName = act === 'peekL' ? 'btnL' : 'btnR';
+          var startHold = function (ev) {
+            ev.preventDefault();
+            if (!app.state || app.state.player.dead || app.activeModal) return;
+            app.peekHeld[keyName] = true;
+            syncPeekDir(true);
+          };
+          var endHold = function () {
+            if (!app.peekHeld[keyName]) return;
+            app.peekHeld[keyName] = false;
+            syncPeekDir(false);
+          };
+          b.addEventListener('pointerdown', startHold);
+          b.addEventListener('pointerup', endHold);
+          b.addEventListener('pointerleave', endHold);
+          b.addEventListener('pointercancel', endHold);
+        } else {
+          b.onclick = function () { doMove(act); };
+        }
       })(navBtns[i]);
     }
 
@@ -4443,8 +4522,20 @@ window.DF = window.DF || {};
       else if (k === 's' || e.key === 'ArrowDown') { e.preventDefault(); doMove('backward'); }
       else if (k === 'a' || e.key === 'ArrowLeft') { e.preventDefault(); doMove('turnL'); }
       else if (k === 'd' || e.key === 'ArrowRight') { e.preventDefault(); doMove('turnR'); }
-      else if (k === 'q') { e.preventDefault(); doMove('strafeL'); }
-      else if (k === 'e') { e.preventDefault(); doMove('strafeR'); }
+      else if (k === 'q') {
+        e.preventDefault();
+        if (!e.repeat && !app.peekHeld.q) {
+          app.peekHeld.q = true;
+          syncPeekDir(true);
+        }
+      }
+      else if (k === 'e') {
+        e.preventDefault();
+        if (!e.repeat && !app.peekHeld.e) {
+          app.peekHeld.e = true;
+          syncPeekDir(true);
+        }
+      }
       else if (k === 'f' || k === 'enter') { e.preventDefault(); handleInteractKey(); }
       else if (k === ' ') { e.preventDefault(); doEndTurn(); }
       else if (k === 'i' || k === 'tab') { e.preventDefault(); openInventoryModal(); }
@@ -4459,6 +4550,19 @@ window.DF = window.DF || {};
         }
       }
     });
+
+    window.addEventListener('keyup', function (e) {
+      var k = e.key.toLowerCase();
+      if (k === 'q' && app.peekHeld.q) {
+        app.peekHeld.q = false;
+        syncPeekDir(false);
+      } else if (k === 'e' && app.peekHeld.e) {
+        app.peekHeld.e = false;
+        syncPeekDir(false);
+      }
+    });
+
+    window.addEventListener('blur', clearPeek);
   }
 
   // Expose clean hooks for DevMode / debugging tools
